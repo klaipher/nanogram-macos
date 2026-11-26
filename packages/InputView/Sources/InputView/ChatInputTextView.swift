@@ -577,6 +577,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     
     public weak var customDelegate: ChatInputTextViewDelegate?
     private var quoteContinuation: (location: Int, quote: TextInputTextQuoteAttribute)?
+    private var insertedText: String?
     
     private var initialTypingForegroundColor: Any?
     private var capturedInitialTypingForegroundColor: Bool = false
@@ -633,6 +634,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     private let measurementTextContainer: ChatInputTextContainer
     private let measurementTextStorage: NSTextStorage
     private let measurementLayoutManager: NSLayoutManager
+    private let writingDirectionSelection = WritingDirectionSelection()
     
     private var blockQuotes: [Int: QuoteBackgroundView] = [:]
     private var collapseQuotes: [Int : Control] = [:]
@@ -690,6 +692,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         
         self.customTextStorage.delegate = self
         self.measurementTextStorage.delegate = self
+        self.writingDirectionSelection.attach(to: self)
         
         self.updateTextElements()
     }
@@ -756,6 +759,13 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
     
     
+    public func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters) || editedMask.contains(.editedAttributes) else {
+            return
+        }
+        textStorage.alignParagraphsByWritingDirection(around: editedRange)
+    }
+
     public func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor textContainer: NSTextContainer?, atEnd layoutFinishedFlag: Bool) {
         if textContainer !== self.customTextContainer {
             return
@@ -1385,6 +1395,33 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         }
     }
 
+    public override func moveLeft(_ sender: Any?) {
+        moveCrossingParagraphsInTextOrder {
+            super.moveLeft(sender)
+        }
+    }
+
+    public override func moveRight(_ sender: Any?) {
+        moveCrossingParagraphsInTextOrder {
+            super.moveRight(sender)
+        }
+    }
+
+    private func moveCrossingParagraphsInTextOrder(_ move: () -> Void) {
+        let before = self.selectedRange()
+        move()
+        let after = self.selectedRange()
+        guard before.length == 0, after.length == 0 else {
+            return
+        }
+        let paragraph = (self.string as NSString).paragraphRange(for: NSRange(location: before.location, length: 0))
+        if after.location < paragraph.location {
+            self.setSelectedRange(NSRange(location: paragraph.location - 1, length: 0))
+        } else if after.location >= NSMaxRange(paragraph), NSMaxRange(paragraph) > before.location {
+            self.setSelectedRange(NSRange(location: NSMaxRange(paragraph), length: 0))
+        }
+    }
+
     private func quoteToContinueOnNewLine() -> TextInputTextQuoteAttribute? {
         let range = self.selectedRange()
         guard range.length == 0, range.location > 0, let textStorage = self.textStorage else {
@@ -1409,7 +1446,9 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
                 self.typingAttributes = typingAttributes
             }
         }
+        self.insertedText = (string as? NSAttributedString)?.string ?? string as? String
         super.insertText(string, replacementRange: replacementRange)
+        self.insertedText = nil
     }
 
     private func handleBulletListContinuation() -> Bool {
@@ -1426,6 +1465,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
 
     func convertBulletMarkersIfNeeded() {
         guard isAutomaticBulletListEnabled else { return }
+        guard self.insertedText == " " else { return }
         guard let textStorage = self.textStorage else { return }
 
         let text = textStorage.string as NSString
@@ -1444,7 +1484,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
             let lineRange = text.lineRange(for: NSMakeRange(cursorPosition - 1, 0))
             let distanceFromLineStart = (cursorPosition - 2) - lineRange.location
 
-            if distanceFromLineStart == 0 {
+            if distanceFromLineStart == 0, !isInsideCode(textStorage, range: precedingRange) {
                 let attrs = textStorage.attributes(at: checkStart, effectiveRange: nil)
                 textStorage.beginEditing()
                 textStorage.replaceCharacters(in: precedingRange, with: NSAttributedString(string: "• ", attributes: attrs))
@@ -1455,6 +1495,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
 
     func convertDoubleDashIfNeeded() {
         guard isAutomaticDashConversionEnabled else { return }
+        guard self.insertedText == "-" else { return }
         guard let textStorage = self.textStorage else { return }
 
         let text = textStorage.string as NSString
@@ -1469,7 +1510,7 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
 
         let precedingText = text.substring(with: precedingRange)
 
-        if precedingText == "--" {
+        if precedingText == "--", !isInsideCode(textStorage, range: precedingRange) {
             let attrs = textStorage.attributes(at: checkStart, effectiveRange: nil)
             let was = NSAttributedString(attributedString: textStorage)
             let wasRange = self.selectedRange()

@@ -18,8 +18,14 @@ final class ContextMenuItemsTests: XCTestCase {
         System.legacyMenu = previousLegacyMenu
     }
 
-    private func menuView(_ window: NSWindow?) -> MenuView? {
-        window?.contentView?.subviews.first as? MenuView
+    private func menuViews() -> [MenuView] {
+        NSApp.windows.flatMap { window in
+            (window.contentView?.subviews ?? []).compactMap { $0.subviews.first as? MenuView }
+        }
+    }
+
+    private func liveSubmenus(of controller: AppMenuController) -> [MenuView] {
+        menuViews().filter { $0.controller === controller && $0.submenuId != nil && !$0.dismissed }
     }
 
     private func makeItems(_ count: Int) -> [ContextMenuItem] {
@@ -177,20 +183,20 @@ final class ContextMenuItemsTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSMakePoint(5, 5), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
         controller.present(event: event, view: anchor)
 
-        let root = try XCTUnwrap(NSApp.windows.compactMap(menuView).first { $0.controller === controller })
+        let root = try XCTUnwrap(menuViews().first { $0.controller === controller && $0.submenuId == nil })
         root.layoutSubtreeIfNeeded()
         let openRow = try XCTUnwrap(root.item(for: open.id))
         let loadingRow = try XCTUnwrap(root.item(for: loading.id))
 
         XCTAssertTrue(openRow.accessibilityPerformPress())
-        XCTAssertEqual(menuView(root.childView)?.submenuId, open.id)
+        XCTAssertEqual(liveSubmenus(of: controller).map(\.submenuId), [open.id])
 
         XCTAssertTrue(loadingRow.accessibilityPerformPress())
-        XCTAssertNil(root.childView)
+        XCTAssertTrue(liveSubmenus(of: controller).isEmpty)
         XCTAssertTrue(loadingRow.isSelected)
 
         complete?([ContextMenuItem("Topic")])
-        XCTAssertEqual(menuView(root.childView)?.submenuId, loading.id)
+        XCTAssertEqual(liveSubmenus(of: controller).map(\.submenuId), [loading.id])
     }
 
     func testAsyncItemsLoadingIsDisposedWithMenu() {

@@ -26,13 +26,9 @@ assert 'initialState.canCopy = messageId == nil' in modal
 assert 'current.canCopy = item.canCopy\n                current.update(layout: richLayout' in row_file
 assert 'if self.canCopy, let layout = self.currentLayout {\n            if event.clickCount == 2, self.selectWord' in page
 assert 'if self.canCopy, event.clickCount == 1, let layout = self.currentLayout {' in page
-# Code-block header copy goes through the one mayItems gate in TextView and in the chat layer engine.
-copyable = section(text_view, 'public func copyableBlockQuoteText(startingWith range: NSRange)', '\n    }')
-assert 'guard mayItems else { return nil }' in copyable
-assert 'layout.copyableBlockQuoteText(startingWith: blockHeader.1)' in text_view
-assert 'layout.blockQuoteText(startingWith: blockHeader.1)' not in text_view
-assert 'where quote.header != nil && textLayout.mayItems' in layer_text
-assert 'layout.copyableBlockQuoteText(startingWith: layout.blockQuotes[index].range)' in layer_text
+# A code-block header click in a protected layout shows the copy notice instead of copying, in TextView and in the chat layer engine.
+assert 'blockHeaderRects.first(where: { $0.0.contains(point) }) {\n                if !layout.mayItems {\n                    _ = layout.interactions.copy?()\n                } else if let string = layout.blockQuoteText(startingWith: blockHeader.1) {' in text_view
+assert 'guard layout.mayItems else {\n            _ = layout.interactions.copy?()\n            return\n        }\n        guard layout.blockQuotes.indices.contains(index), let text = layout.blockQuoteText(startingWith: layout.blockQuotes[index].range)' in layer_text
 # Expanded <details> bodies are nested InstantPageV2Views and follow canCopy.
 assert 'body.canCopy = self.canCopy' in page
 assert 'for body in detailsBodies.values {\n                body.canCopy = canCopy' in page
