@@ -1,10 +1,11 @@
 # How Nanogram for macOS differs from Telegram for macOS
 
 Upstream: https://github.com/TelegramMessenger/telegram-macos (remote `telegram`), imported only as released code
-(a shipped build-number bump; there are no tags) on the branch `upstream` (5c8b687e, 2026-11-01). Ours:
-`nanogram/integration` (339 commits ahead of `upstream` at 2026-11-05, 569 files differ in `packages/`, `submodules/`,
-`Telegram-Mac/`). Overview: [NANOGRAM.md](NANOGRAM.md). Builds: [CHANGELOG.md](CHANGELOG.md). Format:
-[docs/fork-records.md](docs/fork-records.md). Last checked against `git diff upstream..HEAD --stat`: 2026-11-05.
+(a shipped build-number bump; there are no tags) on the branch `upstream`. Merged: 13.2 (ec221d85, 2026-11-11) and,
+on `nanogram/upstream-2026-11-26` only, unreleased master up to 38309ec9 (2026-11-17; owner to decide, see
+CHANGELOG). Ours: `nanogram/integration` (823 commits ahead of `upstream` 38309ec9 at 2026-11-26, 977 files differ in
+`packages/`, `submodules/`, `Telegram-Mac/`). Overview: [NANOGRAM.md](NANOGRAM.md). Builds: [CHANGELOG.md](CHANGELOG.md).
+Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git diff upstream..HEAD --stat`: 2026-11-26.
 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
@@ -101,18 +102,30 @@ not re-verified against the code; correct them on the next change in that area.
 - What: protected images (channels with saving and copying turned off) keep their protection layer at the image view's size when the view is resized with `setFrameSize`; upstream left it 0×0, so those images showed grey.
 - Where: `packages/TGUIKit/Sources/TransformImageView.swift` (`setFrameSize`).
 - Upstream: no (upstream bug in 13.1.0; could be sent as is).
+- What: the peer pill shown when hovering a t.me/@username link closes when the pointer leaves it or the chat scrolls
+  (upstream kept it until a click). `AppMenu.dismissOnPointerExit` polls the pointer on the menu's 0.05 s tick
+  (`closeIfPointerOutside`, the zone between the hover point and the pill counts as inside) and closes on scroll.
+- Where: `packages/TGUIKit/Sources/AppMenuController.swift`, `AppMenu.swift`, `Telegram-Mac/utils/InAppLinks.swift` (bfca02af).
+- Upstream: no (upstream bug; could be sent as is).
+- Sync: since upstream #208 (38309ec9) menus are `MenuSurface` views in one `MenuHostWindow`: the zone uses
+  `screenFrame` and the scroll handler sits on the host (`makeHost`). `AppMenuController` is `@MainActor` here
+  (87dc1b4d), so upstream's new non-isolated calls into it (the pass-through `Timer`, `AppMenu.keepOpenOnNextMouseUp`)
+  go through `MainActor.assumeIsolated`.
 
 ### Early upstream picks
 - What: 15 telegram-macos master commits taken before their release (#117, #188, #205, #211, #212, #214, #216, #223,
   #225, #231, #233, #235, #237, #238, #239), and our fixes on top: code-block copy refused for protected layouts in the
-  chat layer engine, IME keys never reach window key handlers, wider Quick Look warning list, the peer-to-peer call
+  chat layer engine (since 38309ec9 replaced by upstream's own #226, which shows the copy notice), IME keys never reach window key handlers, wider Quick Look warning list, the peer-to-peer call
   rule is sent to the server, DevicesContext removes its listeners on `devicesQueue`.
 - Why: content protection, privacy and data-safety fixes worth having before upstream's next release.
 - Where: branch `upstream-picks` (b300aee8..5907a07b); review `nanogram-macos-recon/2026-11-05-upstream-picks-review.md`.
 - Upstream: the picks are upstream's; our five fixes could be sent as is.
 - Sync: at the next release merge the picks resolve as already applied (`git cherry` shows them); keep our follow-ups
-  (`Window.keyBelongsToInputMethod`, `TextViewLayout.copyableBlockQuoteText`, the `.voiceCallsP2P` request) and re-run
+  (`Window.keyBelongsToInputMethod`, the `.voiceCallsP2P` request) and re-run
   `tools/tests/{privacy-page-save,translate-copy-restriction,file-preview-warning}` and `TGUIKitTests`.
+  Upstream deleted 38 `tools/tests` harnesses in c5f866ae (2026-11-17); we keep the four that guard our follow-ups
+  (file-preview-warning, privacy-page-save, remove-recent-emoji, translate-copy-restriction), so a later upstream
+  change there is a modify/delete conflict: keep ours.
 
 ### Guarded HLS playlist parsing, bounded HLS fetches, chat export offline fallback
 - What: HLS playlist byte ranges use overflow-checked arithmetic and throw instead of trapping; every segment and init range
