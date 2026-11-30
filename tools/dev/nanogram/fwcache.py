@@ -26,9 +26,10 @@ from . import config, frameworks
 UNITS: tuple[str, ...] = tuple(frameworks.libraries())
 EXTRA_OUTPUTS: dict[str, str] = {
     "nanogram-rust": "packages/RustLibraries/NanogramRustFFI.xcframework",
+    "nova-engine": "third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework",
 }
 TOOLCHAIN_FILE = "core-xprojects/rust-toolchain.toml"
-RUST_UNITS: tuple[str, ...] = ("wallet-engine", "mtproto-engine", "nanogram-rust")
+RUST_UNITS: tuple[str, ...] = ("wallet-engine", "mtproto-engine", "nanogram-rust", "nova-engine")
 MISSING_RUST = "missing"
 KEY_SCHEMA = "nanogram-fwcache=1\n"
 RUST_LINE = re.compile(r"(?m)^rust=.*$")

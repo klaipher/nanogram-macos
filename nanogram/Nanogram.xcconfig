@@ -75,6 +75,7 @@ EXCLUDED_SOURCE_FILE_NAMES = $(inherited) GoogleService-Info.plist ocr_nn.bin $(
 
 // Branding: the app is Nanogram.app/Contents/MacOS/Nanogram. Its Swift module stays "Telegram": the
 // MainMenu.xib files and ObjC bridging refer to it by that name.
+TELEGRAM_APP_ICON = AppIcon
 NANOGRAM_PRODUCT_NAME_Telegram = Nanogram
 PRODUCT_NAME = $(NANOGRAM_PRODUCT_NAME_$(TARGET_NAME):default=$(inherited))
 NANOGRAM_MODULE_NAME_Telegram = Telegram

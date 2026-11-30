@@ -1,5 +1,5 @@
-"""The Share extension opens the account manager with the failable open (iOS spec I-26) and shows the unauthorized
-screen instead of crashing when the databases cannot be opened."""
+"""The Share extension opens the account manager with the failable read-only open (iOS spec I-26; upstream 13.3's
+openReadOnly) and shows the failure screen instead of crashing when the databases cannot be opened."""
 import re
 import sys
 import unittest
@@ -17,22 +17,22 @@ class ShareExtensionDatabaseOpenTests(unittest.TestCase):
         self.text = SHARE.read_text(encoding="utf-8")
 
     def test_the_share_extension_uses_the_failable_open(self):
-        self.assertIn("AccountManager<TelegramAccountManagerTypes>.openForExtension(", self.text)
+        self.assertIn("AccountManager<TelegramAccountManagerTypes>.openReadOnly(", self.text)
 
     def test_it_never_uses_the_app_open_that_traps_and_removes_databases(self):
         self.assertIsNone(re.search(r"=\s*AccountManager<TelegramAccountManagerTypes>\(", self.text))
         self.assertNotIn("removeDatabaseOnError: true", self.text)
 
-    def test_a_failed_open_shows_the_unauthorized_screen_and_returns(self):
-        match = re.search(r"openForExtension\(.*?else \{(.*?)\n        \}", self.text, re.S)
+    def test_a_failed_open_refuses_with_the_failure_screen_and_returns(self):
+        match = re.search(r"openReadOnly\(.*?else \{(.*?)\n        \}", self.text, re.S)
         self.assertIsNotNone(match)
-        self.assertIn("presentAccountsUnavailable()", match.group(1))
+        self.assertIn("refuseAccountsMetadata(.databaseUnavailable", match.group(1))
         self.assertIn("return", match.group(1))
-        self.assertIn("SEUnauthorizedViewController(", self.text)
+        self.assertIn("SEPasslockController(status:", self.text)
 
-    def test_the_new_code_has_no_comments_or_force_unwraps(self):
-        start = self.text.index("private func presentAccountsUnavailable")
-        end = self.text.index("private func launchExtension")
+    def test_the_failure_screen_has_no_comments_or_force_unwraps(self):
+        start = self.text.index("private func presentAccountsMetadataFailure")
+        end = self.text.index("private func openAccountsMetadataAndLaunch")
         body = self.text[start:end]
         self.assertNotIn("//", body)
         self.assertIsNone(re.search(r"\w!(?![=])", body))

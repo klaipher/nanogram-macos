@@ -16,7 +16,6 @@ let package = Package(
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "GraphCore", path: "../GraphCore"),
         .package(name: "GraphCore", path: "../../submodules/telegram-ios/submodules/GraphCore"),
     ],
     targets: [

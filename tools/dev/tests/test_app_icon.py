@@ -96,7 +96,9 @@ class PreMacOS26IconTests(unittest.TestCase):
 
     def test_both_editions_compile_the_same_primary_icon(self):
         project = (ROOT / "Telegram.xcodeproj" / "project.pbxproj").read_text()
-        self.assertGreaterEqual(project.count("ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;"), 2)
+        settings = (ROOT / "nanogram" / "Nanogram.xcconfig").read_text()
+        self.assertGreaterEqual(project.count('ASSETCATALOG_COMPILER_APPICON_NAME = "$(TELEGRAM_APP_ICON)";'), 2)
+        self.assertRegex(settings, r"(?m)^TELEGRAM_APP_ICON = AppIcon$")
         self.assertRegex(project, r"AppIcon\.icon in Resources")
         for edition in ("direct", "mas"):
             xcconfig = (ROOT / "nanogram" / "editions" / f"{edition}.xcconfig").read_text()
