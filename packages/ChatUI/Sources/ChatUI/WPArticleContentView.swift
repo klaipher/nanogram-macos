@@ -82,7 +82,7 @@ private final class StickerPreviewView : View {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -178,7 +178,7 @@ private final class GiftAuctionPreviewView : View {
 //        backgroundLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
 
         if let background = attr.gift.generic?.background {
-            backgroundLayer.colors = [NSColor(UInt32(background.edgeColor)).cgColor, NSColor(UInt32(background.centerColor)).cgColor]
+            backgroundLayer.colors = [NSColor(UInt32(background.edgeColor)), NSColor(UInt32(background.centerColor))].map { theme.contentFilter.apply($0).cgColor }
         }
         
        // backgroundLayer.type = .radial
@@ -234,7 +234,7 @@ private final class GiftAuctionPreviewView : View {
 
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -299,7 +299,7 @@ public class WPArticleContentView: WPContentView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -319,6 +319,7 @@ public class WPArticleContentView: WPContentView {
         if let content = content?.content, let layout = self.content {
             
             if layout.hasInstantPage {
+                layout.chatInteraction.reportFeedEvent?(layout.parent.id, .openInstantView)
                 ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: extractAnchor(from: layout.parent.text, matching: layout.content.url)))
                 return
             }
@@ -332,7 +333,7 @@ public class WPArticleContentView: WPContentView {
                 ChatHistoryLink.execute(inapp: link)
             } else if !content.url.isEmpty {
                 let safe = layout.parent.webpagePreviewAttribute?.isSafe == true
-                LinkHooks.shared.openExternalLink(content.url, !safe)
+                layout.chatInteraction.processMessageLink(ChatHistoryLink.external(link: content.url, !safe), messageId: layout.parent.id)
             }
 
         }

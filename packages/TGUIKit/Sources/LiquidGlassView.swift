@@ -35,6 +35,16 @@ public final class AdaptiveGlassEffectView: NSGlassEffectView {
         return nil
     }
 
+    private var hostsLayoutEngine = false
+
+    public override func viewWillMove(toSuperview newSuperview: NSView?) {
+        if !hostsLayoutEngine, newSuperview != nil {
+            hostsLayoutEngine = true
+            GlassLayoutEngineHost.hostOwnEngine(self)
+        }
+        super.viewWillMove(toSuperview: newSuperview)
+    }
+
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         onAppearanceChange?(self.effectiveAppearance)
@@ -48,6 +58,7 @@ public final class AdaptiveGlassEffectView: NSGlassEffectView {
             return
         }
         deferredLayout = false
+        updateConstraintsForSubtreeIfNeeded()
         super.layout()
     }
 
@@ -150,6 +161,7 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
     }
 
     public let forceBlur: Bool
+    public let retintsInPlace: Bool
 
     public var glassGroup: GlassGroup? {
         didSet {
@@ -303,13 +315,14 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
         writeCornerRadius(cornerRadius)
     }
 
-    public init(frame: NSRect, cornerRadius: CGFloat = 16, hasShadow: Bool = true, hasBorder: Bool = true, tintAlpha: CGFloat = 0.3, forceAppearance: LiquidGlassAppearance? = nil, customTint: NSColor? = nil, forceBlur: Bool = false) {
+    public init(frame: NSRect, cornerRadius: CGFloat = 16, hasShadow: Bool = true, hasBorder: Bool = true, tintAlpha: CGFloat = 0.3, forceAppearance: LiquidGlassAppearance? = nil, customTint: NSColor? = nil, forceBlur: Bool = false, retintsInPlace: Bool = false) {
         self.cornerRadius = cornerRadius
         self.hasShadow = hasShadow
         self.hasBorder = hasBorder
         self.tintAlpha = tintAlpha
         self.customTint = customTint
         self.forceBlur = forceBlur
+        self.retintsInPlace = retintsInPlace
         self.followsTheme = (forceAppearance == nil)
         self.forceAppearance = forceAppearance ?? presentation.appearance.glassAppearance
         appearanceContainer = GlassEffectAppearanceContainer(frame: frame.size.bounds)
@@ -342,7 +355,8 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
         return LiquidGlassRebuildKey(
             usesGlass: usesGlass,
             blurEnabled: System.blurEnabled && !groupDisabled,
-            forceAppearance: forceAppearance
+            forceAppearance: forceAppearance,
+            parked: glassParked
         )
     }
 
@@ -382,7 +396,7 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
         appliedEffectAppearance.invalidate()
         appliedBorder.invalidate()
 
-        if newState.usesGlass {
+        if newState.usesGlass, !newState.parked {
             if #available(macOS 26.0, *) {
                 let glass = AdaptiveGlassEffectView()
                 glass.wantsLayer = true
@@ -395,7 +409,11 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
             }
         }
         if effectView == nil {
-            if newState.blurEnabled {
+            if newState.parked {
+                let placeholder = View()
+                placeholder.wantsLayer = true
+                self.effectView = placeholder
+            } else if newState.blurEnabled {
                 let visual = NSVisualEffectView()
                 visual.wantsLayer = true
                 visual.layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -465,7 +483,7 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
         effectView.needsDisplay = true
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -491,6 +509,7 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
     }
 
     private func applyAppearance(_ theme: PresentationTheme) {
+        appliedTheme = theme
         let palette: ColorPalette
         if followsTheme {
             palette = theme.colors
@@ -512,6 +531,9 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
                 palette = theme.colors
                 applyEffectAppearance(theme.appearance)
             }
+        }
+        if glassParked {
+            return
         }
         if #available(macOS 26.0, *), let glass = effectView as? NSGlassEffectView {
             let tint = customTint ?? palette.background.withAlphaComponent(tintAlpha)
@@ -640,8 +662,82 @@ open class LiquidGlassView: View, GlassEnvironmentListener {
     
     open override var isHidden: Bool {
         didSet {
+            if isHidden {
+                if !oldValue {
+                    scheduleGlassPark()
+                }
+            } else {
+                parkGeneration += 1
+                if glassParked {
+                    setGlassParked(false)
+                }
+            }
             self.effectView.isHidden = isHidden
             self.appearanceContainer.isHidden = isHidden
+        }
+    }
+
+    static var hiddenGlassReleaseDelay: TimeInterval = 10
+
+    private(set) var glassParked: Bool = false
+    private var parkGeneration: Int = 0
+    private weak var appliedTheme: PresentationTheme?
+
+    public var parksWhenHidden: Bool = false {
+        didSet {
+            guard parksWhenHidden != oldValue else {
+                return
+            }
+            parkGeneration += 1
+            if !parksWhenHidden {
+                setGlassParked(false)
+            } else if isHidden {
+                scheduleGlassPark()
+            }
+        }
+    }
+
+    private var holdsLiveGlass: Bool {
+        if #available(macOS 26.0, *) {
+            return effectView is NSGlassEffectView
+        }
+        return false
+    }
+
+    open override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow != nil, isHidden, parksWhenHidden, holdsLiveGlass {
+            parkGeneration += 1
+            setGlassParked(true)
+        }
+    }
+
+    private func scheduleGlassPark() {
+        guard parksWhenHidden, holdsLiveGlass else {
+            return
+        }
+        parkGeneration += 1
+        if window == nil {
+            setGlassParked(true)
+            return
+        }
+        let generation = parkGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + LiquidGlassView.hiddenGlassReleaseDelay, execute: { [weak self] in
+            guard let self, self.parkGeneration == generation, self.isHidden, self.parksWhenHidden, self.holdsLiveGlass else {
+                return
+            }
+            self.setGlassParked(true)
+        })
+    }
+
+    private func setGlassParked(_ parked: Bool) {
+        guard glassParked != parked else {
+            return
+        }
+        glassParked = parked
+        rebuildEffectView()
+        if !parked {
+            applyAppearance(appliedTheme ?? presentation)
         }
     }
     
@@ -672,6 +768,7 @@ struct LiquidGlassRebuildKey: Equatable {
     let usesGlass: Bool
     let blurEnabled: Bool
     let forceAppearance: LiquidGlassAppearance
+    var parked: Bool = false
 }
 
 struct LiquidGlassThemeKey: Equatable {
@@ -695,4 +792,17 @@ struct LiquidGlassBorderKey: Equatable {
     let hasBorder: Bool
     let isDark: Bool
     let highContrast: Bool
+}
+
+enum GlassLayoutEngineHost {
+    static func hostOwnEngine(_ view: NSView) {
+        #if !APP_STORE
+        let selector = NSSelectorFromString("_setWantsToHostAutolayoutEngine:")
+        guard view.responds(to: selector) else {
+            return
+        }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(view.method(for: selector), to: Setter.self)(view, selector, true)
+        #endif
+    }
 }

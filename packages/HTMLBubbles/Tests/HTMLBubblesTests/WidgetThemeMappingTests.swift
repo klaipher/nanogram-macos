@@ -5,7 +5,7 @@ import TelegramTheme
 import ColorPalette
 @testable import HTMLBubbles
 
-final class WidgetThemeMappingTests: XCTestCase {
+final class WidgetThemeMappingTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

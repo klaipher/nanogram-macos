@@ -51,7 +51,7 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView, SystemPi
     public init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false) {
         self.postbox = postbox
         self.reference = reference
-        mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically)
+        mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
         super.init()
         
         mediaPlayer.attachPlayerView(mediaPlayerView)
@@ -74,7 +74,7 @@ public final class NativeMediaPlayer : View, UniversalVideoContentView, SystemPi
         fatalError("init(frame:) has not been implemented")
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

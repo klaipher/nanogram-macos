@@ -4,7 +4,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class ChipClickTests: XCTestCase {
+final class ChipClickTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()
@@ -133,7 +133,7 @@ final class ChipClickTests: XCTestCase {
         h.send(.leftMouseUp, point)
         pump(3, until: { !h.links.isEmpty })
         pump(0.5)
-        XCTAssertEqual(h.links, ["openLink https://example.com/chicken"])
+        XCTAssertEqual(h.links, ["https://example.com/chicken"], "a bot document's link goes through the document link handler")
 
         h.links.removeAll()
         inputAge = 30

@@ -3,6 +3,7 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import NanogramRuntime
+import HiddenChats
 
 
 
@@ -129,6 +130,7 @@ class SharedWakeupManager {
             disposable.dispose()
             self.ringingStatesDisposables.removeValue(forKey: id)
             self.ringLedgers.removeValue(forKey: id)
+            HiddenChatsContext.remove(accountId: id)
         }
         let accountManager = sharedContext.accountManager
         for account in accounts {
@@ -141,10 +143,11 @@ class SharedWakeupManager {
                     return states
                 }
                 let isUpdating = account.stateManager.isUpdating
+                let hiddenChats = HiddenChatsContext.context(for: account)
                 let combine = ringing
                 |> map { $0.first }
                 |> distinctUntilChanged(isEqual: { $0?.id == $1?.id })
-                |> mapToSignal { state -> Signal<(CallSessionRingingState, PCallSession.InitialData)?, NoError> in
+                |> mapToSignal { state -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool)?, NoError> in
                     guard let state = state else {
                         return .single(nil)
                     }
@@ -153,14 +156,14 @@ class SharedWakeupManager {
                     let ready = combineLatest(isUpdating, graceElapsed)
                     |> filter { IncomingCallPolicy.isRingReady(isUpdating: $0, graceElapsed: $1) }
                     |> take(1)
-                    return ready |> mapToSignal { _ -> Signal<(CallSessionRingingState, PCallSession.InitialData)?, NoError> in
-                        return getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId, timeout: IncomingCallPolicy.sessionDataTimeout)
-                        |> map { data -> (CallSessionRingingState, PCallSession.InitialData)? in
-                            return (state, data)
+                    return ready |> mapToSignal { _ -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool)?, NoError> in
+                        return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId, timeout: IncomingCallPolicy.sessionDataTimeout), hiddenChats.currentWhenLoaded)
+                        |> map { data, visibility -> (CallSessionRingingState, PCallSession.InitialData, Bool)? in
+                            return (state, data, visibility.allowsActivity(from: state.peerId))
                         }
                     }
                 }
-                |> mapToSignal { value -> Signal<(CallSessionRingingState, PCallSession.InitialData), NoError> in
+                |> mapToSignal { value -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool), NoError> in
                     if let value = value {
                         return .single(value)
                     }
@@ -173,6 +176,12 @@ class SharedWakeupManager {
                     }
                     let state = data.0
                     let initialData = data.1
+                    let allowedByHiddenChats = data.2
+                    
+                    let conferenceSourceId = (self.sharedContext.getCrossAccountGroupCall()?.call as? PresentationGroupCallImpl)?.conferenceSource
+                    if conferenceSourceId == state.id {
+                        return
+                    }
                     
                     let active: IncomingCallActiveCall<CallSessionInternalId>?
                     if self.sharedContext.getCrossAccountGroupCall() != nil {
@@ -191,6 +200,10 @@ class SharedWakeupManager {
                         CallDiagnostics.log("ring: call \(state.id) answered busy, the active call is live")
                         account.callSessionManager.drop(internalId: state.id, reason: .busy, debugLog: .single(nil))
                     case .present, .replaceEndedSession:
+                        if !allowedByHiddenChats {
+                            account.callSessionManager.drop(internalId: state.id, reason: .busy, debugLog: .single(nil))
+                            return
+                        }
                         if action == .replaceEndedSession {
                             CallDiagnostics.log("ring: replacing the ended session with call \(state.id)")
                             if let ended = self.sharedContext.p2pCall {

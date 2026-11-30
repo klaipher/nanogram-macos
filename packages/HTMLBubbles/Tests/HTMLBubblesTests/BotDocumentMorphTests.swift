@@ -4,7 +4,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class BotDocumentMorphTests: XCTestCase {
+final class BotDocumentMorphTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

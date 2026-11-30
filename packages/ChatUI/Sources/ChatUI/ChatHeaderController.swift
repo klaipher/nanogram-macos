@@ -19,6 +19,7 @@ import TelegramUtils
 import Strings
 import MessageUtils
 import InlineStickerLayer
+import CaptureExclusion
 
 
 
@@ -45,7 +46,7 @@ struct ChatHeaderState : Identifiable, Equatable {
         case requestChat(String, String)
         case shareInfo
         case pinned(ChatPinnedMessage, ChatLiveTranslateContext.State.Result?, doNotChangeTable: Bool)
-        case report(autoArchived: Bool, status: PeerEmojiStatus?)
+        case report(autoArchived: Bool, status: PeerEmojiStatus?, invitedBot: PeerStatusSettings.Flags = [])
         case promo(EngineChatList.AdditionalItem.PromoInfo.Content)
         case pendingRequests(Int, [PeerInvitationImportersState.Importer])
         case restartTopic
@@ -60,6 +61,11 @@ struct ChatHeaderState : Identifiable, Equatable {
                 } else {
                     return false
                 }
+            case let .report(autoArchived, status, invitedBot):
+                if case .report(autoArchived, status, invitedBot) = rhs {
+                    return true
+                }
+                return false
             case let .addContact(block, autoArchive):
                 if case .addContact(block, autoArchive) = rhs {
                     return true
@@ -218,14 +224,7 @@ struct ChatHeaderState : Identifiable, Equatable {
     var thirdClass: AnyClass {
         return ChatTranslateHeader.self
     }
-    var fourthClass: AnyClass {
-        return ChatBotManager.self
-    }
-    
-    var fifthClass: AnyClass {
-        return ChatAdHeaderView.self
-    }
-    
+
     var monoforumHeight: CGFloat {
         return monoforumHorizontal != nil ? 40 : 0
     }
@@ -290,7 +289,7 @@ struct ChatHeaderState : Identifiable, Equatable {
             if emojiTags != nil {
                 height += 35
             }
-        case let .report(_, status):
+        case let .report(_, status, _):
             if let _ = status {
                 height += 30
             }
@@ -343,15 +342,8 @@ struct ChatHeaderState : Identifiable, Equatable {
         }
         return height
     }
-    var fourthHeight:CGFloat {
-        var height: CGFloat = 0
-        if let _ = botManager {
-            height += 40
-        }
-        if let botAd = botAd {
-            height += botAd.height
-        }
-        return height
+    var fourthHeight: CGFloat {
+        return botAd?.height ?? (botManager != nil ? 40 : 0)
     }
     
     var toleranceHeight: CGFloat {
@@ -461,6 +453,23 @@ class ChatHeaderController {
         }
     }
 
+    private let pinnedViews = NSHashTable<ChatPinnedView>.weakObjects()
+    private var isCopyProtectionEnabled = false
+
+    func updateCopyProtection(_ enabled: Bool) {
+        isCopyProtectionEnabled = enabled
+        for view in pinnedViews.allObjects {
+            view.updateCopyProtection(enabled)
+        }
+    }
+
+    private func makePinnedView(state: ChatHeaderState, frame: NSRect) -> ChatPinnedView {
+        let view = ChatPinnedView(chatInteraction, state: state, frame: frame)
+        view.updateCopyProtection(isCopyProtectionEnabled)
+        pinnedViews.add(view)
+        return view
+    }
+
     var state:ChatHeaderState {
         return _headerState
     }
@@ -508,7 +517,7 @@ class ChatHeaderController {
             }
         }
         if let inlinePinnedFrame, state.pinnedBesideSearch != nil, besideSearchPinnedView == nil {
-            besideSearchPinnedView = ChatPinnedView(chatInteraction, state: state, frame: NSRect(origin: .zero, size: inlinePinnedFrame.size))
+            besideSearchPinnedView = makePinnedView(state: state, frame: NSRect(origin: .zero, size: inlinePinnedFrame.size))
             besideSearchPinnedInited = false
         }
         let inlineView: View?
@@ -587,10 +596,6 @@ class ChatHeaderController {
             (view as? ChatHeaderProtocol)?.updateLayout(size: NSMakeSize(size.width, height), transition: layoutTransition)
             return true
         }
-        let hasBotAd = fourthView?.isKind(of: state.fifthClass) == true
-        if !hasBotAd {
-            fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
-        }
         seconderyInited = layoutSlot(seconderyView, state.secondaryHeight, seconderyInited)
         if inlinePinnedContainer == nil || primaryView?.superview !== inlinePinnedContainer {
             primaryInited = layoutSlot(primaryView, state.primaryHeight, primaryInited)
@@ -598,9 +603,7 @@ class ChatHeaderController {
         if inlinePinnedContainer == nil || thirdView?.superview !== inlinePinnedContainer {
             thirdInited = layoutSlot(thirdView, state.thirdHeight, thirdInited)
         }
-        if hasBotAd {
-            fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
-        }
+        fourthInited = layoutSlot(fourthView, state.fourthHeight, fourthInited)
         layoutSeparators(size: size, transition: transition)
         hasLayout = true
     }
@@ -706,11 +709,7 @@ class ChatHeaderController {
             viewInfos.append(("third", third, previousThird, state.thirdHeight))
 
             
-            if let fourth, fourth.isKind(of: state.fifthClass) {
-                viewInfos.append(("fourth", fourth, previousFourth, state.fourthHeight))
-            } else {
-                viewInfos.insert(("fourth", fourth, previousFourth, state.fourthHeight), at: 0)
-            }
+            viewInfos.append(("fourth", fourth, previousFourth, state.fourthHeight))
 
             var cumulativeY: CGFloat = state.monoforumHeight
             var positions: [String: NSPoint] = [:]
@@ -754,6 +753,10 @@ class ChatHeaderController {
                 }
             }
 
+            for view in removed {
+                (view as? ChatHeaderProtocol)?.remove(animated: animated)
+            }
+
             if !added.isEmpty || primary != nil || secondary != nil || third != nil || fourth != nil || monoforumView != nil {
                 let current: View
                 if let v = currentView {
@@ -789,9 +792,6 @@ class ChatHeaderController {
                 }
 
                 for view in removed {
-                    if let view = view as? ChatHeaderProtocol {
-                        view.remove(animated: animated)
-                    }
                     if animated {
                         view.layer?.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
                             view?.removeFromSuperview()
@@ -883,11 +883,12 @@ class ChatHeaderController {
         let primary:View?
         let secondary:View?
         let third: View?
-        var fourth: View?
+        let fourth: View?
 
         let primaryRect: NSRect = .init(origin: .zero, size: primarySize)
         let secondaryRect: NSRect = .init(origin: .zero, size: secondarySize)
         let thirdRect: NSRect = .init(origin: .zero, size: thirdSize)
+        let fourthRect: NSRect = .init(origin: .zero, size: fourthSize)
         if p_v == nil || p_v?.className != NSStringFromClass(_headerState.primaryClass ?? NSView.self)  {
             switch _headerState.main {
             case .addContact:
@@ -895,7 +896,7 @@ class ChatHeaderController {
             case .shareInfo:
                 primary = ShareInfoView(chatInteraction, state: _headerState, frame: primaryRect)
             case .pinned:
-                primary = ChatPinnedView(chatInteraction, state: _headerState, frame: primaryRect)
+                primary = makePinnedView(state: _headerState, frame: primaryRect)
             case .search:
                 primary = ChatSearchHeader(chatInteraction, state: _headerState, frame: primaryRect)
             case .report:
@@ -942,23 +943,19 @@ class ChatHeaderController {
             third = nil
         }
         
-        if let _ = self._headerState.botManager {
-            if f_v == nil || f_v?.className != NSStringFromClass(_headerState.fourthClass) {
-                fourth = ChatBotManager(chatInteraction, state: _headerState, frame: thirdRect)
+        if _headerState.botAd != nil {
+            if let existing = f_v as? ChatAdHeaderView {
+                existing.update(with: _headerState, animated: animated)
+                fourth = existing
             } else {
-                fourth = f_v
-                (fourth as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
+                fourth = ChatAdHeaderView(chatInteraction, state: _headerState, frame: fourthRect)
             }
-        } else {
-            fourth = nil
-        }
-        
-        if let _ = self._headerState.botAd {
-            if f_v == nil || f_v?.className != NSStringFromClass(_headerState.fifthClass) {
-                fourth = ChatAdHeaderView(chatInteraction, state: _headerState, frame: thirdRect)
+        } else if _headerState.botManager != nil {
+            if let existing = f_v as? ChatBotManager {
+                existing.update(with: _headerState, animated: animated)
+                fourth = existing
             } else {
-                fourth = f_v
-                (fourth as? ChatHeaderProtocol)?.update(with: _headerState, animated: animated)
+                fourth = ChatBotManager(chatInteraction, state: _headerState, frame: fourthRect)
             }
         } else {
             fourth = nil
@@ -1158,7 +1155,7 @@ private final class ChatSponsoredView : Control, ChatHeaderProtocol {
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -1191,6 +1188,28 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
     private var inlineButton: TextButton? = nil
     private var _state: ChatHeaderState
     private let particleList: VerticalParticleListControl = VerticalParticleListControl()
+    private var taskProgress: ChatNeuralActivityView?
+
+    private var showsTasks: Bool {
+        return chatInteraction.mode.customChatContents != nil
+    }
+
+    private func pinnedHeader(_ pinnedMessage: ChatPinnedMessage) -> String? {
+        if showsTasks {
+            return pinnedMessage.totalCount > 1 ? strings().chatHeaderControllerTaskPositionOther(Int(pinnedMessage.totalCount), Int(pinnedMessage.totalCount - pinnedMessage.index)) : strings().chatHeaderControllerRunningTask
+        }
+        return pinnedMessage.isLatest ? nil : pinnedMessage.totalCount == 2 ? strings().chatHeaderPinnedPrevious : strings().chatHeaderPinnedMessageNumer(pinnedMessage.totalCount - pinnedMessage.index)
+    }
+
+    private var isCopyProtectionEnabled = false
+
+    func updateCopyProtection(_ enabled: Bool) {
+        guard isCopyProtectionEnabled != enabled else { return }
+        isCopyProtectionEnabled = enabled
+        for case let preview as ChatAccessoryView in subviews {
+            CaptureProtectedMask.update(on: preview, enabled: enabled)
+        }
+    }
 
     override var accessibilityDefaultLabel: String? {
         return container.accessibilityLabel()
@@ -1296,17 +1315,19 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
             let textColor = theme.colors.text
             let customPresentation = ChatAccessoryPresentation(background: .clear, colors: .init(main: textColor), enabledText: textColor, disabledText: theme.colors.grayText, quoteIcon: theme.icons.message_quote_accent, pattern: nil, giftEmojiFileId: nil, app: theme)
 
-            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedMessage.isLatest ? nil : pinnedMessage.totalCount == 2 ? strings().chatHeaderPinnedPrevious : strings().chatHeaderPinnedMessageNumer(pinnedMessage.totalCount - pinnedMessage.index), drawLine: false, translate: translate)
+            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedHeader(pinnedMessage), drawLine: false, translate: translate)
                         
             newNode.view = newContainer
             
             
             
-            addSubview(newContainer)
-            
             let width = frame.width - (40 + (dismiss.isHidden ? 0 : 30))
             newNode.measureSize(width)
             newContainer.setFrameSize(width, newNode.size.height)
+            if isCopyProtectionEnabled {
+                CaptureProtectedMask.update(on: newContainer, enabled: true)
+            }
+            addSubview(newContainer)
             newContainer.centerY(x: 24)
             
             if animated {
@@ -1459,7 +1480,7 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
             let textColor = theme.colors.text
             let customPresentation = ChatAccessoryPresentation(background: .clear, colors: .init(main: textColor), enabledText: textColor, disabledText: theme.colors.grayText, quoteIcon: theme.icons.message_quote_accent, pattern: nil, giftEmojiFileId: nil, app: theme)
 
-            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedMessage.isLatest ? nil : pinnedMessage.totalCount == 2 ? strings().chatHeaderPinnedPrevious : strings().chatHeaderPinnedMessageNumer(pinnedMessage.totalCount - pinnedMessage.index), drawLine: false, translate: translate)
+            let newNode = ReplyModel(message: nil, replyMessageId: pinnedMessage.messageId, context: chatInteraction.interactionContext, replyMessage: pinnedMessage.message, isPinned: true, presentation: customPresentation, headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: pinnedHeader(pinnedMessage), drawLine: false, translate: translate)
             newNode.view = container
             self.node = newNode
         } else {
@@ -1495,10 +1516,24 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         var availableWidth: CGFloat
 
+        if showsTasks {
+            dismiss.isHidden = true
+            let progress: ChatNeuralActivityView
+            if let current = taskProgress {
+                progress = current
+            } else {
+                progress = ChatNeuralActivityView(frame: NSMakeRect(0, 0, 34, 34))
+                addSubview(progress)
+                taskProgress = progress
+            }
+            progress.color = theme.colors.text
+            progress.setFrameOrigin(NSMakePoint(size.width - 7 - progress.frame.width, floor((size.height - progress.frame.height) / 2)))
+        }
+
         if let inlineButton = inlineButton {
             availableWidth = size.width - (40 + inlineButton.frame.width)
         } else {
-            availableWidth = size.width - (40 + (dismiss.isHidden ? 0 : 30))
+            availableWidth = size.width - (40 + (dismiss.isHidden && !showsTasks ? 0 : 30))
         }
 
         var isUnchanged = false
@@ -1514,6 +1549,9 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
 
         transition.updateFrame(view: container, frame: container.centerFrameY(x: 24))
         updateIndicator(size: size)
+        if isCopyProtectionEnabled {
+            CaptureProtectedMask.update(on: container, enabled: true)
+        }
 
         let dismissX = size.width - 10 - dismiss.frame.width
         ContainedViewLayoutTransition.immediate.updateFrame(view: dismiss, frame: dismiss.centerFrameY(x: dismissX))
@@ -1554,7 +1592,7 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
         loadMessageDisposable.dispose()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1566,6 +1604,7 @@ class ChatPinnedView : Control, ChatHeaderProtocol {
 class ChatReportView : Control, ChatHeaderProtocol {
     private let chatInteraction:ChatInteraction
     private let report:TextButton = TextButton()
+    private let blockBotButton = TextButton()
     private let unarchiveButton = TextButton()
     private let dismiss:ImageButton = ImageButton()
 
@@ -1583,6 +1622,7 @@ class ChatReportView : Control, ChatHeaderProtocol {
         self.style = ControlStyle(backgroundColor: .clear)
         
         report.autoSizeToFit = false
+        blockBotButton.autoSizeToFit = false
         unarchiveButton.autoSizeToFit = false
         report.set(text: strings().chatHeaderReportSpam, for: .Normal)
         
@@ -1590,6 +1630,15 @@ class ChatReportView : Control, ChatHeaderProtocol {
         _ = self.dismiss.sizeToFit()
         
         report.set(handler: { [weak chatInteraction] _ in
+            guard let chatInteraction else { return }
+            if chatInteraction.presentation.peerStatus?.peerStatusSettings?.botInviterId != nil {
+                chatInteraction.reportBotInvitationSpam()
+            } else {
+                chatInteraction.blockContact()
+            }
+        }, for: .SingleClick)
+
+        blockBotButton.set(handler: { [weak chatInteraction] _ in
             chatInteraction?.blockContact()
         }, for: .SingleClick)
 
@@ -1617,9 +1666,10 @@ class ChatReportView : Control, ChatHeaderProtocol {
         dismiss.set(image: theme.icons.chat_header_dismiss, for: .Normal)
         report.set(text: strings().chatHeaderReportSpam, for: .Normal)
         report.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.redUI, backgroundColor: .clear, highlightColor: theme.colors.redUI)
-        
+        blockBotButton.set(text: strings().chatHeaderControllerBlockBot, for: .Normal)
+        blockBotButton.style = report.style
         unarchiveButton.set(text: strings().peerInfoUnarchive, for: .Normal)
-        
+
         unarchiveButton.style = ControlStyle(font: .normal(.text), foregroundColor: theme.colors.text, backgroundColor: .clear, highlightColor: theme.colors.accentSelect)
         
         self.backgroundColor = .clear
@@ -1638,8 +1688,13 @@ class ChatReportView : Control, ChatHeaderProtocol {
     func update(with state: ChatHeaderState, animated: Bool) {
         buttonsContainer.removeAllSubviews()
         switch state.main {
-        case let .report(autoArchived, status):
-            buttonsContainer.addSubview(report)
+        case let .report(autoArchived, status, invitedBot):
+            if invitedBot.isEmpty || invitedBot.contains(.canReport) {
+                buttonsContainer.addSubview(report)
+            }
+            if invitedBot.contains(.canBlock) {
+                buttonsContainer.addSubview(blockBotButton)
+            }
             if autoArchived {
                 buttonsContainer.addSubview(unarchiveButton)
             }
@@ -1714,12 +1769,16 @@ class ChatReportView : Control, ChatHeaderProtocol {
         let dismissFrame = NSRect(x: dismissX, y: dismissY, width: dismiss.frame.width, height: dismiss.frame.height)
         ContainedViewLayoutTransition.immediate.updateFrame(view: dismiss, frame: dismissFrame)
 
-        let buttonsContainerFrame = NSRect(x: 0, y: 0, width: size.width, height: size.height - .borderSize)
+        let buttonAreaWidth = blockBotButton.superview != nil ? max(0, dismissX - 8) : size.width
+        let buttonsContainerFrame = NSRect(x: 0, y: 0, width: buttonAreaWidth, height: size.height - .borderSize)
         transition.updateFrame(view: buttonsContainer, frame: buttonsContainerFrame)
 
         var buttons: [Control] = []
         if report.superview != nil {
             buttons.append(report)
+        }
+        if blockBotButton.superview != nil {
+            buttons.append(blockBotButton)
         }
         if unarchiveButton.superview != nil {
             buttons.append(unarchiveButton)
@@ -1738,7 +1797,7 @@ class ChatReportView : Control, ChatHeaderProtocol {
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1813,7 +1872,7 @@ class ShareInfoView : Control, ChatHeaderProtocol {
         transition.updateFrame(view: share, frame: share.centerFrame())
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1950,7 +2009,7 @@ class AddContactView : Control, ChatHeaderProtocol {
     }
 
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2032,7 +2091,7 @@ private final class TimerButtonView : Control {
         nextTimer?.start()
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }
@@ -2395,7 +2454,7 @@ final class ChatGroupCallView : Control, ChatHeaderProtocol {
 
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2503,7 +2562,7 @@ private final class ChatRequestChat : Control, ChatHeaderProtocol {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2675,7 +2734,7 @@ final class ChatPendingRequests : Control, ChatHeaderProtocol {
 
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2762,7 +2821,7 @@ private final class ChatRestartTopic : Control, ChatHeaderProtocol {
     }
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -2820,7 +2879,7 @@ private final class ChatSetBotPhotoView : Control, ChatHeaderProtocol {
         transition.updateFrame(view: button, frame: NSRect(x: 0, y: 0, width: size.width, height: size.height - .borderSize))
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -2839,11 +2898,16 @@ private final class ChatTranslateHeader : Control, ChatHeaderProtocol {
     private var action = ImageButton()
     
     private var _state: ChatHeaderState?
+
+    override var accessibilityDefaultLabel: String? {
+        return textView.accessibilityLabel()
+    }
     
     required init(_ chatInteraction:ChatInteraction, state: ChatHeaderState, frame: NSRect) {
         self.chatInteraction = chatInteraction
         self._state = state
         super.init(frame: frame)
+        textView.isAccessibilityDecorative = true
         
         self.set(handler: { [weak self] control in
             self?.chatInteraction.toggleTranslate()
@@ -2981,7 +3045,7 @@ private final class ChatTranslateHeader : Control, ChatHeaderProtocol {
     }
 
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -3089,16 +3153,14 @@ private final class ChatBotManager : Control, ChatHeaderProtocol {
         if let data = state.botManager  {
             textView.update(TextViewLayout(.initialize(string: data.peer._asPeer().displayTitle, color: theme.colors.text, font: .medium(.text)), maximumNumberOfLines: 1))
             let status: String
-            if data.bot.rights.contains(.readMessages) {
-                if data.settings.isPaused {
-                    status = strings().chatBotManagerPaused
-                } else {
-                    status = strings().chatBotManagerReadOnly
-                }
-            } else {
+            if data.settings.isPaused {
+                status = strings().chatBotManagerPaused
+            } else if data.settings.canReply {
                 status = strings().chatBotManagerFullAccess
+            } else {
+                status = strings().chatBotManagerReadOnly
             }
-            stop.isHidden = false//!data.bot.canReply
+            stop.isHidden = !data.settings.canReply && !data.settings.isPaused
             self.stop.set(text: data.settings.isPaused ? strings().chatBotManagerStart : strings().chatBotManagerStop, for: .Normal)
             infoView.update(TextViewLayout(.initialize(string: status, color: theme.colors.grayText, font: .normal(.text)), maximumNumberOfLines: 1))
             self.avatar.setPeer(account: chatInteraction.interactionContext.account, peer: data.peer._asPeer())
@@ -3138,17 +3200,19 @@ private final class ChatBotManager : Control, ChatHeaderProtocol {
         let stopX = setupX - 10 - stop.frame.width
         transition.updateFrame(view: stop, frame: stop.centerFrameY(x: stopX))
 
-        let textWidth = size.width - avatar.frame.maxX - 10 - setup.frame.width - 10 - stop.frame.width - 10
+        let textRightEdge = stop.isHidden ? setupX : stopX
+        let textX = avatar.frame.maxX + 11
+        let textWidth = max(0, textRightEdge - textX - 10)
         textView.resize(textWidth)
         infoView.resize(textWidth)
         
         transition.updateFrame(view: textView, frame: CGRect(
-            origin: NSPoint(x: avatar.frame.maxX + 11, y: 6),
+            origin: NSPoint(x: textX, y: 6),
             size: textView.frame.size
         ))
         
         transition.updateFrame(view: infoView, frame: CGRect(
-            origin: NSPoint(x: avatar.frame.maxX + 11, y: size.height - infoView.frame.height - 6),
+            origin: NSPoint(x: textX, y: size.height - infoView.frame.height - 6),
             size: infoView.frame.size
         ))
     }
@@ -3156,7 +3220,7 @@ private final class ChatBotManager : Control, ChatHeaderProtocol {
 
     
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -3214,7 +3278,7 @@ private final class ChatAdHeaderView : Control, ChatHeaderProtocol {
         let menu:(Control)->Void = { [weak self] control in
             if let message = self?.state.botAd?.message, let interactions = self?.chatInteraction {
                 let signal = chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: interactions) |> deliverOnMainQueue
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     _ = signal.startStandalone(next: { items in
                         let menu = ContextMenu()
                         menu.items = items
@@ -3362,7 +3426,7 @@ private final class ChatAdHeaderView : Control, ChatHeaderProtocol {
         super.setFrameSize(newSize)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -3506,7 +3570,7 @@ private final class ChatRemovePaidMessage : Control, ChatHeaderProtocol {
         super.setFrameSize(newSize)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 

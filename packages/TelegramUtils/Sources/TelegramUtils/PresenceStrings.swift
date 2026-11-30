@@ -109,7 +109,7 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
             }
         }
     case .recently:
-        let activeUntil = presence.lastActivity - Int32(timeDifference) + 30
+        let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
         if activeUntil >= timestamp {
             return (strings().peerStatusOnline, true, customTheme?.accentColor ?? theme.colors.accent)
         } else {

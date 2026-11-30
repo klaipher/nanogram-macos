@@ -20,7 +20,7 @@ public class ContextHashtagRowItem: TableRowItem {
         self.context = context
         self.peer = peer
         textLayout = TextViewLayout(.initialize(string: hashtag, color: theme.colors.text, font: .normal(.text)), maximumNumberOfLines: 1)
-        selectedTextLayout = TextViewLayout(.initialize(string: hashtag, color: theme.colors.underSelectedColor, font: .normal(.text)), maximumNumberOfLines: 1)
+        selectedTextLayout = TextViewLayout(.initialize(string: hashtag, color: theme.colors.listSelectionText, font: .normal(.text)), maximumNumberOfLines: 1)
         super.init(initialSize)
         _ = makeSize(initialSize.width, oldWidth: 0)
     }
@@ -83,7 +83,7 @@ private class ContextHashtagRowView : TableRowView {
         addSubview(textView)
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -105,7 +105,7 @@ private class ContextHashtagRowView : TableRowView {
     
     override var backdorColor: NSColor {
         if let item = item {
-            return item.isSelected ? theme.colors.accentSelect : .clear
+            return item.isSelected ? theme.colors.listSelectionBackground : .clear
         } else {
             return .clear
         }

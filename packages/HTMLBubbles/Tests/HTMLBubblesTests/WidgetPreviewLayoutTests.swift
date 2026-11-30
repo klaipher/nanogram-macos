@@ -1,7 +1,7 @@
 import XCTest
 @testable import HTMLBubbles
 
-final class WidgetPreviewLayoutTests: XCTestCase {
+final class WidgetPreviewLayoutTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

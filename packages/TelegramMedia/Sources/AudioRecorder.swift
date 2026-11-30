@@ -141,10 +141,10 @@ final class ManagedAudioRecorderContext {
     private var encoderState: [AnyHashable : Any]?
     
     private var recordingStateUpdateTimestamp: Double?
-    private var pcmTap: ((Data) -> Void)?
+    private var pcmTap: (id: UUID, consume: (Data) -> Void)?
     
     
-    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String?, voiceProcessing: Bool) {
+    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String? = nil, voiceProcessing: Bool = false) {
         assert(queue.isCurrent())
         self.liveUploading = liveUploading
         self.inputDeviceUID = inputDeviceUID
@@ -240,6 +240,7 @@ final class ManagedAudioRecorderContext {
     private func writePacket(_ packet: UnsafePointer<Int16>, count: Int) {
         self.processWaveformPreview(samples: packet, count: count)
         self.oggWriter.writeFrame(UnsafeMutableRawPointer(mutating: packet).assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(count * 2))
+        self.pcmTap?.consume(Data(bytes: packet, count: count * 2))
         self.liveUploading?.fileDidChangedSize(false)
         let timestamp = CACurrentMediaTime()
         if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
@@ -467,16 +468,19 @@ final class ManagedAudioRecorderContext {
         return Data(self.dataItem.data())
     }
 
-    func beginPCMTap(_ tap: @escaping (Data) -> Void) -> Data {
+    func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Data {
+        self.liveUploading?.stopUpdates()
+        self.liveUploading = nil
         let snapshot = self.compressedSnapshot()
-        self.pcmTap = tap
+        self.pcmTap = (id, tap)
         return snapshot
     }
 
-    func endPCMTap() {
+    func endPCMTap(id: UUID) -> Data {
         assert(self.queue.isCurrent())
-
+        guard self.pcmTap?.id == id else { return Data() }
         self.pcmTap = nil
+        return Data()
     }
 
     func takeData() -> RecordedAudioData? {
@@ -602,12 +606,16 @@ public final class ManagedAudioRecorder {
         return self.query(nil) { $0.compressedSnapshot() }
     }
 
-    public func beginPCMTap(_ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return self.query(nil) { $0.beginPCMTap(tap) }
+    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
+        return self.query(nil) { $0.beginPCMTap(id: id, tap) }
     }
 
-    public func endPCMTap() {
-        self.perform { $0.endPCMTap() }
+    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> {
+        return self.query(Data()) { $0.endPCMTap(id: id) }
+    }
+
+    public func endPCMTap(id: UUID) {
+        self.perform { _ = $0.endPCMTap(id: id) }
     }
 
     public func previewData() -> Signal<RecordedAudioData?, NoError> {

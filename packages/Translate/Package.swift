@@ -15,7 +15,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "NanogramDebug", path: "../NanogramDebug"),
     ],
     targets: [
@@ -23,7 +23,8 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "Translate",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil), .product(name: "NanogramDebug", package: "NanogramDebug", condition: nil)]),
+            dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "TranslateTests", dependencies: ["Translate"], path: "Tests/TranslateTests"),
         .testTarget(name: "TranslateTests", dependencies: ["Translate", .product(name: "NanogramDebug", package: "NanogramDebug", condition: nil)], path: "Tests/TranslateTests"),
     ]
 )

@@ -750,9 +750,20 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private let internalStatePromise = Promise<InternalState>(.requesting)
     private var currentLocalSsrc: UInt32?
     
+    private var captionAudioSink: CallCaptions.AudioSink?
+    public private(set) lazy var captions = CallCaptions(account: self.account, peerId: self.peerId, supported: !self.isStream, setAudioSink: { [weak self] sink in
+        self?.captionAudioSink = sink
+        self?.genericCallContext?.setCaptionAudioSink(sink)
+    })
+
+    public func captionPeerId(ssrc: UInt32) -> PeerId? {
+        ssrc == 0 ? self.joinAsPeerId : self.ssrcMapping[ssrc]?.peerId
+    }
+
     private var genericCallContext: OngoingGroupCallContext?
     private var streamPlayer: GroupCallStreamPlayer?
-    private let supportsBroadcastListener = MTLCreateSystemDefaultDevice() != nil
+    private let supportsMetalVideo = MTLCreateSystemDefaultDevice() != nil
+    private let isLiveStream: Bool
     private var currentConnectionMode: OngoingGroupCallContext.ConnectionMode = .none
     private var screencastCallContext: OngoingGroupCallContext?
     
@@ -993,6 +1004,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.invite = invite
         self.conferenceSourceId = conferenceSourceId
         self.isStream = isStream
+        self.isLiveStream = isLiveStream
         self.joinAsPeerId = joinAsPeerId ?? accountContext.account.peerId
         self.joinAsPeerIdSignal.set(self.joinAsPeerId)
         self.isConference = isConference
@@ -1135,7 +1147,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                                                 canUnmute = true
                                             }
                                             
-                                            if canUnmute {
+                                            if canUnmute && !strongSelf.isLiveStream {
                                                 strongSelf.requestCall(movingFromBroadcastToRtc: true)
                                             }
                                         }
@@ -1585,7 +1597,10 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                         self.requestCall(movingFromBroadcastToRtc: false)
                     }
                 })
-                self.streamPlayer = player
+                if self.streamPlayer == nil {
+                    self.streamPlayer = player
+                    self.stateVersionValue += 1
+                }
                 media = .stream(player)
             } else if let context = self.genericCallContext {
                 media = .call(context)
@@ -1608,11 +1623,12 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             strongSelf.requestCall(movingFromBroadcastToRtc: false)
                         }
                     }
-                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream, enableSystemMute: false, useReferenceImpl: true, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: self.supportsBroadcastListener)
+                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: true, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true)
                 
                 
                 
                 self.genericCallContext = genericCallContext
+                genericCallContext.setCaptionAudioSink(self.captionAudioSink)
                 media = .call(genericCallContext)
                 genericCallContext.setRequestedVideoChannels(self.suspendVideoChannelRequests ? [] : self.requestedVideoChannels)
                 self.settingsDisposable = (voiceCallSettings(self.sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
@@ -1765,7 +1781,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             return
                         }
                         strongSelf.currentConnectionMode = .rtc
-                        strongSelf.genericCallContext?.setConnectionMode(.rtc, keepBroadcastConnectedIfWasEnabled: false, isUnifiedBroadcast: false)
+                        strongSelf.genericCallContext?.setConnectionMode(.rtc, keepBroadcastConnectedIfWasEnabled: false)
                         strongSelf.genericCallContext?.setJoinResponse(payload: clientParams)
                     case let .broadcast(isExternalStream):
                         strongSelf.currentConnectionMode = .broadcast
@@ -1777,8 +1793,12 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             }
                             player.joined(data)
                         } else {
+                            guard !isExternalStream else {
+                                strongSelf.markAsCanBeRemoved()
+                                return
+                            }
                             strongSelf.genericCallContext?.setAudioStreamData(audioStreamData: data)
-                            strongSelf.genericCallContext?.setConnectionMode(.broadcast, keepBroadcastConnectedIfWasEnabled: false, isUnifiedBroadcast: isExternalStream)
+                            strongSelf.genericCallContext?.setConnectionMode(.broadcast, keepBroadcastConnectedIfWasEnabled: false)
                         }
                     }
 
@@ -2567,9 +2587,12 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
 
                     strongSelf.stateValue = stateValue
                     
-                    if state.scheduleTimestamp == nil && !strongSelf.isScheduledStarted {
+                    switch scheduledCallUpdateAction(serverScheduleTimestamp: state.scheduleTimestamp, isScheduledStarted: strongSelf.isScheduledStarted) {
+                    case .join:
                         strongSelf.updateSessionState(internalState: .active(GroupCallInfo(id: callInfo.id, accessHash: callInfo.accessHash, participantCount: state.totalCount, streamDcId: callInfo.streamDcId, title: state.title, scheduleTimestamp: nil, subscribedToScheduled: false, recordingStartTimestamp: nil, sortAscending: true, defaultParticipantsAreMuted: callInfo.defaultParticipantsAreMuted ?? state.defaultParticipantsAreMuted, messagesAreEnabled: state.messagesAreEnabled, isVideoEnabled: callInfo.isVideoEnabled, unmutedVideoLimit: callInfo.unmutedVideoLimit, isStream: callInfo.isStream, isCreator: state.isCreator, defaultSendAs: callInfo.defaultSendAs)))
-                    } else if !strongSelf.isScheduledStarted {
+                    case .none:
+                        break
+                    case .updateSummary:
                         strongSelf.summaryInfoState.set(.single(SummaryInfoState(info: GroupCallInfo(
                             id: callInfo.id,
                             accessHash: callInfo.accessHash,
@@ -2721,6 +2744,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             return
         }
         self.markedAsCanBeRemoved = true
+        self.captions.setEnabled(false)
         self.leaving = true
         self.joinDisposable.dispose()
         self.requestDisposable.dispose()
@@ -3037,7 +3061,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 }
                 let clientParams = joinCallResult.jsonParams
 
-                screencastCallContext.setConnectionMode(.rtc, keepBroadcastConnectedIfWasEnabled: false, isUnifiedBroadcast: false)
+                screencastCallContext.setConnectionMode(.rtc, keepBroadcastConnectedIfWasEnabled: false)
                 screencastCallContext.setJoinResponse(payload: clientParams)
                                 
                 strongSelf.stateValue.presentationEndpointId = joinCallResult.endpointId
@@ -3257,7 +3281,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             return
         }
         self.currentConnectionMode = .none
-        self.genericCallContext?.setConnectionMode(.none, keepBroadcastConnectedIfWasEnabled: movingFromBroadcastToRtc, isUnifiedBroadcast: false)
+        self.genericCallContext?.setConnectionMode(.none, keepBroadcastConnectedIfWasEnabled: movingFromBroadcastToRtc)
                 
         self.internalState = .requesting
         self.internalStatePromise.set(.single(.requesting))
@@ -3585,9 +3609,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
         
 #if arch(arm64)
-        let useMetal = true
+        let useMetal = self.supportsMetalVideo
 #else
-        let useMetal = self.supportsBroadcastListener && !self.isConference && context === self.genericCallContext
+        let useMetal = self.supportsMetalVideo && !self.isConference && context === self.genericCallContext
 #endif
         if useMetal {
             let videoView = MetalVideoMakeView(videoSource: self.sharedVideoSource(context: context, endpointId: endpointId, videoMode: videoMode))
@@ -3706,6 +3730,13 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 return
             }
             strongSelf.updateSessionState(internalState: .active(callInfo))
+        }, error: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.isScheduledStarted = false
+            self.stateValue.scheduleTimestamp = callInfo.scheduleTimestamp
+            self.requestCall(movingFromBroadcastToRtc: false)
         }))
     }
         

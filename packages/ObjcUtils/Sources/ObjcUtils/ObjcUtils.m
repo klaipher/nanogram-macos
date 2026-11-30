@@ -1347,6 +1347,9 @@ NSDictionary<NSString *, NSString *> *audioTags(AVURLAsset *asset) {
 @end
 
 BOOL isEnterEventObjc(NSEvent *theEvent) {
+    if (theEvent.type != NSEventTypeKeyDown && theEvent.type != NSEventTypeKeyUp) {
+        return NO;
+    }
     BOOL isEnter = (theEvent.keyCode == 0x24 || theEvent.keyCode ==  0x4C);
     return isEnter;
 }

@@ -111,6 +111,7 @@ public final class ChatReactionsLayout {
             let selectedColor: NSColor
             
             let gold_alpha = GOLD.withAlphaComponent(0.2)
+            let inactiveTextColor = isStars ? GOLD : (theme.colors.isDark ? theme.colors.text : theme.colors.accent)
             
             switch mode {
             case .full, .tag:
@@ -119,7 +120,7 @@ public final class ChatReactionsLayout {
                     if isOutOfBounds {
                         if !hasWallpaper {
                             bgColor = isStars ? gold_alpha : theme.colors.grayIcon.withAlphaComponent(0.3)
-                            textColor = isStars ? GOLD : theme.colors.accent
+                            textColor = inactiveTextColor
                             borderColor = .clear
                             selectedColor = isStars ? GOLD : theme.colors.accent
                             textSelectedColor = isStars ? NSColor(0xffffff) : theme.colors.underSelectedColor
@@ -133,7 +134,7 @@ public final class ChatReactionsLayout {
                     } else {
                         if isIncoming {
                             bgColor = isStars ? gold_alpha : theme.colors.accent.withAlphaComponent(0.15)
-                            textColor = isStars ? GOLD : theme.colors.accent
+                            textColor = inactiveTextColor
                             borderColor = .clear
                             selectedColor = isStars ? GOLD : theme.colors.accent
                             textSelectedColor = selectedColor.underTextColor
@@ -147,7 +148,7 @@ public final class ChatReactionsLayout {
                     }
                 case .list:
                     bgColor = isStars ? gold_alpha : theme.colors.accent.withAlphaComponent(0.15)
-                    textColor = isStars ? GOLD : theme.colors.accent
+                    textColor = inactiveTextColor
                     borderColor = .clear
                     selectedColor = isStars ? GOLD : theme.colors.accent
                     textSelectedColor = selectedColor.underTextColor
@@ -181,6 +182,25 @@ public final class ChatReactionsLayout {
                     return file
                 }
             }
+        }
+
+        public var accessibilityEmoji: String? {
+            switch source {
+            case .builtin:
+                return value.value.string
+            case let .custom(_, file, _):
+                return (file?.customEmojiText ?? file?.stickerText)?.fixed
+            case .stars:
+                return strings().voiceOverCommonStars
+            }
+        }
+
+        public func accessibilityLabel(details: String?) -> String {
+            return [accessibilityEmoji, details].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+
+        public var accessibilityValue: String? {
+            return value.isSelected ? strings().voiceOverCommonSelected : nil
         }
 
         private var _cachedBuiltinAnimationFile: TelegramMediaFile?
@@ -813,7 +833,7 @@ public class AnimationLayerContainer : View {
         super.init(frame: frameRect)
         isEventLess = true
     }
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -1235,7 +1255,7 @@ final class ChatReactionsView : ChatLayerSceneView {
 
             let signal: Signal<LottieAnimation?, NoError> = reactionEffectFileData(context: reaction.context, file: file)
             |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+                return value.read()
             }
             |> filter {
                 $0 != nil
@@ -1308,6 +1328,8 @@ final class ChatReactionsView : ChatLayerSceneView {
             } else {
                 self.toolTip = tooltip
             }
+            self.setAccessibilityLabel(reaction.accessibilityLabel(details: self.toolTip))
+            self.setAccessibilityValue(reaction.accessibilityValue)
             
             self.imageView.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
             
@@ -1515,7 +1537,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             self.imageView.isHidden = false
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -1685,7 +1707,7 @@ final class ChatReactionsView : ChatLayerSceneView {
 
             let signal: Signal<LottieAnimation?, NoError> = reactionEffectFileData(context: reaction.context, file: file)
             |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+                return value.read()
             }
             |> filter {
                 $0 != nil
@@ -1757,7 +1779,8 @@ final class ChatReactionsView : ChatLayerSceneView {
             } else {
                 node.toolTip = tooltip
             }
-            node.accessibilityLabel = node.toolTip
+            node.accessibilityLabel = reaction.accessibilityLabel(details: node.toolTip)
+            node.accessibilityValue = reaction.accessibilityValue
 
             self.emoji.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
 
@@ -2104,7 +2127,7 @@ final class ChatReactionsView : ChatLayerSceneView {
 
             let signal: Signal<LottieAnimation?, NoError> = reactionEffectFileData(context: reaction.context, file: file)
             |> map { value -> Data? in
-                return try? Data(contentsOf: URL(fileURLWithPath: value.path))
+                return value.read()
             }
             |> filter {
                 $0 != nil
@@ -2152,6 +2175,8 @@ final class ChatReactionsView : ChatLayerSceneView {
             let selectedUpdated = self.reaction?.value.isSelected != reaction.value.isSelected
             let reactionUpdated = self.reaction?.value.value != reaction.value.value
             self.reaction = reaction
+            self.setAccessibilityLabel([strings().voiceOverMessageSelectionButtonTag, reaction.accessibilityEmoji, reaction.text.map(\.attributedString).map(TGUIKitAccessibility.spokenText)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+            self.setAccessibilityValue(reaction.accessibilityValue)
             
             self.imageView.setCornerRadius(reaction.value.value.string == "" ? 4 : 0)
                         
@@ -2264,7 +2289,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             self.imageView.isHidden = false
         }
         
-        public required init?(coder: NSCoder) {
+        public required convenience init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
         
@@ -2626,7 +2651,7 @@ final class ChatReactionsView : ChatLayerSceneView {
         }
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 }

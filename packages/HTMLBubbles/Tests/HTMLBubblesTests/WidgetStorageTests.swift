@@ -3,7 +3,7 @@ import Postbox
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WidgetStorageTests: XCTestCase {
+final class WidgetStorageTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

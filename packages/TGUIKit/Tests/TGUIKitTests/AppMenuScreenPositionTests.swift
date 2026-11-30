@@ -36,33 +36,35 @@ final class AppMenuScreenPositionTests: XCTestCase {
         }
         let holder = AppMenu(menu: menu, appearMode: mode)
         let controller = AppMenuController(menu, presentation: menu.presentation, holder: holder, betterInside: betterInside, appearMode: mode, parentView: anchor)
-        func rootSurface() -> (window: NSWindow, surface: NSView, menuView: MenuView)? {
-            for window in NSApp.windows {
-                for surface in window.contentView?.subviews ?? [] {
-                    if let menuView = surface.subviews.first as? MenuView, menuView.controller === controller, menuView.submenuId == nil {
-                        return (window, surface, menuView)
-                    }
-                }
-            }
-            return nil
-        }
         defer {
-            let host = rootSurface()?.window
+            let hosts = menuSurfaces(of: controller).map { $0.window }
             controller.close()
-            host?.orderOut(nil)
+            hosts.forEach { $0.orderOut(nil) }
         }
         let local = owner.convertFromScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: local, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: owner.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
         controller.present(event: event, view: anchor)
-        let found = try XCTUnwrap(rootSurface())
-        let panelFrame = found.window.convertToScreen(found.surface.convert(found.surface.bounds, to: nil))
+        let root = try XCTUnwrap(menuSurfaces(of: controller).first { $0.menu.submenuId == nil })
+        let frame = root.window.convertToScreen(root.surface.convert(root.surface.bounds, to: nil))
         XCTAssertTrue(menu.isShown)
-        XCTAssertTrue(found.window.isVisible)
-        XCTAssertFalse(found.surface.isHidden)
-        XCTAssertGreaterThan(panelFrame.height, 40)
-        XCTAssertEqual(found.menuView.tableView.count, rows + 2)
+        XCTAssertTrue(root.window.isVisible)
+        XCTAssertFalse(root.surface.isHidden)
+        XCTAssertGreaterThan(frame.height, 40)
+        XCTAssertEqual(root.menu.tableView.count, rows + 2)
         let reference = betterInside ? owner.frame : actualScreen.visibleFrame
-        try verify(panelFrame, reference, owner.convertToScreen(NSRect(origin: local, size: .zero)).origin)
+        try verify(frame, reference, owner.convertToScreen(NSRect(origin: local, size: .zero)).origin)
+    }
+
+    private func menuSurfaces(of controller: AppMenuController) -> [(window: NSWindow, surface: NSView, menu: MenuView)] {
+        var result: [(window: NSWindow, surface: NSView, menu: MenuView)] = []
+        for window in NSApp.windows {
+            for surface in window.contentView?.subviews ?? [] {
+                if let menu = surface.subviews.first as? MenuView, menu.controller === controller {
+                    result.append((window, surface, menu))
+                }
+            }
+        }
+        return result
     }
 
     /// A 440x300 owner centered in `visible`, snapped to whole points. Menu panels are placed on whole points, so a

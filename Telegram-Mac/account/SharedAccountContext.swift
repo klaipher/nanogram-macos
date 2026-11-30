@@ -11,6 +11,8 @@ import ApiCredentials
 #if SHARE
 import TelegramContextShare
 #else
+import OnDeviceSpeech
+import LocalAgent
 import PrivateCallScreen
 import TelegramContext
 import NanogramRuntime
@@ -122,6 +124,38 @@ class SharedAccountContext {
     private let activeAccountsPromise = Promise<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)>()
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> {
         return self.activeAccountsPromise.get()
+    }
+
+    func clearDatabaseMemoryCaches() {
+        assertOnMainThread()
+        for (_, account, _) in self.activeAccountsValue?.accounts ?? [] {
+            account.postbox.clearCaches()
+        }
+        self.releaseDatabaseMemory()
+    }
+
+    func releaseDatabaseMemory() {
+        assertOnMainThread()
+        for (_, account, _) in self.activeAccountsValue?.accounts ?? [] {
+            account.postbox.releaseMemory()
+        }
+        self.accountManager.releaseMemory()
+    }
+
+    func releaseSecondaryDatabaseMemory() {
+        assertOnMainThread()
+        guard let value = self.activeAccountsValue else {
+            return
+        }
+        for (_, account, _) in value.accounts {
+            if account === value.primary {
+                account.postbox.mediaBox.storageBox.releaseMemory()
+                account.postbox.mediaBox.cacheStorageBox.releaseMemory()
+            } else {
+                account.postbox.releaseMemory()
+            }
+        }
+        self.accountManager.releaseMemory()
     }
     private var activeAccountsInfoValue:(primary: AccountRecordId?, accounts: [AccountWithInfo])?
     private let activeAccountsWithInfoPromise = Promise<(primary: AccountRecordId?, accounts: [AccountWithInfo])>()
@@ -518,7 +552,7 @@ class SharedAccountContext {
                     }
                     
                     if self.activeAccountsValue!.primary == nil && self.activeAccountsValue!.currentAuth == nil {
-                        self.beginNewAuth(testingEnvironment: false)
+                        self.beginNewAuth(testingEnvironment: ApiEnvironment.isolatedTestProfile != nil)
                     }
                     
                     if (authAccount != nil || self.activeAccountsValue!.primary != nil) && !self.cleaningUpAccounts {
@@ -531,6 +565,15 @@ class SharedAccountContext {
 
         
         
+        #if !SHARE
+        SpeechModels.shared.bind(accounts: self.activeAccounts |> map { primary, accounts, _ in
+            if let primary = primary, !primary.testingEnvironment {
+                return primary
+            }
+            return accounts.lazy.map { $0.1 }.first { !$0.testingEnvironment }
+        }, keyboardLanguages: LocalAgentLanguages.keyboardLanguages)
+        #endif
+
         self.activeAccountsWithInfoPromise.set(self.activeAccounts
             |> mapToSignal { primary, accounts, _ -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> in
                 return combineLatest(accounts.map { _, account, _ -> Signal<AccountWithInfo?, NoError> in
@@ -661,6 +704,15 @@ class SharedAccountContext {
     func getCrossAccountGroupCall() -> GroupCallContext? {
         return crossGroupCall.with { $0 }
     }
+
+    func closeCallWindowModals() {
+        if let window = peerCall?.window {
+            closeAllModals(window: window)
+        }
+        if let window = getCrossAccountGroupCall()?.window.window {
+            closeAllModals(window: window)
+        }
+    }
    
     #endif
     
@@ -720,6 +772,9 @@ class SharedAccountContext {
 
 
          _ = self.accountManager.transaction({ transaction in
+            guard transaction.getRecords().contains(where: { $0.id == id }) else {
+                return
+            }
             if transaction.getCurrent()?.0 != id {
                 transaction.setCurrentId(id)
             }
@@ -766,6 +821,10 @@ class SharedAccountContext {
         _ = crossGroupCall.swap(nil)
         _ = crossCallSession.swap(nil)
     }
+
+    func removeCall(_ session: PCallSession) {
+        _ = crossCallSession.modify { callSlot($0, removing: session) }
+    }
     
     func dropCrossCall(ownedBy session: AnyObject) {
         _ = crossCallSession.modify { current in
@@ -783,11 +842,11 @@ class SharedAccountContext {
     }
     
     func showCall(with session:PCallSession) {
+        _ = crossCallSession.swap(session)
         appDelegate?.enumerateAccountContexts { accountContext in
             let callHeader = accountContext.bindings.rootNavigation().callHeader
             callHeader?.show(true, contextObject: session)
         }
-        _ = crossCallSession.swap(session)
     }
     private let groupCallContextValue:Promise<GroupCallContext?> = Promise(nil)
     var groupCallContext:Signal<GroupCallContext?, NoError> {
@@ -817,6 +876,11 @@ class SharedAccountContext {
     
     
     #if !SHARE
+    private let inlineAudioControllerValue = ValuePromise<APController?>(nil)
+    var inlineAudioController: Signal<APController?, NoError> {
+        inlineAudioControllerValue.get()
+    }
+
     private let crossInlinePlayer: Atomic<InlineAudioPlayerView.ContextObject?> = Atomic<InlineAudioPlayerView.ContextObject?>(value: nil)
 
     func getCrossInlinePlayer() -> InlineAudioPlayerView.ContextObject? {
@@ -824,6 +888,7 @@ class SharedAccountContext {
     }
     func endInlinePlayer(animated: Bool) -> Void {
         let value = crossInlinePlayer.swap(nil)
+        inlineAudioControllerValue.set(nil)
         value?.controller.stop()
         appDelegate?.enumerateAccountContexts { accountContext in
             let header = accountContext.bindings.rootNavigation().header
@@ -837,6 +902,7 @@ class SharedAccountContext {
             header?.show(true, contextObject: object)
         }
         let previous = crossInlinePlayer.swap(object)
+        inlineAudioControllerValue.set(object.controller)
         previous?.controller.stop()
     }
     

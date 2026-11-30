@@ -1,4 +1,6 @@
+import TelegramMediaUtils
 import Cocoa
+import Localization
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -91,7 +93,9 @@ func installChatListUIHooks() {
         context.concrete.bindings.mainViewController.chatList.hidePromoItem(peerId)
     }, openPeerInNewWindow: { context, peerId in
         let context = context.concrete
-        context.sharedContext.openPeerInNewWindow(peerId: peerId, parent: context)
+        confirmLockdownChat(context: context, peerId: peerId) {
+            context.sharedContext.openPeerInNewWindow(peerId: peerId, parent: context)
+        }
     }, chatListFilterId: { filter in
         return filter.id
     }, makeStickerHeaderItem: { initialSize, stableId, context, sticker, text, bgColor, isFullView in

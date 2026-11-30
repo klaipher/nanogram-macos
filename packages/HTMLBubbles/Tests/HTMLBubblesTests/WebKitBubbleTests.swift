@@ -3,7 +3,7 @@ import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WebKitBubbleTests: XCTestCase {
+final class WebKitBubbleTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

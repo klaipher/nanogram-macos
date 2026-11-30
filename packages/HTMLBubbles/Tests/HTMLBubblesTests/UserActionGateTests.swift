@@ -1,7 +1,7 @@
 import XCTest
 @testable import HTMLBubbles
 
-final class UserActionGateTests: XCTestCase {
+final class UserActionGateTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()
@@ -24,7 +24,7 @@ final class UserActionGateTests: XCTestCase {
     }
 }
 
-final class ContentLinkTests: XCTestCase {
+final class ContentLinkTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

@@ -60,15 +60,15 @@ final class LottieCacheFileTouchTests: XCTestCase {
     func testInitDoesNotCreateFilesAndFirstFrameWriteCreatesData() {
         let overrideDirectory = directory + "anim/"
         try? FileManager.default.createDirectory(atPath: overrideDirectory, withIntermediateDirectories: true)
-        TRLotData.directoryOverride = overrideDirectory
-        defer { TRLotData.directoryOverride = nil }
+        LottieData.directoryOverride = overrideDirectory
+        defer { LottieData.directoryOverride = nil }
         let key = LottieAnimationEntryKey(key: .bundle("touch-\(UUID().uuidString)"), size: CGSize(width: 32, height: 32), backingScale: 2)
         let animation = LottieAnimation(compressed: Data(), key: key)
-        let supplyment = TRLotFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+        let supplyment = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
         XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: overrideDirectory))?.count, 0)
         supplyment.initialize(fps: 30, startFrame: 0, endFrame: 1)
         supplyment.addFrame(nil, (Data(repeating: 7, count: animation.bufferSize), 0))
         _ = supplyment.fps
-        XCTAssertTrue(FileManager.default.fileExists(atPath: TRLotData.dataPath(animation, bufferSize: animation.bufferSize)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: LottieData.dataPath(animation, bufferSize: animation.bufferSize)))
     }
 }

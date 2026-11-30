@@ -1,11 +1,103 @@
 import Cocoa
-import TLottie
+import TelegramCore
 import TelegramMedia
 import TelegramMediaUtils
 import NanogramDebug
 import NanogramDecoder
+import LottieRenderXPC
+import DocumentXPC
+import ImageDecodeXPC
+import MediaDecodeXPC
+import CodeHighlightXPC
 
-extension TLottieBridge: @retroactive LottieFrameRenderer {}
+extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
+extension LottieRemoteRenderer: @retroactive LottieRendererBridge {}
+
+private final class IsolatedServiceEarlyLog {
+    static let shared = IsolatedServiceEarlyLog()
+    private let lock = NSLock()
+    private var ready = false
+    private var pending: [(String, String)] = []
+
+    func log(_ tag: String, _ text: String) {
+        lock.lock()
+        if !ready {
+            if pending.count < 200 {
+                pending.append((tag, text))
+            }
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+        Logger.shared.log(tag, text)
+    }
+
+    func loggerReady() {
+        lock.lock()
+        ready = true
+        let items = pending
+        pending = []
+        lock.unlock()
+        for (tag, text) in items {
+            Logger.shared.log(tag, text)
+        }
+    }
+}
+
+func isolatedServiceLoggerReady() {
+    IsolatedServiceEarlyLog.shared.loggerReady()
+}
+
+private final class IsolatedServiceLogLimiter {
+    private struct Window {
+        var start: TimeInterval
+        var count: Int
+        var suppressed: Int
+    }
+
+    private let lock = NSLock()
+    private let limit: Int
+    private let period: TimeInterval
+    private var windows: [String: Window] = [:]
+
+    init(limit: Int = 30, period: TimeInterval = 60) {
+        self.limit = limit
+        self.period = period
+    }
+
+    func sink(_ tag: String) -> (String) -> Void {
+        return { [weak self] text in self?.log(tag, text) }
+    }
+
+    private func log(_ tag: String, _ text: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        var window = windows[tag] ?? Window(start: now, count: 0, suppressed: 0)
+        var suppressedBefore = 0
+        if now - window.start >= period {
+            suppressedBefore = window.suppressed
+            window = Window(start: now, count: 0, suppressed: 0)
+        }
+        let allowed = window.count < limit
+        if allowed { window.count += 1 } else { window.suppressed += 1 }
+        windows[tag] = window
+        lock.unlock()
+        guard allowed else { return }
+        if suppressedBefore > 0 {
+            IsolatedServiceEarlyLog.shared.log(tag, "suppressed \(suppressedBefore) lines in the previous \(Int(period)) s")
+        }
+        IsolatedServiceEarlyLog.shared.log(tag, text)
+    }
+}
+
+private let isolatedServiceLogLimiter = IsolatedServiceLogLimiter()
+
+private func installIsolatedServiceLogs() {
+    DocumentClient.log = isolatedServiceLogLimiter.sink("DocumentService")
+    ImageDecodeClient.defaultLog = isolatedServiceLogLimiter.sink("ImageDecodeService")
+    MediaDecodeClient.log = isolatedServiceLogLimiter.sink("MediaDecodeService")
+    CodeHighlightClient.log = isolatedServiceLogLimiter.sink("CodeHighlightService")
+}
 
 enum DecoderIsolation {
     static let optionId = "decoding.isolatedXPC"
@@ -19,77 +111,6 @@ enum DecoderIsolation {
     static let backend = IsolatedDecoderBackend(client: DecoderXPCClient())
 }
 
-typealias LottieBridge = NSObject & LottieRendererBridge & LottieFrameRenderer
-
-private final class LegacyLottieAnimation: AnimationRendering {
-    private let bridge: LottieRendererBridge
-
-    init(bridge: LottieRendererBridge) {
-        self.bridge = bridge
-    }
-
-    var startFrame: Int32 { return bridge.startFrame() }
-    var endFrame: Int32 { return bridge.endFrame() }
-    var fps: Int32 { return bridge.fps() }
-
-    func renderFrame(_ index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) {
-        bridge.renderFrame(with: index, into: buffer, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
-
-    func setColor(_ color: DecoderColor, keyPath: String) {
-        bridge.setColor(NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha), forKeyPath: keyPath)
-    }
-}
-
-final class IsolatedLottieBridge: NSObject, LottieRendererBridge, LottieFrameRenderer {
-    private let renderer: AnimationRendering
-
-    init(renderer: AnimationRendering) {
-        self.renderer = renderer
-        super.init()
-    }
-
-    func renderFrame(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) {
-        renderer.renderFrame(index, into: buffer, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
-
-    func startFrame() -> Int32 {
-        return renderer.startFrame
-    }
-
-    func endFrame() -> Int32 {
-        return renderer.endFrame
-    }
-
-    func fps() -> Int32 {
-        return renderer.fps
-    }
-
-    func setColor(_ color: NSColor, forKeyPath keyPath: String) {
-        guard let rgb = color.usingColorSpace(.sRGB) ?? color.usingColorSpace(.deviceRGB) else {
-            return
-        }
-        renderer.setColor(DecoderColor(red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent), alpha: Double(rgb.alphaComponent)), keyPath: keyPath)
-    }
-}
-
-private func makeLegacyLottieBridge(json: String) -> LottieBridge? {
-    return TLottieBridge(json: json)
-}
-
-func makeLottieBridge(json: String) -> LottieBridge? {
-    guard DecoderIsolation.isEnabled else {
-        return makeLegacyLottieBridge(json: json)
-    }
-    guard let data = json.data(using: .utf8) else {
-        return nil
-    }
-    let renderer = DecoderIsolation.backend.makeAnimation(json: data, preferTLottie: true, fallback: {
-        return makeLegacyLottieBridge(json: json).map { LegacyLottieAnimation(bridge: $0) }
-    })
-    return renderer.map { IsolatedLottieBridge(renderer: $0) }
-}
-
 private func makeCGImage(_ bitmap: DecodedBitmap) -> CGImage? {
     guard let provider = CGDataProvider(data: bitmap.pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else {
         return nil
@@ -98,8 +119,15 @@ private func makeCGImage(_ bitmap: DecodedBitmap) -> CGImage? {
 }
 
 func installLottieRenderHooks() {
+    installIsolatedServiceLogs()
+    let log: (String) -> Void = { text in
+        IsolatedServiceEarlyLog.shared.log("LottieRender", text)
+    }
+    LottieRenderPool.install(log: log)?.prewarm()
     LottieRenderHooks.install(LottieRenderHooks(makeRenderer: { json in
-        return makeLottieBridge(json: json)
+        return makeAppLottieRenderer(json)
+    }, makeRendererFromData: { data, fitzModifier, maximumOutputSize in
+        return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
     }))
     StickerImageDecodeHooks.install(StickerImageDecodeHooks(decodeFitting: { data, pixelSize in
         guard DecoderIsolation.isEnabled else {
@@ -114,4 +142,14 @@ func installLottieRenderHooks() {
             return .notHandled
         }
     }))
+}
+
+func makeAppLottieRenderer(_ json: String) -> LottieRemoteRenderer? {
+    return LottieRenderPool.shared?.makeRenderer(json: json)
+}
+
+func makeAppLottieRenderer(_ data: Data, color: NSColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
+    let color = color.map { $0.usingColorSpace(.deviceRGB) ?? .black }
+    let options = LottieRenderOptions(fitzModifier: fitzModifier, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] }, maximumOutputSize: maximumOutputSize)
+    return LottieRenderPool.shared?.makeRenderer(data: data, options: options)
 }

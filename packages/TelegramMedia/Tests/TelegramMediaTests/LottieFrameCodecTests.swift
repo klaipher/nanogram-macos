@@ -10,11 +10,11 @@ final class LottieFrameCodecTests: XCTestCase {
     override func setUp() {
         super.setUp()
         self.directory = NSTemporaryDirectory() + "trlottie-codec-\(UUID().uuidString)/"
-        TRLotData.directoryOverride = self.directory
+        LottieData.directoryOverride = self.directory
     }
 
     override func tearDown() {
-        TRLotData.directoryOverride = nil
+        LottieData.directoryOverride = nil
         try? FileManager.default.removeItem(atPath: self.directory)
         super.tearDown()
     }
@@ -113,7 +113,7 @@ final class LottieFrameCodecTests: XCTestCase {
         XCTAssertEqual(LottieFrameCodec.current.fileTag, "lz4")
         let key = LottieAnimationEntryKey(key: .bundle("codec-path"), size: CGSize(width: 40, height: 40), backingScale: 2)
         let animation = LottieAnimation(compressed: Data(), key: key, cachePurpose: .temporaryLZ4(.effect))
-        let path = TRLotData.dataPath(animation, bufferSize: animation.bufferSize)
+        let path = LottieData.dataPath(animation, bufferSize: animation.bufferSize)
         XCTAssertTrue(path.contains("-v71-lz4-"), path)
         XCTAssertFalse(path.contains("lzfse"), path)
     }
@@ -124,7 +124,7 @@ final class LottieFrameCodecTests: XCTestCase {
         let animation = LottieAnimation(compressed: Data(), key: key)
         let bufferSize = animation.bufferSize
         XCTAssertEqual(bufferSize, side * side * 4)
-        let supplyment = TRLotFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
+        let supplyment = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
         supplyment.initialize(fps: 30, startFrame: 0, endFrame: 3)
         let frames = (0 ..< 3).map { self.stickerFrame(side: side, phase: $0 * 7) }
         for (index, frame) in frames.enumerated() {

@@ -17,7 +17,8 @@ public final class CrashReportStore: @unchecked Sendable {
     public let isAvailable: Bool
     private let executablePath: String
     private let anonymizedExecutablePath: String
-    private let processName: String
+    private let processNames: [String]
+    private let bundleIdentifier: String?
     private let handledKey: String
     private let defaults: UserDefaults
     private let queue = Queue(name: "org.telegram.crashReports")
@@ -48,7 +49,22 @@ public final class CrashReportStore: @unchecked Sendable {
         } else {
             self.anonymizedExecutablePath = executablePath
         }
-        self.processName = URL(fileURLWithPath: executablePath).lastPathComponent
+        self.processNames = [URL(fileURLWithPath: executablePath).lastPathComponent]
+        self.bundleIdentifier = nil
+        self.handledKey = handledKey
+        self.defaults = defaults
+        if defaults.object(forKey: handledKey) == nil {
+            defaults.set(now.timeIntervalSince1970, forKey: handledKey)
+        }
+    }
+
+    public init(handledKey: String, processName: String, formerNames: [String] = [], bundleIdentifier: String, directory: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports"), defaults: UserDefaults = .standard, now: Date = Date()) {
+        self.directory = directory
+        self.isAvailable = !CrashReportStore.isSandboxed()
+        self.executablePath = ""
+        self.anonymizedExecutablePath = ""
+        self.processNames = [processName] + formerNames
+        self.bundleIdentifier = bundleIdentifier
         self.handledKey = handledKey
         self.defaults = defaults
         if defaults.object(forKey: handledKey) == nil {
@@ -99,7 +115,7 @@ public final class CrashReportStore: @unchecked Sendable {
             return []
         }
         var reports: [CrashReport] = []
-        for url in contents where url.pathExtension == "ips" && url.lastPathComponent.hasPrefix(self.processName + "-") {
+        for url in contents where url.pathExtension == "ips" && self.processNames.contains(where: { url.lastPathComponent.hasPrefix($0 + "-") }) {
             guard let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, date.timeIntervalSince1970 > handled else {
                 continue
             }
@@ -121,7 +137,11 @@ public final class CrashReportStore: @unchecked Sendable {
         guard let body = (try? JSONSerialization.jsonObject(with: data[data.index(after: newline)...])) as? [String: Any], let procPath = body["procPath"] as? String else {
             return nil
         }
-        guard procPath == self.executablePath || procPath == self.anonymizedExecutablePath else {
+        if let bundleIdentifier = self.bundleIdentifier {
+            guard (body["bundleInfo"] as? [String: Any])?["CFBundleIdentifier"] as? String == bundleIdentifier, self.processNames.contains(URL(fileURLWithPath: procPath).lastPathComponent) else {
+                return nil
+            }
+        } else if procPath != self.executablePath && procPath != self.anonymizedExecutablePath {
             return nil
         }
         return CrashReport(url: url, date: date, incidentId: header["incident_id"] as? String ?? url.lastPathComponent, appVersion: header["app_version"] as? String ?? "", buildVersion: header["build_version"] as? String ?? "")

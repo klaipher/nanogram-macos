@@ -14,6 +14,240 @@ public final class ImageDisplayScope {
     }
 }
 
+final class PurgeableImageStore {
+    private static let tag = Int32(VM_MEMORY_CGIMAGE) << 24
+
+    private struct Slice {
+        let offset: Int
+        let length: Int
+        let width: Int
+        let height: Int
+        let bytesPerRow: Int
+        let colorSpace: CGColorSpace
+        let bitmapInfo: CGBitmapInfo
+        let shouldInterpolate: Bool
+        let intent: CGColorRenderingIntent
+    }
+
+    private let slices: [Slice]
+    private let address: vm_address_t
+    private let size: vm_size_t
+    static let heapRestoreLimit = 64 * 1024
+    static let sharedRegionLimit = 256 * 1024
+    private static let sliceAlignment = 64
+
+    var regionSize: Int {
+        return Int(size)
+    }
+
+    var isShared: Bool {
+        return slices.count > 1
+    }
+
+    var restoresToHeap: Bool {
+        guard let slice = slices.first, !isShared else {
+            return true
+        }
+        return slice.length <= PurgeableImageStore.heapRestoreLimit && Int(size) - slice.length > slice.length / 8
+    }
+    private let lock = NSLock()
+    private var pins: Int = 0
+    private var purged: Bool = false
+    private var deallocated: Bool = false
+
+    static func canStore(_ image: CGImage) -> Bool {
+        guard let colorSpace = image.colorSpace, colorSpace.model == .rgb, !CGColorSpaceUsesExtendedRange(colorSpace) else {
+            return false
+        }
+        if #available(macOS 11.0, *), CGColorSpaceUsesITUR_2100TF(colorSpace) {
+            return false
+        }
+        return image.bitsPerComponent == 8 && image.bitsPerPixel == 32 && image.decode == nil && !image.isMask && image.width > 0 && image.height > 0 && image.bytesPerRow >= image.width * 4
+    }
+
+    static func pixelData(_ image: CGImage) -> CFData? {
+        guard canStore(image), let data = image.dataProvider?.data, CFDataGetLength(data) >= image.bytesPerRow * image.height else {
+            return nil
+        }
+        return data
+    }
+
+    convenience init?(copying image: CGImage) {
+        guard let data = PurgeableImageStore.pixelData(image) else {
+            return nil
+        }
+        self.init(copying: [(image, data)])
+    }
+
+    init?(copying images: [(CGImage, CFData)]) {
+        guard !images.isEmpty else {
+            return nil
+        }
+        let alignment = PurgeableImageStore.sliceAlignment
+        var slices: [Slice] = []
+        var offset = 0
+        for (image, _) in images {
+            guard let colorSpace = image.colorSpace else {
+                return nil
+            }
+            let length = image.bytesPerRow * image.height
+            slices.append(Slice(offset: offset, length: length, width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent))
+            offset += (length + alignment - 1) & ~(alignment - 1)
+        }
+        let pageMask = Int(vm_page_size) - 1
+        let size = vm_size_t((offset + pageMask) & ~pageMask)
+        var address: vm_address_t = 0
+        guard vm_allocate(mach_task_self_, &address, size, VM_FLAGS_ANYWHERE | VM_FLAGS_PURGABLE | PurgeableImageStore.tag) == KERN_SUCCESS else {
+            return nil
+        }
+        var copied = true
+        for (index, (_, data)) in images.enumerated() {
+            let slice = slices[index]
+            guard CFDataGetLength(data) >= slice.length, let source = CFDataGetBytePtr(data), let destination = UnsafeMutableRawPointer(bitPattern: address + vm_address_t(slice.offset)) else {
+                copied = false
+                break
+            }
+            memcpy(destination, source, slice.length)
+        }
+        guard copied else {
+            vm_deallocate(mach_task_self_, address, size)
+            return nil
+        }
+        self.slices = slices
+        self.address = address
+        self.size = size
+        var state = VM_PURGABLE_VOLATILE
+        _ = vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state)
+    }
+
+    deinit {
+        if !deallocated {
+            vm_deallocate(mach_task_self_, address, size)
+        }
+    }
+
+    func deallocateRegion() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard pins == 0, !deallocated else {
+            return
+        }
+        deallocated = true
+        purged = true
+        vm_deallocate(mach_task_self_, address, size)
+    }
+
+    func makeImage() -> CGImage? {
+        guard !isShared, let slice = slices.first else {
+            return nil
+        }
+        lock.lock()
+        if pins == 0 {
+            guard !purged else {
+                lock.unlock()
+                return nil
+            }
+            var state = VM_PURGABLE_NONVOLATILE
+            if vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state) != KERN_SUCCESS || state & VM_PURGABLE_STATE_MASK == VM_PURGABLE_EMPTY {
+                purged = true
+                lock.unlock()
+                return nil
+            }
+        }
+        pins += 1
+        lock.unlock()
+
+        guard let bytes = UnsafeRawPointer(bitPattern: address) else {
+            unpin()
+            return nil
+        }
+        let info = Unmanaged.passRetained(self).toOpaque()
+        guard let provider = CGDataProvider(dataInfo: info, data: bytes, size: slice.length, releaseData: { info, _, _ in
+            if let info = info {
+                Unmanaged<PurgeableImageStore>.fromOpaque(info).takeRetainedValue().unpin()
+            }
+        }) else {
+            Unmanaged<PurgeableImageStore>.fromOpaque(info).release()
+            unpin()
+            return nil
+        }
+        return CGImage(width: slice.width, height: slice.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slice.bytesPerRow, space: slice.colorSpace, bitmapInfo: slice.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: slice.shouldInterpolate, intent: slice.intent)
+    }
+
+    func makeHeapImage(slice index: Int = 0) -> CGImage? {
+        guard index >= 0, index < slices.count else {
+            return nil
+        }
+        let slice = slices[index]
+        lock.lock()
+        defer { lock.unlock() }
+        guard !purged else {
+            return nil
+        }
+        if pins == 0 {
+            var state = VM_PURGABLE_NONVOLATILE
+            if vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state) != KERN_SUCCESS || state & VM_PURGABLE_STATE_MASK == VM_PURGABLE_EMPTY {
+                purged = true
+                return nil
+            }
+        }
+        let data = UnsafePointer<UInt8>(bitPattern: address + vm_address_t(slice.offset)).flatMap { CFDataCreate(nil, $0, slice.length) }
+        if pins == 0 && (data == nil || isShared) {
+            var state = VM_PURGABLE_VOLATILE
+            _ = vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state)
+        }
+        guard let data, let provider = CGDataProvider(data: data) else {
+            return nil
+        }
+        return CGImage(width: slice.width, height: slice.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slice.bytesPerRow, space: slice.colorSpace, bitmapInfo: slice.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: slice.shouldInterpolate, intent: slice.intent)
+    }
+
+    private func unpin() {
+        lock.lock()
+        pins -= 1
+        if pins == 0 && !purged {
+            var state = VM_PURGABLE_VOLATILE
+            _ = vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state)
+        }
+        lock.unlock()
+    }
+
+    var isPurged: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if !purged && pins == 0 {
+            var state: Int32 = 0
+            if vm_purgable_control(mach_task_self_, address, VM_PURGABLE_GET_STATE, &state) == KERN_SUCCESS, state & VM_PURGABLE_STATE_MASK == VM_PURGABLE_EMPTY {
+                purged = true
+            }
+        }
+        return purged
+    }
+
+    var isVolatile: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !deallocated else {
+            return false
+        }
+        var state: Int32 = 0
+        guard vm_purgable_control(mach_task_self_, address, VM_PURGABLE_GET_STATE, &state) == KERN_SUCCESS else {
+            return false
+        }
+        return state & VM_PURGABLE_STATE_MASK == VM_PURGABLE_VOLATILE
+    }
+
+    func simulatePurge() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard pins == 0, !deallocated else {
+            return
+        }
+        var state = VM_PURGABLE_EMPTY
+        _ = vm_purgable_control(mach_task_self_, address, VM_PURGABLE_SET_STATE, &state)
+    }
+}
+
 public struct ScopedImageCacheStatistics: Equatable {
     public var hits: Int = 0
     public var misses: Int = 0
@@ -34,13 +268,34 @@ private let imageCacheLog = OSLog(subsystem: "org.telegram.TGUIKit", category: .
 
 public final class ScopedImageCache {
     private struct Entry {
-        let image: CGImage
-        let identity: AnyHashable?
+        var image: CGImage?
+        var store: PurgeableImageStore?
+        var storeSlice: Int = 0
         let sampleBuffer: CMSampleBuffer?
-        let cost: Int
+        let imageCost: Int
+        var cost: Int
+        let generation: Int
         var lastUsed: CFAbsoluteTime
         var scopes: Set<Int>
         var orphanedAt: CFAbsoluteTime?
+        var volatileRejected: Bool = false
+        var identity: AnyHashable? = nil
+    }
+
+    private struct VolatileCandidate {
+        let key: Int
+        let generation: Int
+        let lastUsed: CFAbsoluteTime
+        let image: CGImage
+        let store: PurgeableImageStore?
+    }
+
+    private struct PreparedStore {
+        let key: Int
+        let generation: Int
+        let lastUsed: CFAbsoluteTime
+        let store: PurgeableImageStore
+        let slice: Int
     }
 
     private final class WeakCache {
@@ -50,11 +305,15 @@ public final class ScopedImageCache {
         }
     }
 
+    static let volatileMinimumCost = 8 * 1024
+
     public let name: String
     public let countLimit: Int
     public let byteLimit: Int
+    public let volatileByteLimit: Int
     public let idleTimeout: TimeInterval
     public let closedScopeGrace: TimeInterval
+    public let volatileAfter: TimeInterval
     private let sweepInterval: TimeInterval
     private let clock: () -> CFAbsoluteTime
 
@@ -63,17 +322,22 @@ public final class ScopedImageCache {
     private var keysByImage: [ObjectIdentifier: [Int]] = [:]
     private var keysByScope: [Int: Set<Int>] = [:]
     private var totalCost: Int = 0
+    private var volatileCost: Int = 0
+    private var volatileEntryCount: Int = 0
+    private var generation: Int = 0
     private var counters = ScopedImageCacheStatistics()
     private var lastReported = ScopedImageCacheStatistics()
     private var sweepTimer: DispatchSourceTimer?
     private let sweepQueue = DispatchQueue(label: "org.telegram.scopedImageCache.sweep", qos: .utility)
 
-    public init(name: String = "image", countLimit: Int, byteLimit: Int, idleTimeout: TimeInterval, closedScopeGrace: TimeInterval, sweepInterval: TimeInterval = 60, clock: @escaping () -> CFAbsoluteTime = CFAbsoluteTimeGetCurrent) {
+    public init(name: String = "image", countLimit: Int, byteLimit: Int, volatileByteLimit: Int? = nil, idleTimeout: TimeInterval, closedScopeGrace: TimeInterval, volatileAfter: TimeInterval = .infinity, sweepInterval: TimeInterval = 60, clock: @escaping () -> CFAbsoluteTime = CFAbsoluteTimeGetCurrent) {
         self.name = name
         self.countLimit = countLimit
         self.byteLimit = byteLimit
+        self.volatileByteLimit = volatileByteLimit ?? (byteLimit > Int.max / 4 ? Int.max : byteLimit * 4)
         self.idleTimeout = idleTimeout
         self.closedScopeGrace = closedScopeGrace
+        self.volatileAfter = volatileAfter
         self.sweepInterval = sweepInterval
         self.clock = clock
         ScopedImageCache.register(self)
@@ -91,8 +355,9 @@ public final class ScopedImageCache {
         if let previous = removeEntry(key) {
             released.append(previous)
         }
+        generation += 1
         counters.stores += 1
-        entries[key] = Entry(image: image, identity: identity, sampleBuffer: sampleBuffer, cost: cost, lastUsed: clock(), scopes: [], orphanedAt: nil)
+        entries[key] = Entry(image: image, store: nil, sampleBuffer: sampleBuffer, imageCost: cost, cost: cost, generation: generation, lastUsed: clock(), scopes: [], orphanedAt: nil, identity: identity)
         keysByImage[ObjectIdentifier(image), default: []].append(key)
         totalCost += cost
         let evicted = evictIfNeeded()
@@ -109,34 +374,66 @@ public final class ScopedImageCache {
     }
 
     public func image(forKey key: Int, identity: AnyHashable? = nil) -> (CGImage, CMSampleBuffer?)? {
+        var released: Entry?
         lock.lock()
-        let result: (CGImage, CMSampleBuffer?)?
-        var collided = false
-        if let entry = entries[key] {
-            if let identity = identity, let stored = entry.identity, stored != identity {
-                counters.misses += 1
-                counters.collisions += 1
-                collided = true
-                result = nil
-            } else {
-                entries[key]?.lastUsed = clock()
-                counters.hits += 1
-                result = (entry.image, entry.sampleBuffer)
-            }
-        } else {
+        guard let entry = entries[key] else {
             counters.misses += 1
-            result = nil
+            lock.unlock()
+            os_signpost(.event, log: imageCacheLog, name: "ImageCache miss", "%{public}s", name)
+            return nil
+        }
+        if let identity = identity, let stored = entry.identity, stored != identity {
+            counters.misses += 1
+            counters.collisions += 1
+            lock.unlock()
+            os_signpost(.event, log: imageCacheLog, name: "ImageCache collision", "%{public}s", name)
+            return nil
+        }
+        if let image = entry.image {
+            entries[key]?.lastUsed = clock()
+            counters.hits += 1
+            lock.unlock()
+            os_signpost(.event, log: imageCacheLog, name: "ImageCache hit", "%{public}s", name)
+            return (image, entry.sampleBuffer)
+        }
+        if let store = entry.store {
+            let toHeap = store.restoresToHeap
+            if let image = toHeap ? store.makeHeapImage(slice: entry.storeSlice) : store.makeImage() {
+                let cost = toHeap ? entry.imageCost : max(entry.imageCost, store.regionSize)
+                entries[key]?.image = image
+                if toHeap {
+                    entries[key]?.store = nil
+                    entries[key]?.storeSlice = 0
+                }
+                entries[key]?.cost = cost
+                volatileCost -= entry.cost
+                volatileEntryCount -= 1
+                totalCost += cost
+                entries[key]?.lastUsed = clock()
+                keysByImage[ObjectIdentifier(image), default: []].append(key)
+                let evicted = evictIfNeeded()
+                counters.hits += 1
+                counters.evictions += evicted.count
+                lock.unlock()
+                os_signpost(.event, log: imageCacheLog, name: "ImageCache hit", "%{public}s", name)
+                if toHeap && !store.isShared {
+                    sweepQueue.async {
+                        store.deallocateRegion()
+                    }
+                }
+                withExtendedLifetime(evicted) {}
+                return (image, entry.sampleBuffer)
+            }
+        }
+        released = removeEntry(key)
+        counters.misses += 1
+        if entries.isEmpty {
+            stopSweepTimer()
         }
         lock.unlock()
-
-        if collided {
-            os_signpost(.event, log: imageCacheLog, name: "ImageCache collision", "%{public}s", name)
-        } else if result != nil {
-            os_signpost(.event, log: imageCacheLog, name: "ImageCache hit", "%{public}s", name)
-        } else {
-            os_signpost(.event, log: imageCacheLog, name: "ImageCache miss", "%{public}s", name)
-        }
-        return result
+        released = nil
+        os_signpost(.event, log: imageCacheLog, name: "ImageCache miss", "%{public}s", name)
+        return nil
     }
 
     public var statistics: ScopedImageCacheStatistics {
@@ -163,9 +460,46 @@ public final class ScopedImageCache {
         keysByImage.removeAll()
         keysByScope.removeAll()
         totalCost = 0
+        volatileCost = 0
+        volatileEntryCount = 0
         stopSweepTimer()
         lock.unlock()
         _ = removed
+    }
+
+    @discardableResult
+    public func removeUnused() -> Int {
+        var released: [Entry] = []
+        var candidates: [VolatileCandidate] = []
+        var bytes = 0
+        lock.lock()
+        var unused: [Int] = []
+        for key in entries.keys where isSolelyOwned(key) {
+            guard let entry = entries[key], let image = entry.image else {
+                continue
+            }
+            if volatileAfter.isFinite, entry.sampleBuffer == nil, !entry.volatileRejected, entry.imageCost >= ScopedImageCache.volatileMinimumCost, entry.store != nil || PurgeableImageStore.canStore(image) {
+                candidates.append(VolatileCandidate(key: key, generation: entry.generation, lastUsed: entry.lastUsed, image: image, store: entry.store))
+            } else {
+                unused.append(key)
+            }
+        }
+        for key in unused {
+            if let entry = removeEntry(key) {
+                bytes += entry.cost
+                released.append(entry)
+            }
+        }
+        counters.purged += released.count
+        if entries.isEmpty {
+            stopSweepTimer()
+        }
+        lock.unlock()
+        released.removeAll()
+        if !candidates.isEmpty {
+            makeVolatile(&candidates)
+        }
+        return bytes
     }
 
     var count: Int {
@@ -177,7 +511,19 @@ public final class ScopedImageCache {
     var cost: Int {
         lock.lock()
         defer { lock.unlock() }
+        return totalCost + volatileCost
+    }
+
+    var residentCost: Int {
+        lock.lock()
+        defer { lock.unlock() }
         return totalCost
+    }
+
+    var residentCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.count - volatileEntryCount
     }
 
     var isSweeping: Bool {
@@ -186,9 +532,36 @@ public final class ScopedImageCache {
         return sweepTimer != nil
     }
 
+    var volatileCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.values.filter { $0.image == nil }.count
+    }
+
+    var volatileRegionCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return Set(entries.values.compactMap { $0.image == nil ? $0.store.map(ObjectIdentifier.init) : nil }).count
+    }
+
+    func isVolatile(forKey key: Int) -> Bool {
+        lock.lock()
+        let store = entries[key]?.image == nil ? entries[key]?.store : nil
+        lock.unlock()
+        return store?.isVolatile ?? false
+    }
+
+    func simulatePurge(forKey key: Int) {
+        lock.lock()
+        let store = entries[key]?.store
+        lock.unlock()
+        store?.simulatePurge()
+    }
+
     func sweep() {
         let now = clock()
         var released: [Entry] = []
+        var candidates: [VolatileCandidate] = []
 
         lock.lock()
         let expired = entries.compactMap { key, entry -> Int? in
@@ -196,6 +569,9 @@ public final class ScopedImageCache {
                 return key
             }
             if let orphanedAt = entry.orphanedAt, now - orphanedAt >= closedScopeGrace {
+                return key
+            }
+            if entry.image == nil, entry.store?.isPurged != false {
                 return key
             }
             return nil
@@ -206,10 +582,21 @@ public final class ScopedImageCache {
             }
         }
         counters.evictions += released.count
+        if volatileAfter.isFinite {
+            for key in entries.keys where isSolelyOwned(key) {
+                guard let entry = entries[key], let image = entry.image, entry.sampleBuffer == nil, !entry.volatileRejected, now - entry.lastUsed >= volatileAfter else {
+                    continue
+                }
+                if entry.store == nil && !PurgeableImageStore.canStore(image) {
+                    continue
+                }
+                candidates.append(VolatileCandidate(key: key, generation: entry.generation, lastUsed: entry.lastUsed, image: image, store: entry.store))
+            }
+        }
         if entries.isEmpty {
             stopSweepTimer()
         }
-        let report: String? = counters == lastReported ? nil : counters.summary(name: name, entries: entries.count, bytes: totalCost)
+        let report: String? = counters == lastReported ? nil : counters.summary(name: name, entries: entries.count, bytes: totalCost + volatileCost)
         lastReported = counters
         lock.unlock()
 
@@ -218,6 +605,108 @@ public final class ScopedImageCache {
         }
 
         released.removeAll()
+        if !candidates.isEmpty {
+            makeVolatile(&candidates)
+        }
+    }
+
+    private func makeVolatile(_ candidates: inout [VolatileCandidate]) {
+        var prepared: [PreparedStore] = []
+        var rejected: [(key: Int, generation: Int)] = []
+        var small: [(candidate: VolatileCandidate, data: CFData)] = []
+        for candidate in candidates {
+            if candidate.store == nil, candidate.image.bytesPerRow * candidate.image.height < ScopedImageCache.volatileMinimumCost {
+                if let data = PurgeableImageStore.pixelData(candidate.image) {
+                    small.append((candidate, data))
+                } else {
+                    rejected.append((candidate.key, candidate.generation))
+                }
+            } else if let store = candidate.store ?? PurgeableImageStore(copying: candidate.image) {
+                prepared.append(PreparedStore(key: candidate.key, generation: candidate.generation, lastUsed: candidate.lastUsed, store: store, slice: 0))
+            } else {
+                rejected.append((candidate.key, candidate.generation))
+            }
+        }
+        candidates.removeAll()
+        var batch: [(candidate: VolatileCandidate, data: CFData)] = []
+        var batchBytes = 0
+        let flush = {
+            if !batch.isEmpty {
+                if let store = PurgeableImageStore(copying: batch.map { ($0.candidate.image, $0.data) }) {
+                    for (index, item) in batch.enumerated() {
+                        prepared.append(PreparedStore(key: item.candidate.key, generation: item.candidate.generation, lastUsed: item.candidate.lastUsed, store: store, slice: index))
+                    }
+                } else {
+                    rejected.append(contentsOf: batch.map { ($0.candidate.key, $0.candidate.generation) })
+                }
+            }
+            batch.removeAll()
+            batchBytes = 0
+        }
+        for item in small {
+            let length = item.candidate.image.bytesPerRow * item.candidate.image.height
+            if batchBytes + length > PurgeableImageStore.sharedRegionLimit {
+                flush()
+            }
+            batch.append(item)
+            batchBytes += length
+        }
+        flush()
+        small.removeAll()
+
+        var dropped: [CGImage] = []
+        lock.lock()
+        for item in rejected where entries[item.key]?.generation == item.generation {
+            entries[item.key]?.volatileRejected = true
+        }
+        for item in prepared {
+            guard entries[item.key]?.generation == item.generation, entries[item.key]?.lastUsed == item.lastUsed, isSolelyOwned(item.key), let image = entries[item.key]?.image else {
+                continue
+            }
+            entries[item.key]?.image = nil
+            entries[item.key]?.store = item.store
+            entries[item.key]?.storeSlice = item.slice
+            if let entry = entries[item.key] {
+                totalCost -= entry.cost
+                volatileCost += entry.imageCost
+                volatileEntryCount += 1
+                entries[item.key]?.cost = entry.imageCost
+            }
+            forget(image, key: item.key)
+            dropped.append(image)
+        }
+        let evicted = evictIfNeeded()
+        counters.evictions += evicted.count
+        lock.unlock()
+
+        withExtendedLifetime(evicted) {}
+        dropped.removeAll()
+        prepared.removeAll()
+    }
+
+    private func isSolelyOwned(_ key: Int) -> Bool {
+        return ScopedImageCache.imageRetainCount(entries, key) <= ScopedImageCache.soleOwnerRetainCount
+    }
+
+    @inline(never)
+    private static func imageRetainCount(_ entries: [Int: Entry], _ key: Int) -> Int {
+        guard let image = entries[key]?.image else {
+            return Int.max
+        }
+        return CFGetRetainCount(image)
+    }
+
+    private static let soleOwnerRetainCount: Int = {
+        let entries = probeEntries()
+        return entries.isEmpty ? 0 : imageRetainCount(entries, 0)
+    }()
+
+    @inline(never)
+    private static func probeEntries() -> [Int: Entry] {
+        guard let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue), let image = context.makeImage() else {
+            return [:]
+        }
+        return [0: Entry(image: image, store: nil, sampleBuffer: nil, imageCost: 0, cost: 0, generation: 0, lastUsed: 0, scopes: [], orphanedAt: nil)]
     }
 
     private func contains(_ image: CGImage) -> Bool {
@@ -280,11 +769,14 @@ public final class ScopedImageCache {
         guard let entry = entries.removeValue(forKey: key) else {
             return nil
         }
-        totalCost -= entry.cost
-        let imageId = ObjectIdentifier(entry.image)
-        if var keys = keysByImage[imageId] {
-            keys.removeAll(where: { $0 == key })
-            keysByImage[imageId] = keys.isEmpty ? nil : keys
+        if entry.image == nil {
+            volatileCost -= entry.cost
+            volatileEntryCount -= 1
+        } else {
+            totalCost -= entry.cost
+        }
+        if let image = entry.image {
+            forget(image, key: key)
         }
         for scope in entry.scopes {
             keysByScope[scope]?.remove(key)
@@ -295,8 +787,27 @@ public final class ScopedImageCache {
         return entry
     }
 
+    private func forget(_ image: CGImage, key: Int) {
+        let imageId = ObjectIdentifier(image)
+        if var keys = keysByImage[imageId] {
+            keys.removeAll(where: { $0 == key })
+            keysByImage[imageId] = keys.isEmpty ? nil : keys
+        }
+    }
+
+    private var isOverLimit: Bool {
+        return entries.count - volatileEntryCount > countLimit || totalCost > byteLimit || volatileCost > volatileByteLimit
+    }
+
+    private func isEvictable(_ entry: Entry) -> Bool {
+        if entry.image == nil {
+            return volatileCost > volatileByteLimit
+        }
+        return entries.count - volatileEntryCount > countLimit || totalCost > byteLimit
+    }
+
     private func evictIfNeeded() -> [Entry] {
-        guard entries.count > countLimit || totalCost > byteLimit else {
+        guard isOverLimit else {
             return []
         }
         let evictsFirst: ((key: Int, value: Entry), (key: Int, value: Entry)) -> Bool = { lhs, rhs in
@@ -308,18 +819,25 @@ public final class ScopedImageCache {
             return lhs.value.lastUsed < rhs.value.lastUsed
         }
         var released: [Entry] = []
-        if let first = entries.min(by: evictsFirst), let entry = removeEntry(first.key) {
+        var first: (key: Int, value: Entry)?
+        for candidate in entries where isEvictable(candidate.value) {
+            if let current = first, !evictsFirst(candidate, current) {
+                continue
+            }
+            first = candidate
+        }
+        if let first, let entry = removeEntry(first.key) {
             released.append(entry)
         }
-        guard entries.count > countLimit || totalCost > byteLimit else {
+        guard isOverLimit else {
             return released
         }
-        for (key, _) in entries.sorted(by: evictsFirst) {
-            if entries.count <= countLimit && totalCost <= byteLimit {
+        for (key, entry) in entries.sorted(by: evictsFirst) {
+            if !isOverLimit {
                 break
             }
-            if let entry = removeEntry(key) {
-                released.append(entry)
+            if isEvictable(entry), let removed = removeEntry(key) {
+                released.append(removed)
             }
         }
         return released
@@ -354,12 +872,6 @@ extension ScopedImageCache {
     private static var nextScopeId: Int = 0
     private static var scopeKey: UInt8 = 0
 
-    public static func diagnosticsSummary() -> String {
-        return liveCaches.map { cache in
-            cache.statistics.summary(name: cache.name, entries: cache.count, bytes: cache.cost)
-        }.joined(separator: "; ")
-    }
-
     private static func register(_ cache: ScopedImageCache) {
         registryLock.lock()
         registry.removeAll(where: { $0.value == nil })
@@ -371,6 +883,17 @@ extension ScopedImageCache {
         registryLock.lock()
         defer { registryLock.unlock() }
         return registry.compactMap { $0.value }
+    }
+
+    public static func diagnosticsSummary() -> String {
+        return liveCaches.map { cache in
+            cache.statistics.summary(name: cache.name, entries: cache.count, bytes: cache.cost)
+        }.joined(separator: "; ")
+    }
+
+    @discardableResult
+    public static func removeUnusedFromAll() -> Int {
+        return liveCaches.reduce(0) { $0 + $1.removeUnused() }
     }
 
     public static func noteDisplayed(_ image: CGImage, in view: NSView) {

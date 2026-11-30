@@ -138,7 +138,7 @@ open class InlineStickerLockLayer : SimpleLayer {
 
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -343,7 +343,7 @@ public final class InlineStickerView: Control {
     }
 
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -444,8 +444,118 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public var fileDidUpdate:((TelegramMediaFile?)->Void)?
 
     private var preview: CGImage?
+    private var previewHighQuality: Bool = false
+    private var previewArguments: TransformImageArguments?
+    private var previewSize: NSSize?
+    private var awaitingRestoredPreview: Bool = false
+    public private(set) var previewReleased: Bool = false
+    public static var releasesPreviewWhenDetached: Bool = true
+    public static var previewReleaseDelay: TimeInterval = 20
+
+    public var holdsReleasablePreview: Bool {
+        return InlineStickerItemLayer.releasesPreviewWhenDetached && !self.previewReleased && self.preview != nil
+    }
+
+    public func releasePreview() {
+        guard InlineStickerItemLayer.releasesPreviewWhenDetached, !self.previewReleased, self.playerState != .playing, self.hostWindow == nil, let preview = self.preview, let file = self.file, let arguments = self.previewArguments else {
+            return
+        }
+        cacheMedia(TransformImageResult(preview, self.previewHighQuality), media: file, arguments: arguments, scale: System.backingScale)
+        self.previewReleased = true
+        self.preview = nil
+        self.contents = nil
+    }
+
+    private var hostWindow: NSWindow? {
+        var current = self.superlayer
+        while let layer = current {
+            if let view = layer.delegate as? NSView {
+                return view.window
+            }
+            current = layer.superlayer
+        }
+        return nil
+    }
+
+    public func isDescendant(of root: CALayer) -> Bool {
+        var current = self.superlayer
+        while let layer = current {
+            if layer === root {
+                return true
+            }
+            current = layer.superlayer
+        }
+        return false
+    }
+
+    public func restorePreview() {
+        guard self.previewReleased else {
+            return
+        }
+        self.previewReleased = false
+        guard self.preview == nil, let file = self.file, let arguments = self.previewArguments else {
+            return
+        }
+        var result: TransformImageResult?
+        _ = cachedMedia(media: file, arguments: arguments, scale: System.backingScale).start(next: { value in
+            result = value
+        })
+        if let result, result.highQuality, let image = result.image {
+            self.preview = image
+            self.previewHighQuality = true
+            if self.playerState != .playing {
+                self.contents = image
+            }
+        } else if let size = self.previewSize {
+            let bundled = file.mimeType.hasPrefix("bundle") || file.resource is LocalBundleResource
+            self.awaitingRestoredPreview = !bundled
+            if self.playerState != .playing, !bundled {
+                self.showPlaceholder(file: file, size: size, aspectSize: arguments.imageSize, dimensionSize: file.dimensions?.size ?? size)
+            }
+            self.updateSize(size: size, sync: self.synchronyous)
+        }
+    }
+
+    private func showPlaceholder(file: TelegramMediaFile, size: NSSize, aspectSize: NSSize, dimensionSize: NSSize) {
+        let data = !TelegramUtilsHooks.shared.animationsAreLite() ? file.immediateThumbnailData : nil
+        let shimmerSize = aspectSize
+        let foregroundColor = shimmerColor.color.withAlphaComponent(0.2)
+        let shimmeringColor = shimmerColor.color.withAlphaComponent(0.35)
+
+        if InlineStickerItemLayer.usesSilhouetteShimmer && shimmerSize.width <= SilhouetteShimmerLayer.maxWidth {
+            let current: SilhouetteShimmerLayer
+            if let layer = self.shimmer as? SilhouetteShimmerLayer {
+                current = layer
+            } else {
+                self.shimmer?.removeFromSuperlayer()
+                current = SilhouetteShimmerLayer()
+                self.addSublayer(current)
+                self.shimmer = current
+            }
+            current.update(foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize)
+            current.frame = size.bounds.focus(aspectSize)
+        } else {
+            let current: ShimmerLayer
+            if let layer = self.shimmer as? ShimmerLayer {
+                current = layer
+            } else {
+                self.shimmer?.removeFromSuperlayer()
+                current = ShimmerLayer()
+                self.addSublayer(current)
+                self.shimmer = current
+            }
+            current.update(backgroundColor: nil, foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize)
+            current.updateAbsoluteRect(size.bounds, within: shimmerSize)
+            current.frame = size.bounds.focus(aspectSize)
+        }
+        self.isPreviousPreview = false
+    }
 
     private var shimmer: SimpleLayer?
+
+    public var showsPlaceholder: Bool {
+        return self.shimmer != nil
+    }
 
     public static var usesSilhouetteShimmer: Bool = true
 
@@ -590,9 +700,21 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    #if DEBUG
+    public struct PlaybackTimeline {
+        public let createdAt: CFAbsoluteTime
+        public fileprivate(set) var animationAt: CFAbsoluteTime?
+        public fileprivate(set) var contextAt: CFAbsoluteTime?
+        public fileprivate(set) var firstFrameAt: CFAbsoluteTime?
+        public fileprivate(set) var motionAt: CFAbsoluteTime?
+    }
+
+    public private(set) var playbackTimeline = PlaybackTimeline(createdAt: CFAbsoluteTimeGetCurrent())
+    #endif
 
     private var animation: LottieAnimation?
     private var sourceAnimation: LottieAnimation?
@@ -676,10 +798,28 @@ public final class InlineStickerItemLayer : SimpleLayer {
         if let animation = animation, let isPlayable = self.isPlayable, isPlayable, !stopped {
             weak let layer: InlineStickerItemLayer? = self
             let key: MultiTargetContextCache.Key = .init(key: animation.key, unique: unique)
+            #if DEBUG
+            if self.playbackTimeline.animationAt == nil {
+                self.playbackTimeline.animationAt = CFAbsoluteTimeGetCurrent()
+            }
+            #endif
 
             delayDisposable.set(delaySignal(MultiTargetContextCache.exists(key) || force || noDelayBeforeplay ? 0 : 0.1).start(completed: { [weak self] in
-
+                #if DEBUG
+                if self?.playbackTimeline.contextAt == nil {
+                    self?.playbackTimeline.contextAt = CFAbsoluteTimeGetCurrent()
+                }
+                #endif
                 self?.contextToken = (MultiTargetContextCache.create(animation, key: key, displayFrame: { frame in
+                    #if DEBUG
+                    if let layer {
+                        if layer.playbackTimeline.firstFrameAt == nil {
+                            layer.playbackTimeline.firstFrameAt = CFAbsoluteTimeGetCurrent()
+                        } else if layer.playbackTimeline.motionAt == nil {
+                            layer.playbackTimeline.motionAt = CFAbsoluteTimeGetCurrent()
+                        }
+                    }
+                    #endif
                     layer?.setLottieFrame(frame)
                     if layer?.isPreviousPreview == true {
                         layer?.animateContents()
@@ -741,6 +881,9 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public func updateSize(size: NSSize, sync: Bool) {
 
         shimmerDataDisposable.set(nil)
+        self.previewSize = size
+        self.previewArguments = nil
+        self.previewReleased = false
 
         if let file = self.file {
             let synchronyous = self.synchronyous
@@ -777,13 +920,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
             let data: Signal<MediaResourceData, NoError>
             if let resource = file.resource as? LocalBundleResource {
-                data = Signal { subscriber in
-                    if let path = Bundle.main.path(forResource: resource.name, ofType: resource.ext), let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: [.mappedRead]) {
-                        subscriber.putNext(MediaResourceData(path: path, offset: 0, size: Int64(data.count), complete: true))
-                        subscriber.putCompletion()
-                    }
-                    return EmptyDisposable
-                } |> runOn(resourcesQueue)
+                data = LocalBundleResources.data(name: resource.name, ext: resource.ext) |> runOn(resourcesQueue)
             } else {
                 data = account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: sync)
             }
@@ -791,8 +928,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 self.resourceDisposable.set((data |> map { resourceData -> Data? in
                     if resourceData.complete {
                         if file.isWebm {
-                            return resourceData.path.data(using: .utf8)!
-                        } else if let data = try? Data(contentsOf: URL(fileURLWithPath: resourceData.path), options: [.mappedIfSafe]) {
+                            return resourceData.storagePath.data(using: .utf8)!
+                        } else if let data = resourceData.read() {
                             return data
                         }
                     }
@@ -820,7 +957,6 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 self.resourceDisposable.set(nil)
             }
 
-            let shimmerColor = self.shimmerColor
             let fillColor: NSColor? = getColors?(file).first?.color
             let emptyColor: TransformImageEmptyColor?
             if let fillColor = fillColor {
@@ -842,6 +978,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 self.contentsGravity = .center
 
                 let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: aspectSize, boundingSize: size, intrinsicInsets: NSEdgeInsets(), emptyColor: emptyColor)
+                self.previewArguments = arguments
 
 
                 let signal: Signal<ImageDataTransformation, NoError>
@@ -874,6 +1011,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     if let image = result?.image {
                         self.contentDidUpdate?(image)
                         self.preview = image
+                        self.previewHighQuality = result?.highQuality ?? false
+                        self.awaitingRestoredPreview = false
                         self.isPreviousPreview = false
                     }
                 }
@@ -888,44 +1027,13 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     |> deliverOnMainQueue
 
                     shimmerDataDisposable.set(dataSignal.start(next: { [weak self] completed in
-                        if !completed, self?.preview == nil, self?.playerState != .playing {
-                            let data = !TelegramUtilsHooks.shared.animationsAreLite() ? file.immediateThumbnailData : nil
-
-                            let shimmerSize = aspectSize
-                            let foregroundColor = shimmerColor.color.withAlphaComponent(0.2)
-                            let shimmeringColor = shimmerColor.color.withAlphaComponent(0.35)
-
-                            if InlineStickerItemLayer.usesSilhouetteShimmer && shimmerSize.width <= SilhouetteShimmerLayer.maxWidth {
-                                let current: SilhouetteShimmerLayer
-                                if let layer = self?.shimmer as? SilhouetteShimmerLayer {
-                                    current = layer
-                                } else {
-                                    self?.shimmer?.removeFromSuperlayer()
-                                    current = SilhouetteShimmerLayer()
-                                    self?.addSublayer(current)
-                                    self?.shimmer = current
-                                }
-                                current.update(foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize)
-                                current.frame = size.bounds.focus(aspectSize)
-                            } else {
-                                let current: ShimmerLayer
-                                if let layer = self?.shimmer as? ShimmerLayer {
-                                    current = layer
-                                } else {
-                                    self?.shimmer?.removeFromSuperlayer()
-                                    current = ShimmerLayer()
-                                    self?.addSublayer(current)
-                                    self?.shimmer = current
-                                }
-                                current.update(backgroundColor: nil, foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize)
-                                current.updateAbsoluteRect(size.bounds, within: shimmerSize)
-                                current.frame = size.bounds.focus(aspectSize)
-                            }
-
-                            self?.isPreviousPreview = false
-
-                        } else {
-                            self?.removePlaceholder()
+                        guard let self else {
+                            return
+                        }
+                        if !completed, self.preview == nil, self.playerState != .playing {
+                            self.showPlaceholder(file: file, size: size, aspectSize: aspectSize, dimensionSize: dimensionSize)
+                        } else if !self.awaitingRestoredPreview {
+                            self.removePlaceholder()
                         }
                     }))
 
@@ -939,6 +1047,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 if result == nil || result?.highQuality == false {
                     let result = signal |> map { data -> TransformImageResult in
                         let context = data.execute(arguments, data.data)
+                        context?.isContent = true
                         let image = context?.generateDisplayImage()
                         return TransformImageResult(image, context?.isHighQuality ?? false)
                     } |> deliverOnMainQueue
@@ -953,6 +1062,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
                         }
                         if let image = result.image {
                             self?.preview = image
+                            self?.previewHighQuality = result.highQuality
+                            self?.awaitingRestoredPreview = false
                             self?.removePlaceholder()
                         }
 

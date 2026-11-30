@@ -4,7 +4,7 @@ import WidgetSandbox
 import TwidgetRenderer
 @testable import HTMLBubbles
 
-final class WidgetTextSelectionWindowTests: XCTestCase {
+final class WidgetTextSelectionWindowTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

@@ -10,6 +10,7 @@ import TelegramTheme
 import TelegramLinks
 import TelegramUtils
 import NanogramRuntime
+import HiddenChats
 
 public enum SpotlightIdentifierSource : Equatable {
     case peerId(PeerId)
@@ -66,7 +67,9 @@ public final class SpotlightContext {
             return previous.count == current.count && zip(previous, current).allSatisfy { $0.id == $1.id && $0.displayTitle == $1.displayTitle }
         })
 
-        let entries: Signal<[SpotlightPeerEntry], NoError> = combineLatest(accountPeer, peers) |> mapToSignal { accountPeer, peers in
+        let hiddenPeerIds = HiddenChatsContext.context(for: account).visibility |> map { $0.hiddenPeerIds } |> distinctUntilChanged
+        let entries: Signal<[SpotlightPeerEntry], NoError> = combineLatest(accountPeer, peers, hiddenPeerIds) |> mapToSignal { accountPeer, peers, hiddenPeerIds in
+            let peers = peers.filter { !hiddenPeerIds.contains($0.id) }
             let accountTitle = accountPeer.addressName ?? accountPeer.displayTitle
             let avatars: [Signal<Data?, NoError>] = peers.map { peer in
                 return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peer.displayLetters, nil, nil), displayDimensions: NSMakeSize(64, 64), genCap: false)
@@ -105,7 +108,7 @@ public final class SpotlightContext {
 public func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     let (vars, _) = urlVars(with: unique)
     
-    if let source = vars["source"], let rawAccountId = vars["accountId"], let int64AccountId = Int64(rawAccountId)  {
+    if let source = vars["source"], let rawAccountId = vars["accountid"], let int64AccountId = Int64(rawAccountId)  {
         let accountId = AccountRecordId(rawValue: int64AccountId)
         let sourceComponents = source.components(separatedBy: ":")
         if sourceComponents.count == 2 {

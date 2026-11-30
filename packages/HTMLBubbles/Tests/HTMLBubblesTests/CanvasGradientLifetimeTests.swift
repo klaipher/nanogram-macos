@@ -3,7 +3,7 @@ import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
 
-final class CanvasGradientLifetimeTests: XCTestCase {
+final class CanvasGradientLifetimeTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

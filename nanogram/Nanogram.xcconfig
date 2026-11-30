@@ -49,7 +49,18 @@ DEVELOPMENT_TEAM = YGTMYL879P
 NANOGRAM_BUNDLE_ID_Telegram = org.klaipher.Nanogram
 NANOGRAM_BUNDLE_ID_TelegramShare = org.klaipher.Nanogram.MacShare
 NANOGRAM_BUNDLE_ID_NanogramDecoder = org.klaipher.Nanogram.Decoder
-NANOGRAM_BUNDLE_ID_WidgetEngineService = org.klaipher.Nanogram.WidgetEngine
+NANOGRAM_BUNDLE_ID_WidgetService = org.klaipher.Nanogram.WidgetService
+NANOGRAM_BUNDLE_ID_LottieRenderService = org.klaipher.Nanogram.LottieRender
+NANOGRAM_BUNDLE_ID_ImageDecodeService = org.klaipher.Nanogram.ImageDecode
+NANOGRAM_BUNDLE_ID_CodeHighlightService = org.klaipher.Nanogram.CodeHighlight
+NANOGRAM_BUNDLE_ID_MediaDecodeService = org.klaipher.Nanogram.MediaDecode
+NANOGRAM_BUNDLE_ID_MediaDecodeStandbyService = org.klaipher.Nanogram.MediaDecodeStandby
+NANOGRAM_BUNDLE_ID_DocumentService = org.klaipher.Nanogram.Document
+NANOGRAM_BUNDLE_ID_DocumentFastService = org.klaipher.Nanogram.DocumentFast
+NANOGRAM_BUNDLE_ID_DocumentRecognitionService = org.klaipher.Nanogram.DocumentRecognition
+NANOGRAM_BUNDLE_ID_ModelPreviewService = org.klaipher.Nanogram.ModelPreviewService
+NANOGRAM_BUNDLE_ID_TelegramUpdateDelta = org.klaipher.Nanogram.UpdateDelta
+NANOGRAM_BUNDLE_ID_CallsMediaHelper = org.klaipher.Nanogram.CallsMedia
 PRODUCT_BUNDLE_IDENTIFIER = $(NANOGRAM_BUNDLE_ID_$(TARGET_NAME):default=$(inherited))
 
 // Local builds sign with the team's Apple Development identity, no provisioning profile

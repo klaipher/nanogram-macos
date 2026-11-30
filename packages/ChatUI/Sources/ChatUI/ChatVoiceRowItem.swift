@@ -21,7 +21,7 @@ public class ChatVoiceRowItem: ChatMediaItem {
 
     
     public override init(_ initialSize:NSSize, _ chatInteraction:ChatInteraction, _ context: any AccountContextProtocol, _ object: ChatHistoryEntry, theme: TelegramPresentationTheme) {
-        self.isTranslateLoading = object.additionalData.transcribeTranslateLoading
+        self.isTranslateLoading = !object.additionalData.usesLocalVoiceTranscription && object.additionalData.transcribeTranslateLoading
 
         super.init(initialSize, chatInteraction, context, object, theme: theme)
         
@@ -52,80 +52,85 @@ public class ChatVoiceRowItem: ChatMediaItem {
         self.parameters = parameters
         
         
-        let canTranscribe = canTranscribeMessage(object.message!, context: context)
-
-        if canTranscribe, let message = object.message {
-            var pending: Bool
-            if let transcribe = message.audioTranscription {
-                pending = transcribe.isPending
-            } else {
-                pending = false
-            }
+        let usesLocalTranscription = object.additionalData.usesLocalVoiceTranscription
+        if let message = object.message, usesLocalTranscription || canTranscribeMessage(message, context: context) {
             let bgColor: NSColor
-            if renderType == .list {
+            if renderType == .list || isIncoming {
                 bgColor = theme.colors.accent.withAlphaComponent(0.1)
             } else {
-                if isIncoming {
-                    bgColor = theme.colors.accent.withAlphaComponent(0.1)
-                } else {
-                    bgColor = theme.chat.grayText(false, true).withAlphaComponent(0.1)
-                }
+                bgColor = theme.chat.grayText(false, true).withAlphaComponent(0.1)
             }
 
-            
-            var transcribtedColor = theme.chat.textColor(isIncoming, object.renderType == .bubble)
-            
-            if let state = entry.additionalData.transribeState {
+            let state: TranscribeAudioState?
+            var localTranscript: LocalVoiceTranscript?
+            var pending = false
+            if usesLocalTranscription {
+                switch object.additionalData.localVoiceTranscription {
+                case .loading:
+                    state = .loading
+                    pending = true
+                case let .running(transcript):
+                    state = .revealed(true)
+                    localTranscript = transcript
+                    pending = true
+                case let .revealed(transcript):
+                    state = .revealed(true)
+                    localTranscript = transcript
+                case .collapsed:
+                    state = .collapsed(true)
+                case .failed:
+                    state = .revealed(false)
+                case nil:
+                    state = LocalVoiceTranscript.hasStored(in: message, resourceId: file.resource.id.stringRepresentation) ? .collapsed(true) : nil
+                }
+            } else {
+                pending = message.audioTranscription?.isPending == true
+                state = object.additionalData.transribeState ?? (message.audioTranscription != nil ? .collapsed(true) : nil)
+            }
 
-
-                var transcribed: String?
-                var isOnDevice = false
+            var textColor = theme.chat.textColor(isIncoming, object.renderType == .bubble)
+            var transcribed: String?
+            var isOnDevice = false
+            if let state {
                 switch state {
                 case let .revealed(success):
                     if !success {
                         transcribed = strings().chatVoiceTransribeError
-                        transcribtedColor = parameters.presentation.grayText
-                    } else {
-                        if let translatedText = entry.additionalData.transcribeTranslate, !translatedText.isEmpty {
-                            transcribed = translatedText
-                        } else if let result = entry.message?.audioTranscription, !result.text.isEmpty {
-                            transcribed = result.text
-                            isOnDevice = LocalAudioTranscription.isOnDevice(transcriptionId: result.id, isPending: result.isPending)
-                        }
+                        textColor = parameters.presentation.grayText
+                    } else if usesLocalTranscription {
+                        transcribed = localTranscript?.text
+                    } else if let translated = object.additionalData.transcribeTranslate, !translated.isEmpty {
+                        transcribed = translated
+                    } else if let result = message.audioTranscription, !result.text.isEmpty {
+                        transcribed = result.text
+                        isOnDevice = LocalAudioTranscription.isOnDevice(transcriptionId: result.id, isPending: result.isPending)
                     }
                 case .loading:
                     pending = true
-                default:
+                case .collapsed:
                     break
                 }
-
-                let footerLayout: TextViewLayout? = isOnDevice ? TextViewLayout(.initialize(string: strings().chatVoiceTranscriptionOnDevice, color: theme.chat.grayText(isIncoming, object.renderType == .bubble), font: .normal(theme.fontSize - 2)), maximumNumberOfLines: 1) : nil
-                let textLayout: FoldingTextLayout?
-                if let transcribed = transcribed {
-                    let caption = NSMutableAttributedString(attributedString: .initialize(string: transcribed, color: transcribtedColor, font: .normal(theme.fontSize)))
-
-                    textLayout = FoldingTextLayout.make(caption, context: context, revealed: Set(), takeLayout: { attr in
-                        let layout = TextViewLayout(attr, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: object.renderType == .bubble, alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData))
-                        restrictCopying(layout.interactions, message: message, layout: layout, chatInteraction: chatInteraction)
-                        return layout
-                    })
-   
-                } else {
-                    textLayout = nil
-                }
-
-                parameters.transcribeData = .init(state: .state(state), text: textLayout, footer: footerLayout, isPending: pending, isTranslateLoading: isTranslateLoading, fontColor: transcribtedColor, backgroundColor: bgColor)
-            } else if message.audioTranscription != nil {
-                parameters.transcribeData = .init(state: .state(.collapsed(true)), text: nil, isPending: false, fontColor: transcribtedColor, backgroundColor: bgColor)
-            } else {
-                let locked: Bool
-                if let cooldown = context.audioTranscriptionTrial.cooldownUntilTime, cooldown > Int32(Date().timeIntervalSince1970) {
-                    locked = true
-                } else {
-                    locked = false
-                }
-                parameters.transcribeData = .init(state: locked ? .locked : .possible, text: nil, isPending: pending, fontColor: transcribtedColor, backgroundColor: bgColor)
             }
+
+            let footerLayout: TextViewLayout? = isOnDevice ? TextViewLayout(.initialize(string: strings().chatVoiceTranscriptionOnDevice, color: theme.chat.grayText(isIncoming, object.renderType == .bubble), font: .normal(theme.fontSize - 2)), maximumNumberOfLines: 1) : nil
+            let textLayout = transcribed.map { text in
+                let caption: NSAttributedString = .initialize(string: text, color: textColor, font: .normal(theme.fontSize))
+                return FoldingTextLayout.make(caption, context: context, revealed: Set(), takeLayout: { attr in
+                    let layout = TextViewLayout(attr, alignment: .left, selectText: theme.chat.selectText(isIncoming, object.renderType == .bubble), strokeLinks: theme.chat.strokeLinks(isIncoming, object.renderType == .bubble), alwaysStaticItems: true, disableTooltips: false, mayItems: !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData))
+                    restrictCopying(layout.interactions, message: message, layout: layout, chatInteraction: chatInteraction)
+                    return layout
+                })
+            }
+
+            let controlState: ChatMediaVoiceLayoutParameters.TranscribeState
+            if let state {
+                controlState = .state(state)
+            } else if !usesLocalTranscription, let cooldown = context.audioTranscriptionTrial.cooldownUntilTime, cooldown > Int32(Date().timeIntervalSince1970) {
+                controlState = .locked
+            } else {
+                controlState = .possible
+            }
+            parameters.transcribeData = .init(state: controlState, text: textLayout, footer: footerLayout, isPending: pending, isTranslateLoading: isTranslateLoading, fontColor: textColor, backgroundColor: bgColor, timedWords: localTranscript?.words ?? [])
             parameters.transcribe = { [weak self] in
                 self?.chatInteraction.transcribeAudio(message)
             }
@@ -165,7 +170,7 @@ public class ChatVoiceRowItem: ChatMediaItem {
         if let parameters = parameters as? ChatMediaVoiceLayoutParameters {
             parameters.durationLayout.measure(width: width - 50)
             
-            let canTranscribe = canTranscribeMessage(message!, context: context)
+            let canTranscribe = parameters.transcribeData != nil
 
             
             let maxVoiceWidth:CGFloat = min(min(250, blockWidth), width - 50 - (canTranscribe ? 35 : 0))

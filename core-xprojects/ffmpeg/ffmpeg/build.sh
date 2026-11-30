@@ -55,7 +55,7 @@ LIB_NAMES="libavcodec libavformat libavutil libswresample"
 
 CONFIGURE_FLAGS="$FFMPEG_COMMON_FLAGS \
                  --enable-audiotoolbox \
-                 --enable-decoder=aac,alac_at,gsm_ms_at \
+                 --enable-decoder=aac,alac_at,gsm_ms_at,mjpeg,mjpegb,prores,mpeg4 \
                  --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,av1_videotoolbox \
                  "
 

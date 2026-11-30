@@ -28,4 +28,35 @@ struct LottieFrameCodec {
     func decode(_ source: UnsafePointer<UInt8>, count: Int, into destination: UnsafeMutablePointer<UInt8>, capacity: Int, scratch: UnsafeMutableRawPointer?) -> Int {
         return compression_decode_buffer(destination, capacity, source, count, scratch, self.algorithm)
     }
+
+    func encodeFrame(_ frame: UnsafePointer<UInt8>, frameSize: Int, into destination: UnsafeMutablePointer<UInt8>, scratch: UnsafeMutableRawPointer?) -> Data? {
+        guard frameSize > 1 else {
+            return nil
+        }
+        let length = self.encode(frame, count: frameSize, into: destination, capacity: frameSize - 1, scratch: scratch)
+        if length > 0, length < frameSize {
+            return Data(bytes: destination, count: length)
+        }
+        return Data(bytes: frame, count: frameSize)
+    }
+
+    func decodeFrame(_ stored: UnsafeRawBufferPointer, frameSize: Int, into destination: UnsafeMutablePointer<UInt8>, scratch: UnsafeMutableRawPointer?) -> Bool {
+        guard frameSize > 1, let base = stored.baseAddress, stored.count > 0, stored.count <= frameSize else {
+            return false
+        }
+        if stored.count == frameSize {
+            memcpy(destination, base, frameSize)
+            return true
+        }
+        let decoded = self.decode(base.assumingMemoryBound(to: UInt8.self), count: stored.count, into: destination, capacity: frameSize, scratch: scratch)
+        return decoded == frameSize
+    }
+
+    static func encode(_ frame: UnsafePointer<UInt8>, frameSize: Int, into destination: UnsafeMutablePointer<UInt8>, scratch: UnsafeMutableRawPointer?) -> Data? {
+        return LottieFrameCodec.current.encodeFrame(frame, frameSize: frameSize, into: destination, scratch: scratch)
+    }
+
+    static func decode(_ stored: UnsafeRawBufferPointer, frameSize: Int, into destination: UnsafeMutablePointer<UInt8>, scratch: UnsafeMutableRawPointer?) -> Bool {
+        return LottieFrameCodec.current.decodeFrame(stored, frameSize: frameSize, into: destination, scratch: scratch)
+    }
 }

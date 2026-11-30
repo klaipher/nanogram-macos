@@ -51,14 +51,12 @@ private final class MicroListenerContextObject {
     }
     
     deinit {
-        stop()
+        tearDownEngine()
         devicesDisposable.dispose()
     }
     
     public func pause() {
         if !paused {
-            paused = true
-            devicesDisposable.set(nil)
             self.stop()
         }
     }
@@ -75,7 +73,7 @@ private final class MicroListenerContextObject {
                 if let device = device, permission {
                     self?.start(device)
                 } else {
-                    self?.stop()
+                    self?.tearDownEngine()
                 }
             }))
         }
@@ -108,7 +106,7 @@ private final class MicroListenerContextObject {
                     }
                 }
             } catch {
-                self.stop()
+                self.tearDownEngine()
             }
         }
     }
@@ -121,12 +119,14 @@ private final class MicroListenerContextObject {
     }
     
     public func stop() {
-        device = nil
         assert(queue.isCurrent())
-        
-        
         self.paused = true
-        
+        devicesDisposable.set(nil)
+        tearDownEngine()
+    }
+
+    private func tearDownEngine() {
+        device = nil
         self.stopEngine()
     }
     

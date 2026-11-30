@@ -10,11 +10,11 @@ final class LottieWebmLazyDecoderTests: XCTestCase {
     override func setUp() {
         super.setUp()
         self.directory = NSTemporaryDirectory() + "trlottie-webm-\(UUID().uuidString)/"
-        TRLotData.directoryOverride = self.directory
+        LottieData.directoryOverride = self.directory
     }
 
     override func tearDown() {
-        TRLotData.directoryOverride = nil
+        LottieData.directoryOverride = nil
         try? FileManager.default.removeItem(atPath: self.directory)
         super.tearDown()
     }
@@ -31,7 +31,7 @@ final class LottieWebmLazyDecoderTests: XCTestCase {
     func testFinishedCacheOpensNoDecoder() {
         let animation = self.makeAnimation("finished")
         let bufferSize = animation.bufferSize
-        let writer = TRLotFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
+        let writer = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
         writer.initialize(fps: 25, startFrame: 0, endFrame: 2)
         let frames = (0 ..< 2).map { index in Data(repeating: UInt8(40 + index), count: bufferSize) }
         for (index, frame) in frames.enumerated() {
@@ -41,8 +41,8 @@ final class LottieWebmLazyDecoderTests: XCTestCase {
         _ = writer.fps
 
         var inits = 0
-        let supplyment = TRLotFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
-        let renderer = WebmRenderer(animation: animation, makeDecoder: {
+        let supplyment = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
+        let renderer = WebmExportRenderer(animation: animation, makeDecoder: {
             inits += 1
             return self.missingSource()
         }, fileSupplyment: supplyment)
@@ -59,17 +59,17 @@ final class LottieWebmLazyDecoderTests: XCTestCase {
     func testCacheMissStillOpensTheDecoderOnce() {
         let animation = self.makeAnimation("miss")
         let bufferSize = animation.bufferSize
-        let writer = TRLotFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
+        let writer = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
         writer.initialize(fps: 30, startFrame: 0, endFrame: 3)
         writer.addFrame(nil, (Data(repeating: 1, count: bufferSize), 0))
         writer.markFinished()
         _ = writer.fps
 
         var inits = 0
-        let renderer = WebmRenderer(animation: animation, makeDecoder: {
+        let renderer = WebmExportRenderer(animation: animation, makeDecoder: {
             inits += 1
             return self.missingSource()
-        }, fileSupplyment: TRLotFileSupplyment(animation, bufferSize: bufferSize, queue: Queue()))
+        }, fileSupplyment: LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue()))
         XCTAssertNotNil(renderer.render(at: 0, frames: [], previousFrame: nil))
         XCTAssertEqual(inits, 0)
         _ = renderer.render(at: 5, frames: [], previousFrame: nil)
@@ -80,10 +80,10 @@ final class LottieWebmLazyDecoderTests: XCTestCase {
     func testUncachedAnimationOpensTheDecoderUpFront() {
         let animation = self.makeAnimation("uncached")
         var inits = 0
-        _ = WebmRenderer(animation: animation, makeDecoder: {
+        _ = WebmExportRenderer(animation: animation, makeDecoder: {
             inits += 1
             return self.missingSource()
-        }, fileSupplyment: TRLotFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue()))
+        }, fileSupplyment: LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue()))
         XCTAssertEqual(inits, 1)
     }
 }

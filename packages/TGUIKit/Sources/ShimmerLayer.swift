@@ -151,7 +151,7 @@ private final class ShimmerEffectForegroundLayer: SimpleLayer {
         }
     }
     
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -286,7 +286,7 @@ public class ShimmerLayer: SimpleLayer {
         imageDisposable?.dispose()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -421,7 +421,7 @@ public final class SilhouetteShimmerLayer: SimpleLayer {
         self.addSublayer(self.contentLayer)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -545,7 +545,7 @@ public class ShimmerView: View {
         imageDisposable?.dispose()
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     

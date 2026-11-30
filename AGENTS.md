@@ -45,6 +45,8 @@ Read the matching document before starting the task.
 | Creating a new screen or controller | [docs/swift/TemplateController/README.md](docs/swift/TemplateController/README.md), template in [TemplateController.swift](docs/swift/TemplateController/TemplateController.swift) |
 | Checking whether a feature exists on iOS, on the Mac or in official Telegram | [submodules/telegram-ios/shared/feature-parity.md](submodules/telegram-ios/shared/feature-parity.md) (one copy for iOS, Mac and Android in the core's `shared/` submodule, klaipher/nanogram-deps; update the row there when a feature lands) |
 | HLS (adaptive) video playback | [packages/HLSPlayback/README.md](packages/HLSPlayback/README.md) |
+| Subscriptions, polls, caches, observers, timers, finding leaks | [docs/swift/MemoryAndLifetimes.md](docs/swift/MemoryAndLifetimes.md) |
+| Changing a lifecycle: start/stop, request/response, retry, timers, call/recording/playback/payment flows | [docs/STATE_MACHINES.md](docs/STATE_MACHINES.md) |
 
 
 ## Architecture Overview
@@ -86,6 +88,7 @@ Only the modules you will touch most. Find anything else with `grep -rn "func Na
 - Build screens by following [docs/swift/TemplateController](docs/swift/TemplateController/README.md)
 - App-only code (`AccountContext`, app singletons) is reached through a `<Name>Hooks` struct in the package, installed from `Telegram-Mac/packages-integration/hooks/` and `app/main.swift`
 - Other features' screens are opened through `FeatureNavigationHooks`, never imported
+- Release builds compile Swift packages with `-Osize`; a package that runs on chat, chat list, media, call or other hot paths is listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`
 
 ### Dependencies
 - Declare only modules whose symbols you actually use; never add dependencies "just in case"

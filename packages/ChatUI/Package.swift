@@ -1,8 +1,9 @@
 // swift-tools-version:5.5
 
 import PackageDescription
+import Foundation
 
-let chatUITestLibraries: [(path: String, name: String)] = [
+let coreLibraries: [(path: String, name: String)] = [
     ("webrtc/build/webrtc", "mac_framework_objc_static"),
     ("boringssl/build/boringssl/lib", "ssl"),
     ("boringssl/build/boringssl/lib", "crypto"),
@@ -15,28 +16,27 @@ let chatUITestLibraries: [(path: String, name: String)] = [
     ("dav1d/build/dav1d/lib", "dav1d"),
     ("libopus/build/libopus/lib", "opus"),
     ("Mozjpeg/build", "jpeg"),
-    ("libwebp/build/libwebp/lib", "webp"),
     ("libwebp/build/libwebp/lib", "webpdemux"),
+    ("libwebp/build/libwebp/lib", "webpdecoder"),
+    ("libwebp/build/libwebp/lib", "webp"),
     ("libwebp/build/libwebp/lib", "sharpyuv"),
     ("tde2e/build/tde2e/lib", "tde2e"),
     ("tde2e/build/tde2e/lib", "tdutils"),
 ]
-let chatUITestLinkerFlags: [String] = chatUITestLibraries.flatMap { ["-L", "../../core-xprojects/" + $0.path, "-l" + $0.name] }
+let coreXprojects = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects").standardized
+let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.appendingPathComponent($0.path).path, "-l\($0.name)"] }
+
 
 let deps: [(String, String)] = [
-    ("TGUIKit", "../TGUIKit"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
+    ("DocumentXPC", "../DocumentXPC"),
     ("PerfLab", "../PerfLab"),
+    ("LockdownMode", "../LockdownMode"),
     ("LocalAudioTranscription", "../LocalAudioTranscription"),
     ("NanogramRuntime", "../NanogramRuntime"),
-    ("ColorPalette", "../ColorPalette"),
-    ("InAppSettings", "../InAppSettings"),
-    ("Localization", "../Localization"),
-    ("Strings", "../Strings"),
-    ("FoundationUtils", "../FoundationUtils"),
-    ("ObjcUtils", "../ObjcUtils"),
-    ("CalendarUtils", "../CalendarUtils"),
-    ("ThemeSettings", "../ThemeSettings"),
     ("DustLayer", "../DustLayer"),
+    ("NeuralActivityUI", "../NeuralActivityUI"),
     ("CaptureExclusion", "../CaptureExclusion"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
@@ -44,7 +44,6 @@ let deps: [(String, String)] = [
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TelegramMediaResources", "../TelegramMediaResources"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
     ("MessageUtils", "../MessageUtils"),
     ("MessageTextUtils", "../MessageTextUtils"),
@@ -53,7 +52,7 @@ let deps: [(String, String)] = [
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ImageCanvasUI", "../ImageCanvasUI"),
     ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
-    ("CurrencyFormat", "../CurrencyFormat"),
+    ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("AlertsUI", "../AlertsUI"),
     ("AudioPlayerCore", "../AudioPlayerCore"),
     ("FetchManager", "../FetchManager"),
@@ -63,7 +62,6 @@ let deps: [(String, String)] = [
     ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("InputTextView", "../InputTextView"),
-    ("InputView", "../InputView"),
     ("InstantPageUI", "../InstantPageUI"),
     ("LocalAnimations", "../LocalAnimations"),
     ("MediaRecorderUI", "../MediaRecorderUI"),
@@ -76,16 +74,13 @@ let deps: [(String, String)] = [
     ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
     ("Translate", "../Translate"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
-    ("KeyboardKey", "../KeyboardKey"),
     ("RichTextEditorUI", "../RichTextEditorUI"),
     ("ArchiveUtils", "../ArchiveUtils"),
     ("ComponentsUI", "../ComponentsUI"),
-    ("DateUtils", "../DateUtils"),
     ("ExternalVideoUtils", "../ExternalVideoUtils"),
     ("InAppVideoServices", "../InAppVideoServices"),
     ("Reactions", "../Reactions"),
     ("TGCurrencyFormatter", "../TGCurrencyFormatter"),
-    ("TelegramIconsTheme", "../TelegramIconsTheme"),
     ("SecureIdUtils", "../SecureIdUtils"),
     ("DiceCache", "../DiceCache"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
@@ -102,11 +97,9 @@ let package = Package(
         .library(name: "ChatUI", targets: ["ChatUI"]),
     ],
     dependencies: [
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
@@ -114,12 +107,15 @@ let package = Package(
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
+            name: "VoiceOpusReader",
+            dependencies: [.product(name: "OpusBinding", package: "OpusBinding")],
+            path: "Sources/VoiceOpusReader"
+        ),
+        .target(
             name: "ChatUI",
             dependencies: [
+                "VoiceOpusReader",
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
@@ -128,9 +124,9 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Speech"),
             ]),
-        .testTarget(name: "ChatUITests", dependencies: ["ChatUI", .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "AudioPlayerCore", package: "AudioPlayerCore", condition: nil), .product(name: "FetchManager", package: "FetchManager", condition: nil), .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TGUIKit", package: "TGUIKit", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "GeneralRows", package: "GeneralRows", condition: nil), .product(name: "InAppSettings", package: "InAppSettings", condition: nil), .product(name: "ColorPalette", package: "ColorPalette", condition: nil), .product(name: "ThemeSettings", package: "ThemeSettings", condition: nil), .product(name: "rnoise", package: "rnoise", condition: nil), .product(name: "Localization", package: "Localization", condition: nil), .product(name: "TelegramCore", package: "TelegramCore", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "StarsUI", package: "StarsUI", condition: nil)], path: "Tests/ChatUITests",
+        .testTarget(name: "ChatUITests", dependencies: ["ChatUI", .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "AudioPlayerCore", package: "AudioPlayerCore", condition: nil), .product(name: "FetchManager", package: "FetchManager", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "GeneralRows", package: "GeneralRows", condition: nil), .product(name: "rnoise", package: "rnoise", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "StarsUI", package: "StarsUI", condition: nil)], path: "Tests/ChatUITests",
             linkerSettings: [
-                .unsafeFlags(chatUITestLinkerFlags),
+                .unsafeFlags(coreLinkerFlags),
                 .linkedFramework("VideoToolbox"),
                 .linkedFramework("CoreMedia"),
                 .linkedFramework("AudioToolbox"),

@@ -300,6 +300,7 @@ fileprivate func prepareEntries(left:[AppearanceWrapperEntry<InputContextEntry>]
 
 public class InputContextView : LiquidGlassView {
     public let tableView: TableView
+    private let surface = View()
     public weak var relativeView: NSView?
     public var position: InputContextPosition = .above {
         didSet {
@@ -312,6 +313,8 @@ public class InputContextView : LiquidGlassView {
         self.tableView = TableView(frame: frameRect.size.bounds)
         super.init(frame: frameRect, cornerRadius: InputContextHelper.containerCornerRadius, hasShadow: true, hasBorder: true, tintAlpha: 1.0)
         tableView.layer?.cornerRadius = InputContextHelper.containerCornerRadius
+        surface.isEventLess = true
+        addSubview(surface)
         addSubview(tableView)
         updateLocalizationAndTheme(theme: theme)
     }
@@ -319,15 +322,17 @@ public class InputContextView : LiquidGlassView {
 
     open override func updateLocalizationAndTheme(theme: PresentationTheme) {
         super.updateLocalizationAndTheme(theme: theme)
-       // backgroundColor = theme.colors.background
+        surface.backgroundColor = theme.colors.isDark ? theme.colors.elevatedBackground : .clear
     }
 
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     public override func layout() {
         super.layout()
         tableView.frame = bounds
+        surface.frame = bounds
+        surface.layer?.cornerRadius = min(InputContextHelper.containerCornerRadius, bounds.height / 2)
     }
 
     public override func setFrameSize(_ newSize: NSSize) {
@@ -359,6 +364,7 @@ public class InputContextViewController : GenericViewController<InputContextView
     fileprivate var result:ChatPresentationInputQueryResult?
     
     fileprivate weak var superview: NSView?
+    private weak var handlerWindow: Window?
     public override func loadView() {
         super.loadView()
         self.genericView.tableView.delegate = self
@@ -384,9 +390,12 @@ public class InputContextViewController : GenericViewController<InputContextView
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        cleanup()
+        let window = (superview?.window as? Window) ?? context.window
+        handlerWindow = window
         
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             guard let `self` = self else {return .rejected}
             let prev = self.deselectSelectedHorizontalItem()
             self.highlightInsteadOfSelect ? self.genericView.tableView.highlightNext(true,true) : self.genericView.tableView.selectNext(true,true)
@@ -394,7 +403,7 @@ public class InputContextViewController : GenericViewController<InputContextView
             return .invoked
         }, with: self, for: .DownArrow, priority: .modal)
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             guard let `self` = self else {return .rejected}
             let prev = self.deselectSelectedHorizontalItem()
             self.highlightInsteadOfSelect ? self.genericView.tableView.highlightPrev(true,true) : self.genericView.tableView.selectPrev(true,true)
@@ -402,7 +411,7 @@ public class InputContextViewController : GenericViewController<InputContextView
             return .invoked
         }, with: self, for: .UpArrow, priority: .modal)
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             if let strongSelf = self {
                 if case .stickers = strongSelf.chatInteraction.presentation.effectiveInputContext {
                     strongSelf.selectPreviousSticker()
@@ -414,23 +423,23 @@ public class InputContextViewController : GenericViewController<InputContextView
             return .invokeNext
         }, with: self, for: .LeftArrow, priority: .modal)
         
-        context.window.set(handler: { _ -> KeyHandlerResult in
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .RightArrow, priority: .modal, modifierFlags: [.command])
         
-        context.window.set(handler: { _ -> KeyHandlerResult in
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .UpArrow, priority: .modal, modifierFlags: [.command])
         
-        context.window.set(handler: { _ -> KeyHandlerResult in
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .DownArrow, priority: .modal, modifierFlags: [.command])
         
-        context.window.set(handler: { _ -> KeyHandlerResult in
+        window.set(handler: { _ -> KeyHandlerResult in
             return .invokeNext
         }, with: self, for: .LeftArrow, priority: .modal, modifierFlags: [.command])
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             if let strongSelf = self {
                 if case .stickers = strongSelf.chatInteraction.presentation.effectiveInputContext {
                     strongSelf.selectNextSticker()
@@ -442,7 +451,7 @@ public class InputContextViewController : GenericViewController<InputContextView
             return .invokeNext
         }, with: self, for: .RightArrow, priority: .modal)
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             if let strongSelf = self {
                 if strongSelf.context.isInGlobalSearch {
                     return .rejected
@@ -453,14 +462,14 @@ public class InputContextViewController : GenericViewController<InputContextView
         }, with: self, for: .Return, priority: .modal)
         
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             if let strongSelf = self {
                 return strongSelf.invokeTab()
             }
             return .invokeNext
         }, with: self, for: .Tab, priority: .modal)
         
-        context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
             if self?.genericView.tableView.selectedItem() != nil {
                 _ = self?.deselectSelectedHorizontalItem()
                 self?.genericView.tableView.cancelSelection()
@@ -498,7 +507,7 @@ public class InputContextViewController : GenericViewController<InputContextView
                 }
             } else if let selectedItem = selectedItem as? ContextClueRowItem, selectedItem.selectedIndex != -1 {
                 let sources:[ContextClueRowItem.Source] = selectedItem.sources
-                let clue = selectedItem.selectedIndex != nil ? sources[selectedItem.selectedIndex!] : nil
+                let clue = selectedItem.selectedIndex.flatMap { sources.indices.contains($0) ? sources[$0] : nil }
                 
                 if let clue = clue {
                     let textInputState = chatInteraction.presentation.effectiveInput
@@ -575,7 +584,7 @@ public class InputContextViewController : GenericViewController<InputContextView
             } else if let selectedItem = selectedItem as? ContextClueRowItem {
                 let clue: ContextClueRowItem.Source?
                 let items = selectedItem.sources
-                if let index = selectedItem.selectedIndex {
+                if let index = selectedItem.selectedIndex, items.indices.contains(index) {
                     clue = items[index]
                 } else {
                     clue = items.first
@@ -740,7 +749,8 @@ public class InputContextViewController : GenericViewController<InputContextView
     }
     
     public func cleanup() {
-        context.window.removeAllHandlers(for: self)
+        (handlerWindow ?? context.window).removeAllHandlers(for: self)
+        handlerWindow = nil
     }
     
     deinit {

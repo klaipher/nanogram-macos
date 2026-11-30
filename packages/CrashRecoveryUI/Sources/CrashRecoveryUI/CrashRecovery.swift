@@ -5,6 +5,7 @@ import ColorPalette
 import KeyboardKey
 import Localization
 import AppAnalytics
+import AlertsUI
 
 public enum CrashRecoveryUpdateState: Equatable {
     case checking
@@ -283,20 +284,35 @@ private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
             if openedExternal {
                 NSApp.terminate(nil)
             } else {
+                let url: URL
                 if case .appStore = update {
-                    NSWorkspace.shared.open(links.appStore)
+                    url = links.appStore
                 } else {
-                    openWebsite()
+                    guard let website = links.website else {
+                        return
+                    }
+                    url = website
                 }
-                openedExternal = true
-                render(animated: true)
+                openExternal(url) { [weak self] in
+                    self?.openedExternal = true
+                    self?.render(animated: true)
+                }
+            }
+        }
+    }
+
+    private func openExternal(_ url: URL, completion: @escaping () -> Void = {}) {
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: strings().inAppLinksOpenLinkTitle, information: url.absoluteString, action: strings().inAppLinksOpenLink, blockedInformation: "Links are blocked by your Lockdown Mode settings.") { confirmed in //TODOLANG
+            if confirmed {
+                NSWorkspace.shared.open(url)
+                completion()
             }
         }
     }
 
     private func openWebsite() {
         if let website = links.website {
-            NSWorkspace.shared.open(website)
+            openExternal(website)
         }
     }
 

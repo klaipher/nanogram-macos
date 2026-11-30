@@ -30,6 +30,10 @@ LIBYUV_DIR="$(cd "$LIBYUV_DIR" && pwd -P)"
 BUILD_DIR="${PROJECT_DIR}/build/"
 SRC_DIR="${BUILD_DIR}src"
 
+REPOSITORY_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+REPOSITORY_ROOT_PHYSICAL="$(cd "$REPOSITORY_ROOT" && pwd -P)"
+PATH_PREFIX_MAP="-fmacro-prefix-map=$REPOSITORY_ROOT=telegrammacos -fmacro-prefix-map=$REPOSITORY_ROOT_PHYSICAL=telegrammacos -fmacro-prefix-map=$HOME=~"
+
 rm -rf $BUILD_DIR || true
 mkdir -p $SRC_DIR || true
 
@@ -64,6 +68,10 @@ cmake -G Ninja \
     -DTG_OWT_SPECIAL_TARGET=macstore \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD_REQUIRED=ON \
     -DNDEBUG=1 \
+    -DCMAKE_C_FLAGS="$PATH_PREFIX_MAP" \
+    -DCMAKE_CXX_FLAGS="$PATH_PREFIX_MAP" \
+    -DCMAKE_OBJC_FLAGS="$PATH_PREFIX_MAP" \
+    -DCMAKE_OBJCXX_FLAGS="$PATH_PREFIX_MAP" \
     -DTG_OWT_BUILD_AUDIO_BACKENDS=ON \
     -DTG_OWT_LIBJPEG_INCLUDE_PATH=$JPEG_DIR \
     -DTG_OWT_OPENSSL_INCLUDE_PATH=$BORINGSSL_INCLUDE_DIR \

@@ -1,9 +1,9 @@
-#!/bin/sh
-set -e
+#!/bin/bash
+set -euo pipefail
 
 
-declare -a libs=("OpenH264" "boringssl" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine" "nanogram-rust")
-declare -a libname=("OpenH264" "BoringSSL" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine" "NanogramRust")
+declare -a libs=("OpenH264" "boringssl" "libopus" "libvpx" "mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "wallet-engine" "mtproto-engine" "nanogram-rust" "nova-engine")
+declare -a libname=("OpenH264" "BoringSSL" "libopus" "libvpx" "Mozjpeg" "libwebp" "dav1d" "ffmpeg" "webrtc" "tde2e" "WalletEngine" "MTProtoEngine" "NanogramRust" "NovaEngine")
 
 arraylength=${#libs[@]}
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
@@ -15,6 +15,7 @@ python3 "$SCRIPT_DIR/prepare-telegram-api.py"
 
 
 python3 "$SCRIPT_DIR/prepare-flat-serialization.py"
+python3 "$SCRIPT_DIR/prepare-lean-sync-core.py"
 
 
 RebuildFile="${SCRIPT_DIR}/rebuild"
@@ -52,6 +53,9 @@ do
     else
         echo "framework-stamp: $LIB outputs are missing or inconsistent, repairing"
         rm -rf "$BUILD_DIR"
+        case "$LIB" in
+            nova-engine) framework_reset_outputs "$ROOT_DIR" "$LIB" ;;
+        esac
     fi
     rm -f "$STAMP_FILE"
 
@@ -92,3 +96,4 @@ for pair in "${DIRECTORY_PAIRS[@]}"; do
     sh "$SCRIPT_DIR/sync-headers.sh" "$SOURCE_DIR" "$DEST_DIR"
 done
 
+sh "$ROOT_DIR/scripts/time-step.sh" litehtml-parser sh "$ROOT_DIR/core-xprojects/litehtml-parser/build.sh"

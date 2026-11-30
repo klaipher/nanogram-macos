@@ -3,7 +3,7 @@ import Postbox
 import TelegramCore
 @testable import HTMLBubbles
 
-final class HTMLDocumentBubblesTests: XCTestCase {
+final class HTMLDocumentBubblesTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

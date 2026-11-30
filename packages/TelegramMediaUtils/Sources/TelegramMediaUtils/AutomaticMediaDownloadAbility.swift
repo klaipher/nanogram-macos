@@ -12,6 +12,9 @@ public extension AutomaticMediaDownloadSettings {
         if !automaticDownload {
             return false
         }
+        if LockdownContentPolicy.restrictsAutomaticMedia, !(message.anyMedia is TelegramMediaImage && LockdownContentPolicy.trusts(message)) {
+            return false
+        }
         
         let pausesLargeMedia = self.pausesLargeMediaDownloads(isSavingData: isSavingData)
         

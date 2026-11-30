@@ -52,7 +52,8 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
         public let fontColor: NSColor
         public let backgroundColor: NSColor
         public let footer: TextViewLayout?
-        public init(state: TranscribeState, text: FoldingTextLayout?, footer: TextViewLayout? = nil, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor) {
+        public let timedWords: [LocalVoiceTranscript.TimedWord]
+        public init(state: TranscribeState, text: FoldingTextLayout?, footer: TextViewLayout? = nil, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor, timedWords: [LocalVoiceTranscript.TimedWord] = []) {
             self.state = state
             self.text = text
             self.footer = footer
@@ -60,6 +61,7 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
             self.isTranslateLoading = isTranslateLoading
             self.fontColor = fontColor
             self.backgroundColor = backgroundColor
+            self.timedWords = timedWords
         }
 
         public let dotsSize: NSSize = NSMakeSize(18, 18)

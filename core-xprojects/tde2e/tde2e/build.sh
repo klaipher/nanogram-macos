@@ -20,6 +20,10 @@ options="$options -DOPENSSL_FOUND=1"
 options="$options -DOPENSSL_INCLUDE_DIR=${BORINGSSL_DIR}/include"
 options="$options -DCMAKE_BUILD_TYPE=Release"
 
+REPOSITORY_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+REPOSITORY_ROOT_PHYSICAL="$(cd "$REPOSITORY_ROOT" && pwd -P)"
+PATH_PREFIX_MAP="-fmacro-prefix-map=$REPOSITORY_ROOT=telegrammacos -fmacro-prefix-map=$REPOSITORY_ROOT_PHYSICAL=telegrammacos -fmacro-prefix-map=$HOME=~"
+
 # Step 1: Generate TDLib source files once
 GEN_DIR="$BUILD_DIR/native-gen"
 mkdir -p "$GEN_DIR"
@@ -42,8 +46,8 @@ HARDENING_FLAGS="-ftrivial-auto-var-init=zero -fstack-protector-strong -D_LIBCPP
 
 cmake -G Ninja "$SOURCE_DIR" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 \
-    -DCMAKE_C_FLAGS="$HARDENING_FLAGS" \
-    -DCMAKE_CXX_FLAGS="$HARDENING_FLAGS" \
+    -DCMAKE_C_FLAGS="$HARDENING_FLAGS $PATH_PREFIX_MAP" \
+    -DCMAKE_CXX_FLAGS="$HARDENING_FLAGS $PATH_PREFIX_MAP" \
     $options
 
 cmake --build . --target tde2e --parallel

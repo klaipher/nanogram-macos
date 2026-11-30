@@ -59,7 +59,7 @@ fileprivate class PublicPhotoView : Control {
         avatar.setPeer(account: context.account, peer: peer.withUpdatedPhoto(image.representations))
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -85,7 +85,7 @@ fileprivate final class LivePhotoButton : Control {
         self.scaleOnClick = true
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -127,6 +127,31 @@ fileprivate final class GalleryNavigationButton : ImageButton {
 
 fileprivate class GMagnifyView : MagnifyView  {
     private var progressView: RadialProgressView?
+
+    var accessibilityText: String?
+    var accessibilityIsVideo = false
+
+    override func isAccessibilityElement() -> Bool {
+        return TGUIKitAccessibility.isEnabled && accessibilityText != nil
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        guard isAccessibilityElement() else {
+            return super.accessibilityRole()
+        }
+        return accessibilityIsVideo ? .group : .image
+    }
+
+    override func accessibilityLabel() -> String? {
+        return accessibilityText ?? super.accessibilityLabel()
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard isAccessibilityElement(), !accessibilityIsVideo else {
+            return super.accessibilityChildren()
+        }
+        return NSAccessibility.unignoredChildren(from: subviews).filter { ($0 as? NSAccessibilityProtocol)?.accessibilityRole() != .image }
+    }
 
     private var recognitionView: NSView?
     public var recognition: GalleryRecognition? {
@@ -284,7 +309,7 @@ fileprivate class GMagnifyView : MagnifyView  {
         progressView?.center()
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -301,7 +326,7 @@ public class GalleryPageView : NSView {
     }
 
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
@@ -309,6 +334,10 @@ public class GalleryPageView : NSView {
 
 private final class PageController : NSPageController {
     
+    #if !APP_STORE
+    @objc(_updateTemplateImageCache) func skipTemplateImageCache() {
+    }
+    #endif
     
     deinit {
         var bp:Int = 0
@@ -611,10 +640,10 @@ public class GalleryPageController : NSObject, NSPageControllerDelegate {
                 
                 let point = window.mouseLocationOutsideOfEventStream
                 let hitTestView = window.contentView?.hitTest(point)
-                if let event = NSApp.currentEvent, let menu = view.recognition?.codeMenu(atWindow: point) {
+                if let event = Control.currentInteractionEvent, let menu = view.recognition?.codeMenu(atWindow: point) {
                     AppMenu.show(menu: menu, event: event, for: view)
                 } else if view.contentView == hitTestView || hitTestView == view.recognition?.view {
-                    if let event = NSApp.currentEvent, let menu = interactions.contextMenu() {
+                    if let event = Control.currentInteractionEvent, let menu = interactions.contextMenu() {
                         AppMenu.show(menu: menu, event: event, for: view)
                     }
                 } else {
@@ -1281,10 +1310,12 @@ public class GalleryPageController : NSObject, NSPageControllerDelegate {
             }, hasNext: { [weak self] in
                 return self?.hasNext ?? false
             }, dismiss: { [weak self] in
-                if let event = NSApp.currentEvent {
+                if let event = Control.currentInteractionEvent {
                     _ = self?.interactions.dismiss(event)
                 }
             })
+            magnify.accessibilityText = item.accessibilityText
+            magnify.accessibilityIsVideo = item.accessibilityIsVideo
             
             magnify.recognition = GalleryRecognition(item)
             magnify.recognition?.openLink = { [weak self] url in
@@ -1563,4 +1594,44 @@ public class GalleryPageController : NSObject, NSPageControllerDelegate {
     }
 
 }
+
+#if DEBUG
+extension GalleryPageController {
+    static func labRestoreTemplateImageCache() {
+        let selector = NSSelectorFromString("_updateTemplateImageCache")
+        guard let original = class_getInstanceMethod(NSPageController.self, selector) else {
+            return
+        }
+        class_replaceMethod(PageController.self, selector, method_getImplementation(original), method_getTypeEncoding(original))
+    }
+
+    private func labPageControllerIvar(_ name: String) -> NSDictionary? {
+        guard let ivar = class_getInstanceVariable(NSPageController.self, name) else {
+            return nil
+        }
+        return object_getIvar(self.controller, ivar) as? NSDictionary
+    }
+
+    var labTemplateImageCount: Int {
+        return self.labPageControllerIvar("_templateCache")?.count ?? 0
+    }
+
+    var labReusableViewControllerCount: Int {
+        guard let queue = self.labPageControllerIvar("_reuseQueue") else {
+            return 0
+        }
+        var count = 0
+        for value in queue.allValues {
+            if let set = value as? NSSet {
+                count += set.count
+            } else if let array = value as? NSArray {
+                count += array.count
+            } else {
+                count += 1
+            }
+        }
+        return count
+    }
+}
+#endif
 

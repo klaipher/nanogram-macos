@@ -411,6 +411,17 @@ public class FastSettings {
         }
     }
 
+    public static var newsSkipReadHistory: Bool {
+        get {
+            return UserDefaults.standard.bool(forKey: "kNewsSkipReadHistory")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "kNewsSkipReadHistory")
+        }
+    }
+    
+    
+    
     private static let migrateSidebarAlwaysEnabled: Void = {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: kSidebarAlwaysEnabled) else {

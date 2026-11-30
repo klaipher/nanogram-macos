@@ -32,7 +32,10 @@ public enum CallTone {
     case ringing
 }
 
-func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSessionState?, hasCallContext: Bool, isOutgoing: Bool) -> CallTone? {
+func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSessionState?, hasCallContext: Bool, isOutgoing: Bool, isAcceptingIncomingConference: Bool = false) -> CallTone? {
+    if isAcceptingIncomingConference {
+        return nil
+    }
     if isReconnecting {
         return .connecting
     }
@@ -352,6 +355,11 @@ public class PCallSession {
     private let peerDisposable = MetaDisposable()
     private var sessionState: CallSession?
     
+    private var captionAudioSink: CallCaptions.AudioSink?
+    public private(set) lazy var captions = CallCaptions(account: self.account, peerId: self.peerId, setAudioSink: { [weak self] sink in
+        self?.captionAudioSink = sink
+        self?.ongoingContext?.setCaptionAudioSink(sink)
+    })
     private var ongoingContext: OngoingCallContext?
     private var callContextState: OngoingCallContextState?
     private var ongoingContextStateDisposable: Disposable?
@@ -389,7 +397,7 @@ public class PCallSession {
     private var didSetCanBeRemoved = false {
         didSet {
             if didSetCanBeRemoved {
-                sharedContext.dropCrossCall(ownedBy: self)
+                CallsCoreHooks.shared.removeCall(self)
             }
         }
     }
@@ -409,6 +417,7 @@ public class PCallSession {
     private var callAcceptedTime:Double = 0
     
     private var completed: Bool = false
+    private var hangUpRequested: Bool = false
     private let requestMicroAccessDisposable = MetaDisposable()
     
     
@@ -669,13 +678,12 @@ public class PCallSession {
             }))
         }
         
-        DispatchQueue.main.async {
-            CallsCoreHooks.shared.showCall(self)
-        }
-        
         devicesListDisposable.set((devicesContext.signal |> deliverOnMainQueue).start(next: { [weak self] devices in
             self?.devices = devices
         }))
+
+        assertOnMainThread()
+        CallsCoreHooks.shared.showCall(self)
     }
     
     
@@ -1106,6 +1114,7 @@ public class PCallSession {
                 self.ongoingContext = ongoingContext
                 
                 ongoingContext.setIsMuted(self.isMuted)
+                ongoingContext.setCaptionAudioSink(self.captionAudioSink)
                 if OngoingCallContext.ignoresInitialAudioDevices(version: version) {
                     if let inputId = self.devicesContext.currentMicroId {
                         ongoingContext.switchAudioInput(inputId)
@@ -1158,6 +1167,7 @@ public class PCallSession {
         }
         switch sessionState.state {
         case .terminated, .dropping:
+            self.captions.setEnabled(false)
             if wasActive {
                 self.audioLevelPromise.set(.single(0))
             }
@@ -1167,9 +1177,7 @@ public class PCallSession {
 
         if case let .terminated(_, reason, _) = sessionState.state, !wasTerminated {
             if !self.didSetCanBeRemoved {
-                if reason.recall {
-                    
-                } else {
+                if !terminationKeepsCallForRecall(reason, hangUpRequested: self.hangUpRequested) {
                     self.didSetCanBeRemoved = true
                     self.canBeRemovedPromise.set(.single(true) |> delay(1.6, queue: Queue.mainQueue()))
                 }
@@ -1204,7 +1212,7 @@ public class PCallSession {
         if let callContextState = callContextState, case .reconnecting = callContextState.state {
             isReconnecting = true
         }
-        let tone = callTone(for: state.state, isReconnecting: isReconnecting, previous: previous?.state, hasCallContext: callContextState != nil, isOutgoing: self.isOutgoing)
+        let tone = callTone(for: state.state, isReconnecting: isReconnecting, previous: previous?.state, hasCallContext: callContextState != nil, isOutgoing: self.isOutgoing, isAcceptingIncomingConference: self.isAcceptingIncomingConference)
         if let tone = tone {
             playTone(tone)
         } else {
@@ -1388,15 +1396,18 @@ public class PCallSession {
         CallDiagnostics.log("call \(self.internalId) hangUpCurrentCall requested, \(external ? "external" : "by the user")")
         self.stopRingtoneIfRinging()
         completed = external
+        hangUpRequested = true
+        captions.setEnabled(false)
         var reason:CallSessionTerminationReason = .ended(.hungUp)
         if let session = sessionState {
             if case .terminated = session.state {
                 reason = session.isOutgoing ? .ended(.missed) : .ended(.busy)
             }
         }
+        let removable = hangUpMakesCallRemovable(sessionState?.state, isOutgoing: sessionState?.isOutgoing ?? false, hasCallContext: callContextState != nil)
         discardCurrentCallWithReason(reason)
-        
-        if callContextState == nil, let session = sessionState, session.isOutgoing {
+
+        if removable {
             self.didSetCanBeRemoved = true
             self.canBeRemovedPromise.set(.single(true))
         }

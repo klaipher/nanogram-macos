@@ -113,15 +113,54 @@ public final class InlineStickersContext {
     
     private let postbox: Postbox
     private let engine: TelegramEngine
-    private let dataContexts = IdleEvictingCache<Key, InlineFileDataContext>(limit: 2048, isIdle: { $0.isIdle })
+    private let unusedLimit: Int
+    private var dataContexts: [Key : InlineFileDataContext] = [:]
+    private var unused: [Key : Int] = [:]
+    private var unusedQueue: [(key: Key, order: Int)] = []
+    private var unusedHead: Int = 0
+    private var unusedOrder: Int = 0
     
-    public init(postbox: Postbox, engine: TelegramEngine) {
+    public init(postbox: Postbox, engine: TelegramEngine, unusedLimit: Int = 2048) {
         self.postbox = postbox
         self.engine = engine
+        self.unusedLimit = unusedLimit
+    }
+    
+    var storedCount: Int {
+        return self.dataContexts.count
+    }
+    
+    private func markUnused(_ key: Key) {
+        self.unusedOrder += 1
+        self.unused[key] = self.unusedOrder
+        self.unusedQueue.append((key, self.unusedOrder))
+        while self.unused.count > self.unusedLimit, self.unusedHead < self.unusedQueue.count {
+            let oldest = self.unusedQueue[self.unusedHead]
+            self.unusedHead += 1
+            guard self.unused[oldest.key] == oldest.order else {
+                continue
+            }
+            self.unused.removeValue(forKey: oldest.key)
+            if self.dataContexts[oldest.key]?.subscribers.isEmpty == true {
+                self.dataContexts.removeValue(forKey: oldest.key)
+            }
+        }
+        if self.unusedQueue.count - self.unusedHead > self.unused.count * 2 + 1024 {
+            self.unusedQueue = self.unused.map { (key: $0.key, order: $0.value) }.sorted(by: { $0.order < $1.order })
+            self.unusedHead = 0
+        } else if self.unusedHead > 1024, self.unusedHead * 2 > self.unusedQueue.count {
+            self.unusedQueue.removeFirst(self.unusedHead)
+            self.unusedHead = 0
+        }
     }
     
     public func purgeUnused() {
-        self.dataContexts.purgeIdle()
+        for key in self.unused.keys where self.dataContexts[key]?.subscribers.isEmpty == true {
+            self.dataContexts.removeValue(forKey: key)
+        }
+        self.unused.removeAll()
+        self.unusedQueue.removeAll()
+        self.unusedHead = 0
     }
     
     public func load(fileId: Int64, checkStatus: Bool = false) -> Signal<TelegramMediaFile?, NoError> {
@@ -129,14 +168,7 @@ public final class InlineStickersContext {
             
             let key: Key = .init(fileId: fileId, source: checkStatus ? .status : .normal)
             
-            let context: InlineFileDataContext
-            if let current = self.dataContexts[key] {
-                context = current
-                self.dataContexts.touch(key)
-            } else {
-                context = InlineFileDataContext()
-                self.dataContexts.insert(context, forKey: key)
-            }
+            let context = self.dataContexts[key] ?? .init()
             
             if let file = context.data {
                 subscriber.putNext(file)
@@ -145,35 +177,56 @@ public final class InlineStickersContext {
             let index = context.subscribers.add({ data in
                 subscriber.putNext(data)
             })
+            self.unused.removeValue(forKey: key)
             
-            if context.loadState == .inited {
+            var disposable: Disposable?
+            
+            if self.dataContexts[key] == nil || self.dataContexts[key]?.loadState == .inited {
+               
                 context.loadState = .loading
                 
                 let signal = self.engine.stickers.resolveInlineStickers(fileIds: [fileId])
                 |> deliverOnMainQueue
                 
-                context.fetchDisposable = signal.start(next: { file in
-                    context.data = file[fileId]
+                disposable = signal.start(next: { file in
+                    
+                    let current = file[fileId]
+                    
+                    context.data = current
                     context.loadState = .loaded
-                    context.fetchDisposable = nil
                     for subscriber in context.subscribers.copyItems() {
                         subscriber(context.data)
                     }
+                    guard self.dataContexts[key] == nil || self.dataContexts[key] === context else {
+                        return
+                    }
+                    self.dataContexts[key] = context
+                    if context.subscribers.isEmpty {
+                        self.markUnused(key)
+                    }
                 })
             }
+            self.dataContexts[key] = context
 
-            return ActionDisposable {
+            let remove = {
                 context.subscribers.remove(index)
-                if context.subscribers.isEmpty, context.loadState != .loaded {
+                guard context.subscribers.isEmpty, self.dataContexts[key] === context else {
+                    return
+                }
+                if context.loadState != .loaded {
                     context.loadState = .inited
-                    context.fetchDisposable?.dispose()
-                    context.fetchDisposable = nil
-                    if self.dataContexts[key] === context {
-                        self.dataContexts.removeValue(forKey: key)
-                    }
+                    disposable?.dispose()
+                }
+                self.markUnused(key)
+            }
+            return ActionDisposable {
+                if Thread.isMainThread {
+                    remove()
+                } else {
+                    Queue.mainQueue().async(remove)
                 }
             }
-        }
+        } |> runOn(Queue.mainQueue())
     }
     
 }

@@ -26,3 +26,6 @@
 	path = third-party/widget-sandbox
 	url = https://github.com/klaipher/widget-sandbox.git
 	branch = nanogram
+[submodule "submodules/nova"]
+	path = submodules/nova
+	url = https://github.com/TelegramMessenger/nova-safe.git

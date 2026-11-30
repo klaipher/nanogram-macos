@@ -5,50 +5,91 @@ import Postbox
 import SwiftSignalKit
 import TGUIKit
 import InAppSettings
+import LockdownMode
 import TelegramTheme
 
-public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false) -> Signal<String?, NoError>  {
-    let path = downloadFilePath(file, postbox) |> mapToSignal { expanded -> Signal<((String, String)?, AutomaticMediaDownloadSettings), NoError> in
+private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
+private let automaticDownloadsCopyQueue = Queue(name: "org.telegram.AutomaticDownloadsCopy", qos: .utility)
+
+private func downloadedPathTimestamp(_ value: TimeInterval) -> Int32 {
+    guard value.isFinite else {
+        return 0
+    }
+    return Int32(min(max(value, Double(Int32.min)), Double(Int32.max)))
+}
+
+private func copyToUnusedPath(_ boxPath: String, _ preferred: String) -> String? {
+    let base = preferred.nsstring.deletingPathExtension
+    let ext = preferred.nsstring.pathExtension
+    var candidate = preferred
+    var index = 1
+    while index < 10000 {
+        if !FileManager.default.fileExists(atPath: candidate, isDirectory: nil) {
+            do {
+                try MediaBoxContent.copyItem(atPath: boxPath, toPath: candidate)
+                return candidate
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            } catch {
+                return nil
+            }
+        }
+        candidate = ext.isEmpty ? "\(base) (\(index))" : "\(base) (\(index)).\(ext)"
+        index += 1
+    }
+    return nil
+}
+
+public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false) -> Signal<String?, NoError>  {
+    guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
+    let path = downloadFilePath(file, postbox)
+    let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
+    if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
+        return path |> deliverOn(queue) |> map { paths -> String? in
+            guard lockdownFileRule(file, scope: .extended) != .never, let (source, destination) = paths else { return nil }
+            let temporary = TempBox.shared.tempFile(fileName: (destination as NSString).lastPathComponent)
+            do {
+                try MediaBoxContent.copyItem(atPath: source, toPath: temporary.path)
+                FileQuarantine.mark(temporary.path)
+                return temporary.path
+            } catch {
+                TempBox.shared.dispose(temporary)
+                return nil
+            }
+        }
+    }
+    let pathAndSettings = path |> mapToSignal { expanded -> Signal<((String, String)?, AutomaticMediaDownloadSettings), NoError> in
         return automaticDownloadSettings(postbox: postbox) |> take(1) |> map { (expanded, $0) }
     }
-    return combineLatest(queue: resourcesQueue, path, downloadedFilePaths(postbox)) |> map { (expandedAndSettings, paths) in
+    return combineLatest(queue: queue, pathAndSettings, downloadedFilePaths(postbox)) |> map { (expandedAndSettings, paths) in
         let (expanded, settings) = expandedAndSettings
-        guard case (let boxPath, var adopted)? = expanded else {
+        guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let preferred)? = expanded else {
             return nil
         }
         let id = file.fileId
         if let path = paths.path(for: id), !saveAnyway {
-            let lastModified = Int32(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
+            let lastModified = downloadedPathTimestamp(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
             if fileSize(path.downloadedPath) == Int64(path.size), lastModified == path.lastModified {
                 return path.downloadedPath
             }
         }
-        DownloadFolderAccess.withAccess(settings, refreshed: { data in
+        let copied: String? = DownloadFolderAccess.withAccess(settings, refreshed: { data in
             DownloadFolderAccess.storeRefreshed(data, forFolder: settings.downloadFolder, postbox: postbox)
         }, {
-            var i:Int = 1
-            let deletedPathExt = adopted.nsstring.deletingPathExtension
-            while FileManager.default.fileExists(atPath: adopted, isDirectory: nil) {
-                let ext = adopted.nsstring.pathExtension
-                adopted = "\(deletedPathExt) (\(i)).\(ext)"
-                i += 1
+            guard let adopted = copyToUnusedPath(boxPath, preferred) else {
+                return nil
             }
-            
-            try? FileManager.default.copyItem(atPath: boxPath, toPath: adopted)
+            FileQuarantine.mark(adopted)
+            return adopted
         })
-
-        let quarantineData = "does not really matter what is here".cString(using: String.Encoding.utf8)!
-        _ = Int(strlen(quarantineData))
-        
-//        setxattr(adopted.cString(using: .utf8), "com.apple.quarantine", quarantineData, quarantineDataLength, 0, XATTR_CREATE)
-        
-        //removexattr(adopted.cString(using: .utf8), "com.apple.quarantine", 0)
+        guard let adopted = copied else {
+            return nil
+        }
         
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         
-        let fs = fileSize(boxPath)
+        let fs = MediaBoxContent.contentSize(path: boxPath)
         let fileSize = fs ?? file.size ?? 0
-        let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: Int32(lastModified))
+        let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
         
         _ = updateDownloadedFilePaths(postbox, {
             $0.withAddedPath(path)
@@ -81,15 +122,15 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
 public func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<(String, String)?, NoError> {
     return combineLatest(postbox.mediaBox.resourceData(file.resource), automaticDownloadSettings(postbox: postbox)) |> take(1) |> mapToSignal { data, settings -> Signal< (String, String)?, NoError> in
         if data.complete {
-            let fileName = (file.fileName ?? data.path.nsstring.lastPathComponent).fixedFileName
+            let fileName = (file.fileName ?? data.storagePath.nsstring.lastPathComponent).fixedFileName
             var ext = fileName.nsstring.pathExtension
             if ext.isEmpty {
                 ext = fileExt(file.mimeType) ?? ""
             }
             if !ext.isEmpty {
-                return .single((data.path, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension).\(ext)"))
+                return .single((data.storagePath, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension).\(ext)"))
             } else {
-                return .single((data.path, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension)"))
+                return .single((data.storagePath, "\(settings.downloadFolder)/\(fileName.nsstring.deletingPathExtension)"))
             }
         } else {
             return .single(nil)
@@ -98,6 +139,10 @@ public func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> S
 }
 
 public func fileFinderPath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<String?, NoError> {
+    guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
+    if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
+        return downloadFilePath(file, postbox) |> map { $0?.0 }
+    }
     return combineLatest(downloadFilePath(file, postbox), downloadedFilePaths(postbox)) |> map { (expanded, paths) in
         guard let (_, adopted) = expanded else {
             return nil
@@ -106,7 +151,7 @@ public func fileFinderPath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Sig
             do {
                 
                 if let path = paths.path(for: id) {
-                    let lastModified = Int32(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
+                    let lastModified = downloadedPathTimestamp(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
                     if fileSize(path.downloadedPath) == Int64(path.size), lastModified == path.lastModified {
                        return path.downloadedPath
                     }

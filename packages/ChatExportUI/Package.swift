@@ -5,9 +5,8 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("TGUIKit", "../TGUIKit"),
-    ("ColorPalette", "../ColorPalette"),
-    ("Localization", "../Localization"),
+    ("SharedCore", "../SharedCore"),
+    ("HiddenChats", "../HiddenChats"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -16,7 +15,6 @@ let deps: [(String, String)] = [
     ("AlertsUI", "../AlertsUI"),
     ("FilePanels", "../FilePanels"),
     ("MessageTextUtils", "../MessageTextUtils"),
-    ("MtProtoKit", "../../submodules/telegram-ios/submodules/MtProtoKit"),
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
@@ -28,22 +26,27 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
+            name: "ExportArchive",
+            path: "Sources/ExportArchive"),
+        .target(
             name: "ChatExportUI",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TelegramCore", package: "TelegramCore", condition: nil),
-                .product(name: "Postbox", package: "Postbox", condition: nil),
+                "ExportArchive",
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatExportUI"),
         .testTarget(
+            name: "ExportArchiveTests",
+            dependencies: ["ExportArchive"],
+            path: "Tests/ExportArchiveTests"),
+        .testTarget(
             name: "ChatExportUITests",
-            dependencies: ["ChatExportUI", .product(name: "rnoise", package: "rnoise"), .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil)],
+            dependencies: [
+                "ChatExportUI",
+                .product(name: "rnoise", package: "rnoise"),
+            ],
             path: "Tests/ChatExportUITests"),
     ]
 )

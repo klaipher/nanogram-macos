@@ -1,17 +1,45 @@
+import ImageDecodeXPC
 import Cocoa
+import DocumentXPC
 import ApiCredentials
 import CrashRecoveryUI
 import Localization
 import NanogramKit
 import TelegramContext
+import LockdownMode
+import SharedCore
+import LocalAnimations
+import TelegramMediaResources
+import MediaDecodeXPC
 
 guard SingleInstance.ensure() else { exit(0) }
+LaunchTimeline.start()
 
 #if NANOGRAM && !NANOGRAM_MAS
 if let home = LegacyPreferences.userHomeDirectory() {
     LegacyPreferences.importOnce(into: UserDefaults.standard, domain: ApiEnvironment.bundleId, legacyFile: LegacyPreferences.legacyFile(home: home, bundleIdentifier: ApiEnvironment.bundleId), isSandboxed: LegacyPreferences.isSandboxed)
 }
 #endif
+UserDefaults.standard.register(defaults: ["NSViewCanUseGPUAcceleration": false])
+
+if let value = getenv("MallocSpaceEfficient"), String(cString: value) == "1" {
+    unsetenv("MallocSpaceEfficient")
+    if UserDefaults.standard.object(forKey: "CompactMemoryAllocator") as? Bool == false, let executable = Bundle.main.executablePath {
+        execv(executable, CommandLine.unsafeArgv)
+    }
+}
+
+MediaDecodeClient.shared.prewarm()
+
+#if DEBUG
+if let profile = ApiEnvironment.isolatedTestProfile, let defaults = UserDefaults(suiteName: "ru.keepcoder.Telegram.isolated." + profile) {
+    let standard: @convention(block) (AnyObject) -> UserDefaults = { _ in defaults }
+    if let method = class_getClassMethod(UserDefaults.self, #selector(getter: UserDefaults.standard)) {
+        method_setImplementation(method, imp_implementationWithBlock(standard))
+    }
+}
+#endif
+if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
 
 installLocalizationTransform(BrandingStrings.brand)
 
@@ -26,6 +54,7 @@ installTelegramThemeHooks()
 installGeneralRowsHooks()
 installInputDataUIHooks()
 installFeatureNavigationHooks()
+installLocalAgentHooks()
 installPasscodeUIHooks()
 installWalletUIHooks()
 installFilePanelsHooks()
@@ -35,6 +64,9 @@ installInputTextViewHooks()
 installInstantPageRenderHooks()
 installMediaRenderHooks()
 installLottieRenderHooks()
+DispatchQueue.global(qos: .userInitiated).async {
+    ImageDecodeClient.shared.prewarm()
+}
 installCollageHooks()
 installMessagePermissionsHooks()
 installMessageTextUtilsHooks()
@@ -59,6 +91,7 @@ installNotificationSettingsUIHooks()
 installLogoutUIHooks()
 installSimilarPeersUIHooks()
 installGroupsInCommonUIHooks()
+installNewsUIHooks()
 installLiteModeUIHooks()
 installVerifyAgeUIHooks()
 installGigagroupUIHooks()
@@ -113,5 +146,26 @@ installChannelSettingsUIHooks()
 installAudioPlayerUIHooks()
 installPeerInfoUIHooks()
 Nanogram.installHooks()
+installAIAssistantHooks()
+LaunchTimeline.mark("main.hooksInstalled")
 
+#if DEBUG
+if MediaEncryptionLab.runIfRequested() || ExportPasswordLab.runIfRequested() || OptimizeDatabaseLab.runIfRequested() || PasscodeStrengthWindowLab.runIfRequested() || MonochromeLab.runIfRequested() {
+    exit(0)
+}
+#if !APP_STORE && !NANOGRAM
+if UpdateArchitectureLab.runIfRequested() {
+    exit(0)
+}
+#endif
+#endif
+
+LocalBundleResources.install(RemoteAnimations.shared)
+
+DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+    DocumentClient.shared.prewarm()
+    DocumentClient.fast.prewarm()
+}
+
+LaunchTimeline.mark("main.applicationMain")
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

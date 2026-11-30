@@ -22,6 +22,8 @@ core-xprojects/wallet-engine/build
 packages/RustLibraries/NanogramRustFFI.xcframework
 core-xprojects/mtproto-engine/build
 core-xprojects/nanogram-rust/build
+core-xprojects/nova-engine/build
+core-xprojects/litehtml-parser/build
 
 # SwiftPM build output and Xcode-generated package metadata
 .build/
@@ -35,3 +37,5 @@ core-xprojects/nanogram-rust/build
 packages/ApiCredentials/Sources/ApiCredentials/NanogramSecrets.swift
 nanogram/local.json
 __pycache__/
+harness-artifacts/
+.ci-symbols/

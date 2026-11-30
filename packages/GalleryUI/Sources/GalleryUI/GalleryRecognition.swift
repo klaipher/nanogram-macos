@@ -156,6 +156,12 @@ public final class GalleryRecognition {
         return menu
     }
 
+    public func prewarmSubjectLifting() {
+        if #available(macOS 14.0, *), isFullImageLoaded {
+            TextRecognizing.prewarmSubjectLifting()
+        }
+    }
+
     public var canLiftSubject: Bool {
         if #available(macOS 14.0, *) {
             return isFullImageLoaded

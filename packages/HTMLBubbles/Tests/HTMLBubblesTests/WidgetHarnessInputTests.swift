@@ -2,7 +2,7 @@ import XCTest
 @testable import WidgetSandbox
 @testable import HTMLBubbles
 
-final class WidgetHarnessInputTests: XCTestCase {
+final class WidgetHarnessInputTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

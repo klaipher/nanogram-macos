@@ -4,7 +4,7 @@ import WidgetSandbox
 import Postbox
 @testable import HTMLBubbles
 
-final class WidgetWalletHostTests: XCTestCase {
+final class WidgetWalletHostTests: NovaTestCase {
     override class func setUp() {
         super.setUp()
         enableMessageWidgetsForTests()

@@ -28,6 +28,9 @@ package dependencies, so once the submodules are checked out the build is offlin
   `rust-toolchain.toml` automatically. tlottie, mtproto-engine and wallet-engine are linked
   as one static library (`core-xprojects/nanogram-rust`, crate `third-party/nanogram-rust` in the core), so the
   app holds one standard library.
+  The widget JavaScript engine (Nova, `submodules/nova`) is the exception: it is built
+  with its own pinned toolchain and keeps its standard library private (only its
+  `nova_*` functions are exported).
   ```
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   ```
@@ -82,12 +85,16 @@ This takes a while, mostly because of WebRTC. The script:
 1. Generates TelegramApi's SwiftPM sources with SwiftTL, then the FlatSerialization
    sources for TelegramCore with flatc 25.12.19, which `scripts/prepare-flat-serialization.py` downloads (sha256-checked) and builds with CMake on first use into a per-user cache shared by all worktrees (`~/Library/Caches/nanogram/flatc/25.12.19`, base overridable with `NANOGRAM_CACHE_DIR`); the first run needs network and cmake.
 2. Builds, in order, `OpenH264`, `BoringSSL`, `libopus`, `libvpx`, `Mozjpeg`,
-   `libwebp`, `dav1d`, `ffmpeg`, `webrtc` (`submodules/webrtc`, klaipher/webrtc), `tde2e`, `WalletEngine`, `MTProtoEngine` and `NanogramRust` through
+   `libwebp`, `dav1d`, `ffmpeg`, `webrtc` (`submodules/webrtc`, klaipher/webrtc), `tde2e`, `WalletEngine`, `MTProtoEngine`, `NanogramRust` and `NovaEngine` through
    their projects in `core-xprojects/<lib>/`. Outputs land in `core-xprojects/<lib>/build`,
    which is git-ignored. `WalletEngine` also regenerates
    `packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift` (checked in). `NanogramRust` builds tlottie,
    mtproto-engine and wallet-engine as one fat-LTO staticlib, `libnanogram_rust.a`, and packages it as
    `packages/RustLibraries/NanogramRustFFI.xcframework` (ignored).
+   `NovaEngine` builds the widget JavaScript engine from `submodules/nova` into
+   `third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework` (ignored).
+   After the loop, `core-xprojects/litehtml-parser/build.sh` builds litehtml's html5ever parser from
+   `third-party/twidget/litehtml/html5` into `LiteHTMLParser.xcframework` (ignored).
 3. Copies public headers into the `SharedHeaders` directories that `tgcalls`, the
    OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider (its headers are BoringSSL's), libwebp and Mozjpeg packages
    expect.
@@ -124,6 +131,24 @@ sh core-xprojects/wallet-engine/wallet-engine/build.sh \
 Commit the regenerated `WalletEngineFFI.swift` if it changed. The xcframework is never
 committed; every machine builds it.
 
+### Rebuilding only the widget engine (Nova)
+
+`configure_frameworks.sh` rebuilds it when `submodules/nova` moves. By hand:
+
+```
+sh core-xprojects/nova-engine/nova-engine/build.sh \
+  submodules/nova \
+  core-xprojects/nova-engine/build \
+  third-party/widget-sandbox/packages/nova-engine
+```
+
+Package resolution stops until it is built ("local binary target 'NovaEngineFFI' … does
+not contain a binary artifact"), and the app never builds without it: Nova is the only
+JavaScript engine widgets have. On widget-sandbox's macOS branch the `WidgetSandbox`
+library the app links has no QuickJS; QuickJS is in `WidgetSandboxQuickJS`, which only
+widget-sandbox's tests and tools link to compare the engines. twidget's in-process
+`HTMLScript` runs on JavaScriptCore and is not linked by the app.
+
 ## 4. Build the app
 
 Open `Telegram-Mac.xcworkspace` in Xcode, not `Telegram.xcodeproj`. The workspace also
@@ -151,6 +176,21 @@ resolved from the local paths in the workspace; no network access is needed.
 
 The Telegram-iOS submodule is the klaipher/nanogram core. It already carries the Mac's shared-core
 changes (the former `scripts/telegram-ios-macos.patch`), so the framework preparation applies no patch.
+
+### Generated Lean sync sources
+
+Framework setup runs the Lean source generator of the core (`submodules/TelegramCore/SyncCore`) before Xcode
+resolves packages; it is skipped when the core has no generator.
+If your native libraries are already built, prepare Lean on its own before opening Xcode:
+
+```
+python3 scripts/prepare-lean-sync-core.py
+```
+
+Preparation uses Lean 4.34.1. It can use an existing pinned elan toolchain or a
+toolchain supplied in `LEAN_TOOLCHAIN`. On a machine without either, preparation
+downloads and checksums the pinned release and caches it under
+`~/Library/Caches/TelegramBuild/Lean`.
 
 ### Generated TelegramApi sources
 
@@ -249,7 +289,11 @@ GitLab retains `.ci-build-logs/<job-id>/` for seven days, including failed jobs:
 
 Archive builds disable compiler indexing. Optimization, both CPU architectures,
 channel conditions, signing, dSYMs and deployment serialization are preserved.
-No explicit DerivedData cleanup is added; Xcode continues to use its normal location.
+The runner checks for 40 GB of free disk space before building and after the job's
+build and deployment commands exit. Set `TELEGRAM_MIN_FREE_GB` to override that
+threshold. Under disk pressure it removes rebuildable caches from older inactive
+channels first, then from the active channel if needed. The build output and
+pending symbol uploads are retained.
 
 On a runner with compilation-cache support, set the CI variable
 `TELEGRAM_COMPILATION_CACHE=YES` to trial Xcode compilation caching with diagnostic
@@ -318,11 +362,16 @@ cd packages/TGUIKit && swift build
   `configure_frameworks.sh`.
 - **`NanogramRustFFI.xcframework` not found**: Rust was not available when the frameworks
   were built. Install rustup, then rerun `configure_frameworks.sh`.
+- **`local binary target 'NovaEngineFFI' … does not contain a binary artifact`**: the Nova
+  widget engine was not built. Rerun `configure_frameworks.sh` or the Nova build above.
 - **`cargo` not found although Rust is installed**: the engine build script looks in
   `PATH` and `~/.cargo/bin`; export `CARGO=/path/to/cargo` if it lives elsewhere.
 - **`library 'nanogram_rust' not found` or `module 'wallet_engineFFI' not found`**:
   `packages/RustLibraries/NanogramRustFFI.xcframework` is missing. Rerun `configure_frameworks.sh`
   (it builds `wallet-engine` and `mtproto-engine` first, then `nanogram-rust`).
+- **`LiteHTMLParser.xcframework` is missing** (SwiftPM names it while resolving twidget): run
+  `sh core-xprojects/litehtml-parser/build.sh` or rerun `configure_frameworks.sh`. It builds litehtml's
+  html5ever parser from `third-party/twidget/litehtml/html5` with the engines' Rust toolchain.
 - **CodeSyntax or Sparkle not found**: you opened `Telegram.xcodeproj`. Open the
   workspace instead.
 - **"The macOS deployment target 'MACOSX_DEPLOYMENT_TARGET' is set to 10.13, but the range
@@ -356,3 +405,10 @@ Performance labs remain available in Debug builds. PerfLab implementation, Netwo
 Before deployment, `buildbox/verify-build.sh` runs `buildbox/verify-no-labs.py` against the built app. It rejects lab-named artifacts and lab symbols or launch markers in every Mach-O binary, including embedded frameworks and extensions. Debug metadata is removed from a temporary inspection copy so excluded source-file references do not cause false positives; the signed app is untouched. A failed check prevents deployment. Keep this check in place when changing lab code or build flags.
 
 Run its native fixture checks with `python3 -m unittest discover -s buildbox -p 'test_verify_no_labs.py' -v`. These exercise clean, contaminated, stripped and nested binaries. They do not replace verification of the actual CI archive.
+
+`buildbox/verify-build.sh` also runs `buildbox/verify-x86_64-loading.py`, because nobody can launch builds on macOS 10.13 or 10.14. It reads the x86_64 slice of every executable, library and framework in the app. It fails the build when one of them:
+- requires a macOS newer than 10.13;
+- loads a library from `/usr/lib/swift` without weak linking (that folder only exists from macOS 10.14.4);
+- needs an `@rpath` library that dyld on macOS 10.13 would not find in the app, including the libraries those load.
+
+`buildbox/thin-app.sh` runs the same check before and after it makes the x86_64-only app. Run its fixture checks with `python3 -m unittest discover -s buildbox -p 'test_verify_x86_64_loading.py' -v`.

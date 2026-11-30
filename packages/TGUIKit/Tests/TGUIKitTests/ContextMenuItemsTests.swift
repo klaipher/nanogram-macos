@@ -18,14 +18,19 @@ final class ContextMenuItemsTests: XCTestCase {
         System.legacyMenu = previousLegacyMenu
     }
 
-    private func menuViews() -> [MenuView] {
-        NSApp.windows.flatMap { window in
+    private func menuViews(of controller: AppMenuController) -> [MenuView] {
+        return NSApp.windows.flatMap { window in
             (window.contentView?.subviews ?? []).compactMap { $0.subviews.first as? MenuView }
-        }
+        }.filter { $0.controller === controller }
     }
 
-    private func liveSubmenus(of controller: AppMenuController) -> [MenuView] {
-        menuViews().filter { $0.controller === controller && $0.submenuId != nil && !$0.dismissed }
+    private func openSubmenuIds(of controller: AppMenuController) -> [Int64] {
+        return menuViews(of: controller).compactMap { view in
+            guard let id = view.submenuId, !view.dismissed, view.superview?.isHidden == false else {
+                return nil
+            }
+            return id
+        }
     }
 
     private func makeItems(_ count: Int) -> [ContextMenuItem] {
@@ -183,20 +188,20 @@ final class ContextMenuItemsTests: XCTestCase {
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: NSMakePoint(5, 5), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
         controller.present(event: event, view: anchor)
 
-        let root = try XCTUnwrap(menuViews().first { $0.controller === controller && $0.submenuId == nil })
+        let root = try XCTUnwrap(menuViews(of: controller).first { $0.submenuId == nil })
         root.layoutSubtreeIfNeeded()
         let openRow = try XCTUnwrap(root.item(for: open.id))
         let loadingRow = try XCTUnwrap(root.item(for: loading.id))
 
         XCTAssertTrue(openRow.accessibilityPerformPress())
-        XCTAssertEqual(liveSubmenus(of: controller).map(\.submenuId), [open.id])
+        XCTAssertEqual(openSubmenuIds(of: controller), [open.id])
 
         XCTAssertTrue(loadingRow.accessibilityPerformPress())
-        XCTAssertTrue(liveSubmenus(of: controller).isEmpty)
+        XCTAssertEqual(openSubmenuIds(of: controller), [])
         XCTAssertTrue(loadingRow.isSelected)
 
         complete?([ContextMenuItem("Topic")])
-        XCTAssertEqual(liveSubmenus(of: controller).map(\.submenuId), [loading.id])
+        XCTAssertEqual(openSubmenuIds(of: controller), [loading.id])
     }
 
     func testAsyncItemsLoadingIsDisposedWithMenu() {

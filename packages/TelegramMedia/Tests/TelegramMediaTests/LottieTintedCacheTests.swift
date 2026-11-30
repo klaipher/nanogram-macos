@@ -9,11 +9,11 @@ final class LottieTintedCacheTests: XCTestCase {
     override func setUp() {
         super.setUp()
         self.directory = NSTemporaryDirectory() + "trlottie-tinted-\(UUID().uuidString)/"
-        TRLotData.directoryOverride = self.directory
+        LottieData.directoryOverride = self.directory
     }
 
     override func tearDown() {
-        TRLotData.directoryOverride = nil
+        LottieData.directoryOverride = nil
         try? FileManager.default.removeItem(atPath: self.directory)
         super.tearDown()
     }
@@ -44,13 +44,13 @@ final class LottieTintedCacheTests: XCTestCase {
         let opaque = self.animation([LottieColor(keyPath: "", color: NSColor(deviceRed: 0.2, green: 0.4, blue: 0.9, alpha: 1))])
         let translucent = self.animation([LottieColor(keyPath: "", color: NSColor(deviceRed: 0.2, green: 0.4, blue: 0.9, alpha: 0.5))])
         XCTAssertNotEqual(opaque.cacheKey, translucent.cacheKey)
-        XCTAssertNotEqual(TRLotData.dataPath(opaque, bufferSize: opaque.bufferSize), TRLotData.dataPath(translucent, bufferSize: translucent.bufferSize))
+        XCTAssertNotEqual(LottieData.dataPath(opaque, bufferSize: opaque.bufferSize), LottieData.dataPath(translucent, bufferSize: translucent.bufferSize))
     }
 
     func testTintedFramesAreReadFromTheCacheAfterOneLoop() {
         let tinted = self.animation([LottieColor(keyPath: "", color: NSColor(deviceRed: 0.9, green: 0.1, blue: 0.3, alpha: 1))])
         let bufferSize = tinted.bufferSize
-        let supplyment = TRLotFileSupplyment(tinted, bufferSize: bufferSize, queue: Queue())
+        let supplyment = LottieFileSupplyment(tinted, bufferSize: bufferSize, queue: Queue())
         supplyment.initialize(fps: 30, startFrame: 0, endFrame: 2)
         let frames = (0 ..< 2).map { index in Data((0 ..< bufferSize).map { UInt8(truncatingIfNeeded: $0 &* (index + 3)) }) }
         for (index, frame) in frames.enumerated() {
@@ -59,7 +59,7 @@ final class LottieTintedCacheTests: XCTestCase {
         supplyment.markFinished()
         _ = supplyment.fps
         XCTAssertTrue(supplyment.isFinished)
-        let reopened = TRLotFileSupplyment(tinted, bufferSize: bufferSize, queue: Queue())
+        let reopened = LottieFileSupplyment(tinted, bufferSize: bufferSize, queue: Queue())
         _ = reopened.fps
         XCTAssertTrue(reopened.isFinished)
         for (index, frame) in frames.enumerated() {

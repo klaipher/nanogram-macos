@@ -38,6 +38,7 @@ let package = Package(
             dependencies: [
                 "ThemeSettings",
                 .product(name: "Postbox", package: "Postbox", condition: nil)
-            ]),
+            ],
+            path: "Tests/ThemeSettingsTests"),
     ]
 )

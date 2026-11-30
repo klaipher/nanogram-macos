@@ -4,7 +4,7 @@ import WidgetSandbox
 import LiteHTML
 @testable import HTMLBubbles
 
-final class LongArticleTests: XCTestCase {
+final class LongArticleTests: NovaTestCase {
     override class func setUp() {
         enableMessageWidgetsForTests()
         super.setUp()

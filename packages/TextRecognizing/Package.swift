@@ -11,19 +11,26 @@ let package = Package(
             targets: ["TextRecognizing"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
+        // Dependencies declare other packages that this package depends on.
+        // .package(url: /* package url */, from: "1.0.0"),
+        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Translate", path: "../Translate"),
+        .package(name: "DocumentXPC", path: "../DocumentXPC"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
         .target(
             name: "TextRecognizing",
-            dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                           .product(name: "libwebp", package: "libwebp", condition: nil)]),
+            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "Translate", package: "Translate", condition: nil),
+                           .product(name: "DocumentXPC", package: "DocumentXPC")]),
         .testTarget(
             name: "TextRecognizingTests",
             dependencies: [
                 "TextRecognizing",
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "DocumentServer", package: "DocumentXPC"),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "rnoise", package: "rnoise", condition: nil),
             ],
             path: "Tests/TextRecognizingTests"),
     ]
