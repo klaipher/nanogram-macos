@@ -1,8 +1,8 @@
 {
- "description": "Settings for the shared upstream-sync script (nanogram-deps tools/upstream-sync/sync.py) (the upstream sync dry run). base_commit is the upstream commit our tree was imported from (telegram/master 38309ec9, 13.2 plus 86 unreleased commits, merged on nanogram/upstream-2026-11-26). The real merge is still tg sync-upstream; this only reports, in a scratch repository, what that merge would conflict on and which pins upstream bumped.",
+ "description": "Settings for the shared upstream-sync script (nanogram-deps tools/upstream-sync/sync.py) (the upstream sync dry run). base_commit is the upstream commit our tree was imported from (telegram/master 580fadbd, release 13.3.0 build 283603 plus the speech crash fix, merged on nanogram/upstream-2026-11-26). The real merge is still tg sync-upstream; this only reports, in a scratch repository, what that merge would conflict on and which pins upstream bumped.",
  "upstream_url": "https://github.com/TelegramMessenger/telegram-macos.git",
- "base_commit": "38309ec9",
- "base_label": "13.2+master-2026-11-17",
+ "base_commit": "580fadbd",
+ "base_label": "13.3.0 (283603)",
  "branch": "main",
  "areas": [
   {

@@ -2,10 +2,10 @@
 
 Upstream: https://github.com/TelegramMessenger/telegram-macos (remote `telegram`), imported only as released code
 (a shipped build-number bump; there are no tags) on the branch `upstream`. Merged: 13.2 (ec221d85, 2026-11-11) and,
-on `nanogram/upstream-2026-11-26` only, unreleased master up to 38309ec9 (2026-11-17; owner to decide, see
-CHANGELOG). Ours: `nanogram/integration` (823 commits ahead of `upstream` 38309ec9 at 2026-11-26, 977 files differ in
-`packages/`, `submodules/`, `Telegram-Mac/`). Overview: [NANOGRAM.md](NANOGRAM.md). Builds: [CHANGELOG.md](CHANGELOG.md).
-Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git diff upstream..HEAD --stat`: 2026-11-26.
+on `nanogram/upstream-2026-11-26` only, release 13.3.0 (build 283603) up to 580fadbd (2026-11-30; it contains the
+earlier unreleased 38309ec9 merge). Ours: `nanogram/integration` (this branch: 832 commits ahead of `upstream` 580fadbd at
+2026-11-30, 977 files differ in `packages/`, `submodules/`, `Telegram-Mac/`). Overview: [NANOGRAM.md](NANOGRAM.md). Builds: [CHANGELOG.md](CHANGELOG.md).
+Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git diff upstream..HEAD --stat`: 2026-11-30.
 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
@@ -22,11 +22,14 @@ not re-verified against the code; correct them on the next change in that area.
 - Where: `core-xprojects/dav1d/dav1d/build.sh`, `core-xprojects/Mozjpeg/Mozjpeg/build.sh`, `core-xprojects/tde2e/tde2e/build.sh`, `scripts/framework-inputs.sh`, `tools/dev/nanogram/frameworks.py`.
 - Upstream: no; these are upstream-owned scripts we edited (dav1d-arm64.meson deleted).
 - Sync: conflicts are likely in those four scripts; keep the generated cross file, the Ninja generator and the stamp lines; tests `test_versions` (dav1d cross file), `test_fwcache` (stamp tests), `test_frameworks` (ccache env).
+- Since 13.3 (580fadbd): upstream's units `nova-engine` (widget JavaScript engine from `submodules/nova`, built universal by nova's own script, so `test_xcframework_slices_are_arm64_only` fails until it builds arm64 only) and `litehtml-parser` (from twidget's `litehtml/html5`) run in `configure_frameworks.sh` and `fwcache`; upstream's path-prefix maps are kept (tde2e appends them to `HARDENING_FLAGS`); upstream's extra FFmpeg decoders (mjpeg, mjpegb, prores, mpeg4) are not taken because the decoder list is the shared one; `scripts/prepare-lean-sync-core.py` (upstream) skips a core without `TelegramCore/SyncCore/generate-swiftpm.sh`. Our framework DerivedData stays in the stamp temp dir (upstream's `buildbox/cache-paths.sh` is used only by the engine scripts that source it).
 
 ### Two editions, identity, distribution
 - What: `mas` (App Store/TestFlight) and `direct` (Developer ID, notarized dmg, Sparkle 2.10.1 from klaipher/nanogram-releases),
   both sandboxed; own bundle id and team; Telegram's update, crash-bot and store endpoints removed.
 - Where: `nanogram/editions/`, `tools/dev/tg testflight|release-direct`, docs/local-development.md "Identity, credentials and editions", "Sparkle".
+- XPC services: upstream 13.3's twelve service targets (WidgetService, LottieRenderService, ImageDecodeService, CodeHighlightService, MediaDecodeService, MediaDecodeStandbyService, DocumentService, DocumentFastService, DocumentRecognitionService, ModelPreviewService, TelegramUpdateDelta, CallsMediaHelper) take `org.klaipher.Nanogram.*` bundle ids from `NANOGRAM_BUNDLE_ID_<target>` in `nanogram/Nanogram.xcconfig`; `TELEGRAM_APP_ICON = AppIcon` is pinned there.
+- Sync (13.3, open): upstream's device-bound database key (`submodules/BuildConfig/Sources/AppEncryptionParameters.m`, `Telegram-Mac/account/AccountManagerSetup.swift` `configureDatabaseDeviceKey`) keeps the key in a keychain item under `PasscodeKeychainScope`, which differs per edition while both editions share the data; check that switching edition cannot leave the database unreadable before this ships.
 - Upstream: no.
 
 ### Shared core from the iOS repository
@@ -35,6 +38,7 @@ not re-verified against the code; correct them on the next change in that area.
 - Where: `.gitmodules`, `docs/mac-core-paths.txt`, `tools/dev/parity/`, `tg core-bump`.
 - tgcalls: `nanogram-shared` carries Telegram 13.2's engine changes (SCTP timer overrides, reflector candidate-IP default, `removeOutgoingChannel` fix); the 14.0.0 engine is not part of the Mac build, so its 13.2 changes only reach the iOS app. Records: the fork's `NANOGRAM-CHANGES.md`. Pin 73cc1f8d added the `ios/` exclude to `Package.swift` (the iOS bridge lives in the same tree); 7afc0b25 adds upstream defea4a (empty ssrc groups skipped).
 - Sync: core moves only through `tg core-bump`; see docs/local-development.md "The shared Telegram core".
+- 13.3 (580fadbd) pins Telegram-iOS f58daae7, which no Telegram-iOS release contains yet (newest is release-13.2 = our core's base). Its `packages/SharedCore` needs the core's `TelegramCore/SyncCore` (Lean) and `third-party/lean-runtime`, and its code uses newer core APIs (`MediaResourceData.read()`, `MediaBoxContent`, `AccountManager.openReadOnly`, `MediaBox.protect`, `releaseMemory`) and symlinks new core files. The Mac stays on our core until Telegram-iOS releases a tag containing f58daae7.
 
 ### One source per shared library (iOS, Mac, Android)
 - Checks: the pre-push hook checks every pushed commit with `check_shared --ref` and refuses a stale core checkout; `build.sh` of webrtc preflights crc32c; the tgcalls `.gitmodules` entry is shallow.
@@ -43,7 +47,7 @@ not re-verified against the code; correct them on the next change in that area.
 - Highlighter: `CodeSyntax` compiles the fork's C++ core and its one `apple/Syntaxer.{h,mm}` (the Mac keeps no copy); OpenH264 is built from the core's klaipher/openh264 `nanogram` submodule (v2.7.0 plus H.264 level 6.0-6.2 and the sprite mode, off by default); rnnoise is the SwiftPM package in the core.
 - Calls and WebRTC: `submodules/webrtc` = klaipher/webrtc `nanogram` (the tg_owt CMake build now lives at that tree's root; the Mac builds it from `build/src`, libyuv from the core, abseil with the fork's guarded lifetimebound workaround) and `submodules/tgcalls` is the commit iOS pins; the old klaipher/tg_owt is archived.
 - Shared Swift/ObjC sources: the Mac packages HLSPlayback, SwiftMath, VP9Hardware, NanogramFeatures (link hygiene, search operators), RingBuffer, EDSunriseSet, QrStudioUI (logic files), SceneEffects (diamond, shaders, release policy) and the card logic of Stripe are symlinks (behaviour change, as on iOS: expired Visa, MasterCard and Other cards pass client-side expiry validation, and `validationStateForCard:` marks both expiry fields valid when either is invalid; BIN ranges 8600/9860 become Other instead of Unknown; owner to approve) into `submodules/telegram-ios` (iOS-reconciled files); AppKit views, the sticker reader, `LiquidGlassShapesTypes` and Svg stay per app.
-- Widgets: `third-party/twidget` and `third-party/widget-sandbox` are klaipher/twidget and klaipher/widget-sandbox (`nanogram`), the same commits iOS and Android pin; QuickJS is klaipher/quickjs through the widget-sandbox fork (no local pin any more).
+- Widgets: `third-party/twidget` and `third-party/widget-sandbox` are klaipher/twidget and klaipher/widget-sandbox (`nanogram`), the same commits iOS and Android pin; QuickJS is klaipher/quickjs through the widget-sandbox fork (no local pin any more). Upstream 13.3 moved them to twidget 4e91abb4 (litehtml html5 parser) and widget-sandbox 914a5012 (`WidgetSandboxNova`, `packages/nova-engine`); the widget code it brings builds only once our forks carry those. `submodules/nova` (TelegramMessenger/nova-safe, https URL) is pinned as upstream pins it and is not yet in `shared-libraries.json` (`check_shared` warns). Upstream's `third-party/agent-desktop` (its Dictator app and CI harness) is not taken.
 - Where (libraries): `submodules/CodeSyntax/CodeSyntax/CodeSyntax.xcodeproj`, `core-xprojects/OpenH264/OpenH264/build.sh`, `scripts/configure_frameworks.sh`, `Telegram.xcodeproj` (grammars.dat path), `.gitmodules` (twidget, widget-sandbox).
 - Upstream: no.
 - Sync: after a core bump, `docs/mac-core-paths.txt` is re-copied from the core; `native-libs.json` is the shared file in nanogram-deps (no copy here).
@@ -64,6 +68,7 @@ not re-verified against the code; correct them on the next change in that area.
 - What: sandboxed direct edition and hardened Sparkle updates, sticker/emoji decoding in an isolated XPC helper (Debug
   Settings switch), Lockdown Mode policy, memory-safety C flags, optional Enhanced Security entitlements.
 - Where: `packages/NanogramDecoder`, `nanogram/entitlements/`, docs/decoder-isolation.md, docs/security-audit/.
+- Since 13.3 upstream renders Lottie and decodes media, images, documents and code highlighting in its own XPC services; our NanogramDecoder switch now covers sticker image decoding only, and code highlighting still obeys `HardenedMediaPolicy.allowsCodeHighlighting` (`Telegram-Mac/packages-integration/bridges/CodeSyntaxKeyBridge.swift`).
 - Upstream: partly.
 
 ### Runtime efficiency
@@ -139,9 +144,9 @@ not re-verified against the code; correct them on the next change in that area.
 ### Message widgets off by default
 - What: one switch (`MessageWidgetsSwitch`, `UserDefaults.standard` key `nanogram.messageWidgets.enabled.2`, default off, Developer screen row "Message widgets") gates every path that can run a widget: chat rows (`TelegramMediaWidget`, local `htmlBubbleState`, bot HTML documents and their auto-fetch), inline-result widget previews, the mini-app share preview, the full-screen page, demo chats, `tg://voxelclash`, the multiplayer demo client, and the engine, validator and shell prewarm in `HTMLBubbleState`. Off, a widget message is an upstream "unsupported" or plain text row. The widget engine service fallback name is now `org.klaipher.Nanogram.WidgetEngine` (xcconfig `NANOGRAM_BUNDLE_ID_WidgetEngineService`).
 - Why: widgets run a bot's script with no tap; a public report shows native code execution through the engine and Telegram's fixes do not close it.
-- Where: `packages/HTMLBubbles/Sources/HTMLBubbles/MessageWidgetsSwitch.swift` (switch and pure decisions), `HTMLBubbleState.swift`, `HTMLBubblePage.swift`, `HTMLDemoChatContents.swift`; `packages/ChatUI/Sources/ChatUI/{ChatRowItem,ChatHTMLRowItem,ChatHTMLDocumentRows,ContextListRowItem,InputContextHelper,ChatNavigationLab,ChatController}.swift`; `packages/ChatListUI` (`ChatListController`, `PeersListController`); `packages/SettingsUI` (`DeveloperHooks`, `DeveloperViewController`); `Telegram-Mac/app/AppDelegate.swift`, `Telegram-Mac/packages-integration/hooks/{BrowserHooksInstall,ChatUIHooksInstall,DeveloperHooksInstall,WidgetEngineInstall}.swift`, `nanogram/Nanogram.xcconfig`.
+- Where: `packages/HTMLBubbles/Sources/HTMLBubbles/MessageWidgetsSwitch.swift` (switch and pure decisions), `HTMLBubbleState.swift`, `HTMLDemoChatContents.swift` (upstream removed `HTMLBubblePage` in 13.3); `packages/ChatUI/Sources/ChatUI/{ChatRowItem,ChatHTMLRowItem,ChatHTMLDocumentRows,ContextListRowItem,InputContextHelper,ChatNavigationLab,ChatController}.swift`; `packages/ChatListUI` (`ChatListController`, `PeersListController`); `packages/SettingsUI` (`DeveloperHooks`, `DeveloperViewController`); `Telegram-Mac/app/AppDelegate.swift`, `Telegram-Mac/packages-integration/hooks/{BrowserHooksInstall,ChatUIHooksInstall,DeveloperHooksInstall,WidgetEngineInstall}.swift`, `nanogram/Nanogram.xcconfig`.
 - Upstream: all edits are one-line guards or small additions around upstream code; the switch file is ours. `third-party/widget-sandbox` is untouched (its `SandboxEngine.make` runs the engine in process when no remote factory is set, so our side never reaches it while the switch is off).
-- Sync: after a merge grep for `MessageWidgetsSwitch` and keep each guard; a new upstream path that builds `ChatHTMLRowItem`, `HTMLBubbleState` or a `WidgetBubble` needs one too.
+- Sync: after a merge grep for `MessageWidgetsSwitch` and keep each guard; a new upstream path that builds `ChatHTMLRowItem`, `HTMLBubbleState` or a `WidgetBubble` needs one too. 13.3 added guards on the remote-renderer paths of `HTMLBubbleState`, on `ChatWebWidgetRowItem` and the lockdown widget rows; upstream's engine target is now `WidgetService` (bundle id `org.klaipher.Nanogram.WidgetService`), while `WidgetEngineInstall` keeps our fallback service name.
 
 ### Launch at login (on by default)
 - What: the app registers itself as a login item once (`SMAppService.mainApp`, sandbox-safe) on the first launch after the update; Settings > General has a switch "Launch at login". Off unregisters and nothing re-registers afterwards; a login item the user removed in System Settings is not restored. The row subtitle adds the Login Items hint when macOS reports "requires approval". Keys `nanogram.launchAtLogin.enabled` and `nanogram.launchAtLogin.defaultApplied`. Debug builds skip it.
@@ -161,6 +166,7 @@ not re-verified against the code; correct them on the next change in that area.
 ### Media and power efficiency (MAC-POWER-1, MAC-IMAGE-1/2, MAC-VISION-1, MAC-MEDIA-1)
 - What: video export holds a user-initiated activity and QoS (no App Nap throttling of a send in progress); photo send and WebP size reads stream through ImageIO instead of loading and decoding whole files; subject lift shares one CIContext; async video first-frame thumbnails behind a Debug Settings switch (off).
 - Where: `packages/ImageCanvasUI` (`UserInitiatedActivity`), `packages/ChatHistoryModel` (`PhotoSourceReading`), `packages/TextRecognizing/SubjectLifting.swift`, `packages/TelegramMediaUtils` (`VideoFirstFrameGenerator`).
+- Since 13.3: photo send and WebP size reads use upstream's XPC image probe (it fixes the same full decode; `PhotoSourceReading` is unused), subject lifting runs in upstream's document service, GIF and WebM sticker decoding run in upstream's media service (our VP9 hardware sticker path only serves export now).
 - Upstream: no.
 
 ### Concurrency cleanups (modernization review)
