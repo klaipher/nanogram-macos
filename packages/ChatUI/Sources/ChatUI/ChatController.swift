@@ -770,7 +770,7 @@ public class ChatControllerView : View, ChatInputDelegate {
                         }
                         return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor)
                     }
-                    return (messages, result.1, floor == nil ? result.0.totalCount : Int32(messages.count))
+                    return (messages, result.1, floor == nil ? result.0.totalCount : Int32(clamping: messages.count))
                 }
             }
         })
