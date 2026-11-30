@@ -4,6 +4,8 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- tgcalls ab989f37 -> 35642a41 (klaipher/tgcalls `nanogram`, fast-forward, the same commit as iOS c91a84028 and Android): `InstanceV2CompatImpl` (14.0.0) is Telegram's c1de088 file again plus their e245ec7, so 14.0.0 speaks 8.0.0's signaling wire (Telegram's server pairs a 14.0.0 end with an 8.0.0 end; iOS calls to official Telegram stayed on "Connecting"). The Mac bridge does not register `InstanceV2CompatImpl` (macos/Sources/OngoingCallThreadLocalContext.mm registers Impl, V2 and V2Reference), so the Mac never runs 14.0.0: no behaviour change; the pin moves with iOS and Android the same day. Core bump in the next commit (iOS main with the matching nanogram-deps 0139ec7, the call diagnostics and the notification-extension change, which is iOS only).
+
 ## 13.2.0 (202611262148) — 2026-11-26
 
 Source: `nanogram/integration` @ f91caedb · core `klaipher/nanogram` @ fcff00b2 · tgcalls ab989f37.
