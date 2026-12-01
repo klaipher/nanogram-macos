@@ -98,7 +98,6 @@ share third-party/mtproto-engine
 share third-party/wallet-engine
 share third-party/td
 share third-party/dav1d
-share third-party/mozjpeg
 share third-party/ogg
 share third-party/openh264
 share third-party/opus
