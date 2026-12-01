@@ -4,6 +4,8 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- tgcalls 35642a41 -> b7f3eb6b (the same commit as iOS 05f2eb464 and Android): the call camera is capped at 30 fps instead of 25 (upstream 4458813; `systempolicy::kOutgoingCameraFps`, which is also the Mac camera's capture rate), and InstanceV2Impl drops a stale outgoing video channel when the camera or screen share stops (upstream c6aa289). Both apply to Mac calls (the Mac registers InstanceV2Impl). tgcalls_cli p2p --video: 30 fps (was about 25.5). Core bump to iOS main in the next commit (nanogram-deps 9746aaf, the records audit and the back-swipe switch removal, which are iOS only).
+
 - tgcalls ab989f37 -> 35642a41 (klaipher/tgcalls `nanogram`, fast-forward, the same commit as iOS c91a84028 and Android): `InstanceV2CompatImpl` (14.0.0) is Telegram's c1de088 file again plus their e245ec7, so 14.0.0 speaks 8.0.0's signaling wire (Telegram's server pairs a 14.0.0 end with an 8.0.0 end; iOS calls to official Telegram stayed on "Connecting"). The Mac bridge does not register `InstanceV2CompatImpl` (macos/Sources/OngoingCallThreadLocalContext.mm registers Impl, V2 and V2Reference), so the Mac never runs 14.0.0: no behaviour change; the pin moves with iOS and Android the same day. Core bump in the next commit (iOS main with the matching nanogram-deps 0139ec7, the call diagnostics and the notification-extension change, which is iOS only).
 
 ## 13.2.0 (202611262148) — 2026-11-26
