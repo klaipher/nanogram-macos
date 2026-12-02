@@ -107,6 +107,11 @@ share third-party/libprisma
 share third-party/boost_regex
 share submodules/HardenedMedia
 share third-party/libyuv
+# Telegram-iOS 13.5: TelegramCore's SwiftPM package depends on SyncCore (inside submodules/TelegramCore, the Lean sync
+# core), which links this runtime; tgcalls' AV1 encoder (TGCALLS_ENABLE_AV1) links SVT-AV1. Both are upstream's
+# in-tree vendoring.
+share third-party/lean-runtime
+share third-party/svt-av1
 share third-party/SwiftMath
 share submodules/TelegramUI/Resources/Fonts/latinmodern-math.otf
 share submodules/TelegramUI/Resources/Fonts/latinmodern-math.plist
