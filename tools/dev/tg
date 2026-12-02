@@ -395,6 +395,7 @@ cmd_test() {
   fi
   python3 "$ROOT/scripts/prepare-telegram-api.py" || die "cannot generate the TelegramApi sources"
   python3 "$ROOT/scripts/prepare-flat-serialization.py" || die "cannot generate the FlatSerialization sources"
+  python3 "$ROOT/scripts/prepare-lean-sync-core.py" || die "cannot generate the Lean sync core sources"
   for package in "${packages[@]}"; do
     [ -f "$ROOT/packages/$package/Package.swift" ] || die "no package packages/$package"
     if [ -x "$ROOT/packages/$package/Tests/run-tests.sh" ]; then

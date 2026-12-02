@@ -223,7 +223,7 @@ class RealRunner:
             raise config.ConfigError(f"{what} failed (exit {result.returncode}): see {self.log}")
 
     def prepare(self) -> None:
-        for script in ("prepare-telegram-api.py", "prepare-flat-serialization.py"):
+        for script in ("prepare-telegram-api.py", "prepare-flat-serialization.py", "prepare-lean-sync-core.py"):
             self._run(["python3", str(self.root / "scripts" / script)], script)
 
     def stamps(self) -> dict[str, str]:
