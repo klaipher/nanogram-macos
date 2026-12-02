@@ -1,1 +1,1 @@
-#include "../../../../submodules/libprisma/libprisma/Highlight.cpp"
+#include "../../../../submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/Highlight.cpp"

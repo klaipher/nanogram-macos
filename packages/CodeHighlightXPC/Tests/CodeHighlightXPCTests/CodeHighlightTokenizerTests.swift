@@ -6,7 +6,7 @@ final class CodeHighlightTokenizerTests: XCTestCase {
     private func tokenizer() throws -> CodeHighlightTokenizer {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        let data = try Data(contentsOf: root.appendingPathComponent("submodules/libprisma/libprisma/grammars.dat"))
+        let data = try Data(contentsOf: root.appendingPathComponent("submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat"))
         return try XCTUnwrap(CodeHighlightTokenizer(grammarData: data))
     }
 

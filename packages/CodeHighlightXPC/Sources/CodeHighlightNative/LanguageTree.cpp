@@ -1,1 +1,1 @@
-#include "../../../../submodules/libprisma/libprisma/LanguageTree.cpp"
+#include "../../../../submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/LanguageTree.cpp"

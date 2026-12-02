@@ -2,7 +2,7 @@ import pathlib
 import struct
 
 package = pathlib.Path(__file__).resolve().parent
-data = (package.parent.parent / "submodules/libprisma/libprisma/grammars.dat").read_bytes()
+data = (package.parent.parent / "submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat").read_bytes()
 offset = 0
 
 

@@ -25,7 +25,7 @@ swiftc -O -disable-sandbox -module-name CodeHighlightFuzzHarness -parse-as-libra
     "$package_dir/Sources/CodeHighlightBenchmark/Fixtures.swift" \
     "$package_dir/Harness/FuzzMain.swift" "${objects[@]}" \
     -lc++ -framework Foundation -framework IOSurface -o "$scratch/CodeHighlightFuzzHarness"
-python3 - "$scratch" "$repo_dir/submodules/libprisma/libprisma/grammars.dat" <<'PY'
+python3 - "$scratch" "$repo_dir/submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat" <<'PY'
 import json
 import struct
 import subprocess

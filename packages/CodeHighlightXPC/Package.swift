@@ -15,7 +15,8 @@ let package = Package(
     targets: [
         .target(name: "CodeHighlightXPC", linkerSettings: [.linkedFramework("IOSurface")]),
         .target(name: "CodeHighlightNative", cxxSettings: [
-            .unsafeFlags(["-I" + root.appendingPathComponent("submodules/regex/include").path]),
+            .define("BOOST_REGEX_MAX_BLOCKS", to: "1536"),
+            .unsafeFlags(["-I" + root.appendingPathComponent("submodules/telegram-ios/third-party/boost_regex/regex/include").path]),
         ]),
         .target(name: "CodeHighlightBootstrap"),
         .target(name: "CodeHighlightServer", dependencies: ["CodeHighlightXPC", "CodeHighlightNative", "CodeHighlightBootstrap"], linkerSettings: [.linkedFramework("Security")]),

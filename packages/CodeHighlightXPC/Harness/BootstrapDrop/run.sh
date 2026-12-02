@@ -32,7 +32,7 @@ app="$scratch/CodeHighlightBootstrapLab.app"
 service="$app/Contents/XPCServices/CodeHighlightBootstrapLab.xpc"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$service/Contents/MacOS" "$service/Contents/Resources"
-cp "$repo/submodules/libprisma/libprisma/grammars.dat" "$service/Contents/Resources/grammars.dat"
+cp "$repo/submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat" "$service/Contents/Resources/grammars.dat"
 cp "$bin/CodeHighlightBootstrapHost" "$app/Contents/MacOS/CodeHighlightBootstrapHost"
 cp "$bin/CodeHighlightBootstrapLab" "$service/Contents/MacOS/CodeHighlightBootstrapLab"
 python3 -I - "$app" "$service" "$label" <<'PY'

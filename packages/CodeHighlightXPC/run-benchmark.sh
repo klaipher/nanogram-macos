@@ -14,8 +14,8 @@ service="$app/Contents/XPCServices/CodeHighlightService.xpc"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$service/Contents/MacOS" "$service/Contents/Resources"
 cp "$binary_dir/CodeHighlightBenchmark" "$app/Contents/MacOS/CodeHighlightBenchmark"
 cp "$binary_dir/CodeHighlightBenchmark" "$service/Contents/MacOS/CodeHighlightService"
-cp "$repo_dir/submodules/libprisma/libprisma/grammars.dat" "$app/Contents/Resources/grammars.dat"
-cp "$repo_dir/submodules/libprisma/libprisma/grammars.dat" "$service/Contents/Resources/grammars.dat"
+cp "$repo_dir/submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat" "$app/Contents/Resources/grammars.dat"
+cp "$repo_dir/submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat" "$service/Contents/Resources/grammars.dat"
 python3 - "$app" "$service" <<'PY'
 import plistlib
 import sys

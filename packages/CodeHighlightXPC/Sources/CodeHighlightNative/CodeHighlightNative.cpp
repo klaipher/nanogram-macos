@@ -1,5 +1,5 @@
 #include "CodeHighlightNative.h"
-#include "../../../../submodules/libprisma/libprisma/SyntaxHighlighter.h"
+#include "../../../../submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/SyntaxHighlighter.h"
 #include <algorithm>
 #include <array>
 #include <limits>

@@ -1,1 +1,1 @@
-#include "../../../../submodules/libprisma/libprisma/TokenList.cpp"
+#include "../../../../submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/TokenList.cpp"

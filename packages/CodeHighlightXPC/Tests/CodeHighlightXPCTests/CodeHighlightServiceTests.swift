@@ -7,7 +7,7 @@ final class CodeHighlightServiceTests: XCTestCase {
         try XCTSkipIf(CodeHighlightLimits.makeBoard() == nil, "IOSurface creation is unavailable in the execution sandbox")
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        let grammar = try Data(contentsOf: root.appendingPathComponent("submodules/libprisma/libprisma/grammars.dat"))
+        let grammar = try Data(contentsOf: root.appendingPathComponent("submodules/telegram-ios/third-party/libprisma/libprisma/libprisma/grammars.dat"))
         let service = CodeHighlightService(grammarData: grammar, requiresSandbox: false)
         let listener = NSXPCListener.anonymous()
         listener.delegate = service
