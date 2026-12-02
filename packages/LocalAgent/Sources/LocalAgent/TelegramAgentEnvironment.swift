@@ -984,7 +984,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
     func news(_ feed: LocalAgentNewsFeed, limit: Int, unreadOnly: Bool) -> [LocalAgentPost]? {
         switch feed {
         case .added:
-            let context = self.context.engine.feed.addedFeedContext(filterId: 0, source: newsServerAvailable ? .server : .localChannels)
+            let context = self.context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false)
             guard var state = wait(context.state |> filter { !$0.isLoadingInitial && (!$0.entries.isEmpty || $0.hasError) }, timeout: 20) ?? wait(context.state) else {
                 return nil
             }
@@ -1008,7 +1008,7 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
             guard newsServerAvailable else {
                 return nil
             }
-            let context = self.context.engine.feed.forYouFeedContext()
+            let context = self.context.engine.feed.forYouFeedContext(requestsHeld: false)
             let loaded = context.state |> filter { state in
                 state.didLoadSnapshot && !state.isLoadingMore && (state.hasError || state.isExhausted || state.items.contains { if case .post = $0 { return true } else { return false } })
             }
