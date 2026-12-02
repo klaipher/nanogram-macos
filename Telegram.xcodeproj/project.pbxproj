@@ -14,7 +14,6 @@
 		7110DEC0DE000000000000B5 /* NanogramDecoder in Frameworks */ = {isa = PBXBuildFile; productRef = 7110DEC0DE000000000000C3 /* NanogramDecoder */; };
 		7110DEC0DE000000000000B6 /* NanogramDecoder.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 7110DEC0DE000000000000A4 /* NanogramDecoder.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D3981A001344283544000001 = {isa = PBXBuildFile; fileRef = D3981A001344283544000002; };
-		CA110A0D1000000000000001 = {isa = PBXBuildFile; fileRef = CA110A0D1000000000000002; };
 		2718920E2B0DD1550008B238 /* grammars.dat in Resources */ = {isa = PBXBuildFile; fileRef = 2718920D2B0DD1550008B238 /* grammars.dat */; };
 		4D742E7310758E9989CFA62D /* SharedCore in Copy Files */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = BCF7EB00F72E1C39D7CE69BA /* SharedCore */; };
@@ -1165,7 +1164,6 @@
 		7110DEC0DE000000000000A4 /* NanogramDecoder.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = NanogramDecoder.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		7110DEC0DE000000000000A5 /* NanogramDecoder */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NanogramDecoder; path = packages/NanogramDecoder; sourceTree = "<group>"; };
 		D3981A001344283544000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = packages/PasscodeUI/Sources/PasscodeUI/DeviceKeyRecovery.swift; sourceTree = SOURCE_ROOT; };
-		CA110A0D1000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "submodules/tg_owt/src/modules/audio_coding/codecs/opus/audio_decoder_opus_config.cc"; sourceTree = SOURCE_ROOT; };
 		034E633B44698C8E570D4232 /* SharedCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedCore; path = packages/SharedCore; sourceTree = "<group>"; };
 		43165C1C9716E3F7453CD00B /* LocalAgent */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocalAgent; path = packages/LocalAgent; sourceTree = "<group>"; };
 		5228676EF97EF9D093A0894B /* AIAssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AIAssistantUI; path = packages/AIAssistantUI; sourceTree = "<group>"; };
@@ -5429,7 +5427,7 @@
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = "2147483647";
 			"files" = (
-				CA110A0D1000000000000001, "2FC0046210895516BC827D38", "9EA85A542345D98FC3B8660F", "BBBDCE3706C5BD0B173255BB", "AA351C3BE46C6CBB838D2B5F", );
+				"2FC0046210895516BC827D38", "9EA85A542345D98FC3B8660F", "BBBDCE3706C5BD0B173255BB", "AA351C3BE46C6CBB838D2B5F", );
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 /* End PBXSourcesBuildPhase section */
@@ -6780,7 +6778,7 @@
 			"SKIP_INSTALL" = "YES";
 			"INFOPLIST_FILE" = "packages/CallsMediaIsolation/service/RemoteVideo-Info.plist";
 			"GCC_PREPROCESSOR_DEFINITIONS" = ("$(inherited)", "CALLS_REMOTE_VIDEO_SERVICE=1", "NDEBUG=1", "WEBRTC_POSIX=1", "WEBRTC_MAC=1", "RTC_ENABLE_VP9=1", );
-			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/submodules/tg_owt/src", "$(SRCROOT)/submodules/tg_owt/src/third_party/abseil-cpp", );
+			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
 			"LIBRARY_SEARCH_PATHS" = ("$(SRCROOT)/core-xprojects/webrtc/build/webrtc", "$(SRCROOT)/core-xprojects/libvpx/build/libvpx/lib", "$(SRCROOT)/core-xprojects/dav1d/build/dav1d/lib", "$(SRCROOT)/core-xprojects/libopus/build/libopus/lib", );
 			"OTHER_LDFLAGS" = ("-lmac_framework_objc_static", "-lvpx", "-ldav1d", "-lopus", "-lc++", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "IOSurface", "-framework", "Security", "-framework", "CoreMedia", "-framework", "VideoToolbox", );
 			"VALID_ARCHS" = "arm64 x86_64";
@@ -6808,7 +6806,7 @@
 			"SKIP_INSTALL" = "YES";
 			"INFOPLIST_FILE" = "packages/CallsMediaIsolation/service/RemoteVideo-Info.plist";
 			"GCC_PREPROCESSOR_DEFINITIONS" = ("$(inherited)", "CALLS_REMOTE_VIDEO_SERVICE=1", "NDEBUG=1", "WEBRTC_POSIX=1", "WEBRTC_MAC=1", "RTC_ENABLE_VP9=1", );
-			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/submodules/tg_owt/src", "$(SRCROOT)/submodules/tg_owt/src/third_party/abseil-cpp", );
+			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
 			"LIBRARY_SEARCH_PATHS" = ("$(SRCROOT)/core-xprojects/webrtc/build/webrtc", "$(SRCROOT)/core-xprojects/libvpx/build/libvpx/lib", "$(SRCROOT)/core-xprojects/dav1d/build/dav1d/lib", "$(SRCROOT)/core-xprojects/libopus/build/libopus/lib", );
 			"OTHER_LDFLAGS" = ("-lmac_framework_objc_static", "-lvpx", "-ldav1d", "-lopus", "-lc++", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "IOSurface", "-framework", "Security", "-framework", "CoreMedia", "-framework", "VideoToolbox", );
 			"VALID_ARCHS" = "arm64 x86_64";

@@ -15,7 +15,7 @@ dav1d="$root/core-xprojects/dav1d/build/dav1d/lib/libdav1d.a"
 for library in "$webrtc" "$opus" "$vpx" "$dav1d"; do
     [[ -f "$library" ]] || { echo "SKIP: build $library in core-xprojects first"; exit 0; }
 done
-owt="$root/submodules/tg_owt/src"
+owt="$root/core-xprojects/webrtc/build/src"
 rm -rf "$scratch/client"
 mkdir -p "$scratch/client/include"
 cp "$package"/include/*.hpp "$scratch/client/include/"
@@ -27,7 +27,6 @@ defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1 -DRTC_ENABLE_VP9=1 -DDEBUG=1
 frameworks=(-framework Foundation -framework CoreVideo -framework IOSurface -framework Security -framework CoreMedia -framework VideoToolbox)
 flags=(-std=c++20 -O2 -fobjc-arc -w -mmacosx-version-min=10.13)
 xcrun clang++ "${flags[@]}" "${defines[@]}" -DCALLS_REMOTE_VIDEO_SERVICE=1 "${headers[@]}" \
-    "$owt/modules/audio_coding/codecs/opus/audio_decoder_opus_config.cc" \
     "$package/service/MediaHelper.mm" "$package/remote/Service.mm" "$package/remote/SoftwareDecoder.cpp" "$package/src/CallsMediaTransport.mm" \
     "$webrtc" "$vpx" "$dav1d" "$opus" -lc++ "${frameworks[@]}" -Wl,-dead_strip -o "$scratch/CallsBootstrapLab"
 xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \

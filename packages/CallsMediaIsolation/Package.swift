@@ -3,7 +3,7 @@ import PackageDescription
 import Foundation
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../..").standardized.path
-let headers = ["submodules/tg_owt/src", "submodules/tg_owt/src/third_party/abseil-cpp", "core-xprojects/libopus/build/libopus/include/opus"]
+let headers = ["core-xprojects/webrtc/build/src", "core-xprojects/webrtc/build/src/third_party/abseil-cpp", "core-xprojects/libopus/build/libopus/include/opus"]
 let settings: [CXXSetting] = [.unsafeFlags(headers.flatMap { ["-I", root + "/" + $0] }), .define("WEBRTC_POSIX", to: "1"), .define("WEBRTC_MAC", to: "1"), .define("NDEBUG", to: "1"), .define("RTC_ENABLE_VP9", to: "1")]
 
 let package = Package(

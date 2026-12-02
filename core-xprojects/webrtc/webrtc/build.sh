@@ -6,7 +6,8 @@ set -e
 # The WebRTC tree is klaipher/webrtc (branch nanogram, submodules/webrtc), the one source iOS, Mac and Android pin.
 # It carries the tg_owt CMake build at its root; third-party sources come from the single sources:
 #   libyuv from the iOS core's klaipher/libyuv submodule (TG_OWT_LIBYUV_DIR),
-#   abseil, libsrtp and crc32c from the fork's own submodules (third_party/).
+#   abseil, libsrtp, crc32c and SFrame (M159) from the fork's own submodules (third_party/),
+#   dav1d (the AV1 decoder CallsMediaHelper uses) from core-xprojects/dav1d, as upstream 13.3 passes it.
 SOURCE_DIR="$1"
 
 BORINGSSL_INCLUDE_DIR="$2"
@@ -17,7 +18,7 @@ LIBVPX_DIR="$6"
 OPENH264_DIR="$7"
 LIBYUV_DIR="$8"
 
-if [ ! -f "$SOURCE_DIR/CMakeLists.txt" ] || [ ! -f "$SOURCE_DIR/third_party/abseil-cpp/absl/base/attributes.h" ] || [ ! -f "$SOURCE_DIR/third_party/libsrtp/include/srtp.h" ] || [ ! -d "$SOURCE_DIR/third_party/crc32c/src/include" ]; then
+if [ ! -f "$SOURCE_DIR/CMakeLists.txt" ] || [ ! -f "$SOURCE_DIR/third_party/abseil-cpp/absl/base/attributes.h" ] || [ ! -f "$SOURCE_DIR/third_party/libsrtp/include/srtp.h" ] || [ ! -d "$SOURCE_DIR/third_party/crc32c/src/include" ] || [ ! -f "$SOURCE_DIR/third_party/sframe/src/include/sframe/sframe.h" ]; then
     echo "error: $SOURCE_DIR is empty or has empty submodules; run 'git submodule update --init --recursive'" >&2
     exit 1
 fi
@@ -77,6 +78,7 @@ cmake -G Ninja \
     -DTG_OWT_OPENSSL_INCLUDE_PATH=$BORINGSSL_INCLUDE_DIR \
     -DTG_OWT_OPUS_INCLUDE_PATH=$OPUS_DIR \
     -DTG_OWT_LIBVPX_INCLUDE_PATH=$LIBVPX_DIR \
+    -DTG_OWT_DAV1D_INCLUDE_PATH="$REPOSITORY_ROOT/core-xprojects/dav1d/build/dav1d/include" \
     -DTG_OWT_OPENH264_INCLUDE_PATH=$OPENH264_DIR \
     -DTG_OWT_FFMPEG_INCLUDE_PATH=$FFMPEG_DIR \
     -DTG_OWT_LIBYUV_DIR=$LIBYUV_DIR

@@ -180,6 +180,32 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertNotIn("tg_owt", read(ROOT / "scripts" / "framework-inputs.sh"))
         self.assertNotIn("attributes.h", read(ROOT / "scripts" / "setup_build_env.sh"))
 
+    def test_calls_media_helper_builds_against_the_webrtc_fork(self):
+        """Upstream 13.3's CallsMediaHelper read headers and one source from submodules/tg_owt/src (macosswift/tg_owt).
+        Here WebRTC is submodules/webrtc, staged with the patched abseil into core-xprojects/webrtc/build/src (the root
+        tgcalls' headers come from too); the AV1 decoder it calls (CreateDav1dDecoder) is compiled into tg_owt when the
+        webrtc build passes the dav1d include path, and the trials constructor is M159's own."""
+        package = ROOT / "packages" / "CallsMediaIsolation"
+        texts = {
+            "Telegram.xcodeproj": read(ROOT / "Telegram.xcodeproj" / "project.pbxproj"),
+            "Package.swift": read(package / "Package.swift"),
+            "tests/run.sh": read(package / "tests" / "run.sh"),
+            "tests/bootstrap/run.sh": read(package / "tests" / "bootstrap" / "run.sh"),
+        }
+        for name, text in texts.items():
+            self.assertNotIn("tg_owt", text, name)
+            self.assertNotIn("audio_decoder_opus_config.cc", text, name)
+        self.assertIn('"core-xprojects/webrtc/build/src", "core-xprojects/webrtc/build/src/third_party/abseil-cpp"', texts["Package.swift"])
+        self.assertIn('"$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp"', texts["Telegram.xcodeproj"])
+        for name in ("tests/run.sh", "tests/bootstrap/run.sh"):
+            self.assertIn('owt="$root/core-xprojects/webrtc/build/src"', texts[name], name)
+        service = read(package / "audio" / "AudioSession.hpp")
+        self.assertIn("std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, config->num_channels, config->sample_rate_hz)", service)
+        build = read(CORE / "webrtc" / "webrtc" / "build.sh")
+        self.assertIn('-DTG_OWT_DAV1D_INCLUDE_PATH="$REPOSITORY_ROOT/core-xprojects/dav1d/build/dav1d/include"', build)
+        self.assertIn('"$SOURCE_DIR/third_party/sframe/src/include/sframe/sframe.h"', build)
+        self.assertIn('webrtc) echo "OpenH264 boringssl mozjpeg libopus libvpx dav1d ffmpeg" ;;', read(ROOT / "scripts" / "framework-inputs.sh"))
+
     def test_tgcalls_is_the_klaipher_fork_pin_shared_with_ios(self):
         self.assertEqual(gitlink(ROOT, "submodules/tgcalls"), gitlink(TG_IOS, "submodules/TgVoipWebrtc/tgcalls"))
         modules = read(ROOT / ".gitmodules")

@@ -74,7 +74,7 @@ framework_inputs() {
 framework_dependencies() {
     case "$1" in
         ffmpeg) echo "libopus libvpx dav1d" ;;
-        webrtc) echo "OpenH264 boringssl mozjpeg libopus libvpx ffmpeg" ;;
+        webrtc) echo "OpenH264 boringssl mozjpeg libopus libvpx dav1d ffmpeg" ;;
         tde2e) echo "boringssl" ;;
         nanogram-rust) echo "wallet-engine mtproto-engine" ;;
         *) echo "" ;;

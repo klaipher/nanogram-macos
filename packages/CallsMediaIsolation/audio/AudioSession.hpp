@@ -33,7 +33,7 @@ public:
     std::unique_ptr<webrtc::AudioDecoder> MakeAudioDecoder(const webrtc::SdpAudioFormat &format, absl::optional<webrtc::AudioCodecPairId>) override {
         auto config = webrtc::AudioDecoderOpus::SdpToConfig(format);
         if (!config) return nullptr;
-        return std::make_unique<webrtc::AudioDecoderOpusImpl>(config->num_channels, config->sample_rate_hz, trials_);
+        return std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, config->num_channels, config->sample_rate_hz);
     }
 private:
     OpusTrials trials_;
