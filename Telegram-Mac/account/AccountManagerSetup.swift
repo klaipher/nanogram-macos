@@ -314,10 +314,9 @@ func deleteDatabaseDeviceKey(rootPath: String, environment: PasscodeEnvironment 
 
 func configureDatabaseDeviceKey() {
     guard #available(macOS 10.15, *) else { return }
-    let owner = PasscodeEnvironment.shared.isMainApp
-    AppEncryptionParameters.setDeviceKeyProvider({ rootPath, create in
-        return readDatabaseDeviceKey(rootPath: rootPath, create: create && owner)
-    }, owner: owner)
+    AppEncryptionParameters.setDeviceKeyProvider({ rootPath, _ in
+        return readDatabaseDeviceKey(rootPath: rootPath, create: false)
+    }, owner: false)
 }
 
 func migrateLegacyAccountPasscode(_ challenge: PostboxAccessChallengeData, encryption: AppEncryptionParameters, migrated: (String) -> Void = { _ in }) -> Bool {
