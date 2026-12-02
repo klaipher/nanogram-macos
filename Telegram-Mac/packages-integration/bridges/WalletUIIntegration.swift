@@ -393,7 +393,7 @@ func requestWalletPasscodeAuthorization(context: AccountContext?, request: Walle
     guard let context else {
         throw PasscodeError.cancelled
     }
-    if request.reason == "TON Connect", !WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable {
+    if request.reason == "TON Connect", !walletIsAvailable(appConfiguration: context.appConfiguration) {
         throw PasscodeError.cancelled
     }
     let settings = try walletProtectionSettings()
@@ -519,7 +519,7 @@ func performOnchainGiftWalletAction(
         showSaleError(.saleInactive)
         return
     }
-    guard let wallet = context.walletContext, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+    guard let wallet = context.walletContext, walletIsAvailable(appConfiguration: context.appConfiguration) else {
         showSaleError(.walletUnavailable)
         return
     }
@@ -911,7 +911,7 @@ private func fundOnchainGiftPurchase(context: AccountContext, window: Window, re
 
 @available(macOS 10.15, *)
 func canMakeStarGiftOnchainOffer(context: AccountContext, gift: StarGift.UniqueGift) -> Bool {
-    guard context.walletContext != nil, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
+    guard context.walletContext != nil, walletIsAvailable(appConfiguration: context.appConfiguration),
           gift.giftAddress != nil, !gift.slug.isEmpty, gift.hostPeerId != context.peerId,
           !gift.flags.contains(.isBurned), !gift.isMySale, !gift.isListedOnchain, gift.resellAmounts?.isEmpty != false,
           case let .address(owner) = gift.owner else {
@@ -1166,7 +1166,7 @@ private func performGiftOfferTransfer(
     retry: (() -> Void)? = nil,
     request: @escaping () -> Signal<StarGiftOnchainOfferTransaction, TonApiRequestError>
 ) {
-    guard let wallet = context.walletContext, WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+    guard let wallet = context.walletContext, walletIsAvailable(appConfiguration: context.appConfiguration) else {
         fundingForm?.finishPreparation()
         alert(for: window, info: strings().walletUIIntegrationWalletUnavailable)
         return
@@ -1548,7 +1548,7 @@ func preloadWalletPeerCard(context: AccountContext, card: WalletCard) {
 
 @available(macOS 10.15, *)
 func widgetWalletAvailable(_ context: AccountContext) -> Bool {
-    context.walletContext != nil && WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable
+    context.walletContext != nil && walletIsAvailable(appConfiguration: context.appConfiguration)
 }
 
 @available(macOS 10.15, *)

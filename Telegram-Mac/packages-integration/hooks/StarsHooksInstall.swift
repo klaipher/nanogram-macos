@@ -191,7 +191,7 @@ func installStarsUIHooks() {
     }
     hooks.marketplaceGramBalance = { context in
         guard #available(macOS 10.15, *), let context = giftsContext(context),
-              WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+              walletIsAvailable(appConfiguration: context.appConfiguration) else {
             return nil
         }
         return deferred {

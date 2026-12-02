@@ -238,6 +238,30 @@ class LegacyPreferencesImportTests(unittest.TestCase):
         self.assertLess(call, main.index("installLocalizationTransform"))
 
 
+class MasWalletGateTests(unittest.TestCase):
+    """App Review 3.1.5 applies to the Mac App Store edition as it does to iOS: the MAS build creates no wallet
+    context and reports the wallet unavailable, so no wallet screen, TON Connect prompt or wallet gift action shows.
+    The direct edition keeps the wallet behind the server's wallet_available flag (WalletConfiguration)."""
+    ROOT = Path(__file__).resolve().parents[3]
+    APP = ROOT / "Telegram-Mac"
+
+    def test_mas_edition_offers_no_wallet(self):
+        source = (self.APP / "account" / "AccountContext.swift").read_text()
+        gate = re.search(r"let editionOffersWallet: Bool = \{\s*#if NANOGRAM_MAS\s*return false\s*#else\s*return true", source)
+        self.assertIsNotNone(gate)
+        self.assertIn("return editionOffersWallet && WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable", source)
+        self.assertIn("if #available(macOS 10.15, *), editionOffersWallet, !isSupport && !isExternal {", source)
+        self.assertRegex(source, r"func withWalletAvailability\(_ completion: @escaping \(Bool\) -> Void\) \{\s*guard editionOffersWallet else \{\s*completion\(false\)")
+
+    def test_the_app_asks_the_edition_aware_check(self):
+        offenders = []
+        for path in self.APP.rglob("*.swift"):
+            for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+                if "WalletConfiguration.with(" in line and "editionOffersWallet" not in line:
+                    offenders.append(f"{path.relative_to(self.ROOT)}:{number}")
+        self.assertEqual(offenders, [])
+
+
 class ContainerMigrationTests(unittest.TestCase):
     """The unsandboxed direct builds kept preferences and caches under ~/Library; the sandboxed app finds them in its
     new container because macOS moves the listed paths when that container is first created."""

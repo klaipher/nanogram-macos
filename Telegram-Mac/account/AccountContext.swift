@@ -204,6 +204,20 @@ extension AccountContextBindings {
 
 private var lastTimeFreeSpaceNotified: TimeInterval?
 
+#if !SHARE
+let editionOffersWallet: Bool = {
+    #if NANOGRAM_MAS
+    return false
+    #else
+    return true
+    #endif
+}()
+
+func walletIsAvailable(appConfiguration: AppConfiguration) -> Bool {
+    return editionOffersWallet && WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable
+}
+#endif
+
 
 
 #if !SHARE
@@ -252,10 +266,14 @@ final class AccountContext {
     }
     @available(macOS 10.15, *)
     func withWalletAvailability(_ completion: @escaping (Bool) -> Void) {
+        guard editionOffersWallet else {
+            completion(false)
+            return
+        }
         guard !self.isRefreshingWalletAvailability else {
             return
         }
-        if WalletConfiguration.with(appConfiguration: self.appConfiguration).isAvailable {
+        if walletIsAvailable(appConfiguration: self.appConfiguration) {
             completion(true)
             return
         }
@@ -267,7 +285,7 @@ final class AccountContext {
         self.walletAvailabilityRefresh.set(refresh.start(next: { [weak self] configuration in
             guard let self else { return }
             self.isRefreshingWalletAvailability = false
-            completion(WalletConfiguration.with(appConfiguration: configuration ?? self.appConfiguration).isAvailable)
+            completion(walletIsAvailable(appConfiguration: configuration ?? self.appConfiguration))
         }))
     }
 
@@ -606,7 +624,7 @@ final class AccountContext {
         self.tonContext = engine.payments.peerTonContext()
         self.starsSubscriptionsContext = engine.payments.peerStarsSubscriptionsContext(starsContext: self.starsContext)
 
-        if #available(macOS 10.15, *), !isSupport && !isExternal {
+        if #available(macOS 10.15, *), editionOffersWallet, !isSupport && !isExternal {
             let accountIsCurrent = sharedContext.activeAccounts
             |> map { primary, _, _ in
                 return primary?.id == account.id

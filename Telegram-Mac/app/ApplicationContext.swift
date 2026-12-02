@@ -1417,7 +1417,7 @@ final class AuthorizedApplicationContext: NSObject, SplitViewDelegate {
 
     @available(macOS 10.15, *)
     private func handleTonConnectState(_ state: WalletContext.TonConnectState, walletContext: WalletContext) {
-        let isWalletAvailable = WalletConfiguration.with(appConfiguration: self.context.appConfiguration).isAvailable
+        let isWalletAvailable = walletIsAvailable(appConfiguration: self.context.appConfiguration)
         self.tonConnectHolder.latestState = state
         if !state.presentationEnabled || self.tonConnectDiagnosticId != state.diagnostic?.id {
             let close = self.tonConnectDiagnosticClose
