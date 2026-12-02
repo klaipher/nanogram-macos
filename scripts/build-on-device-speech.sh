@@ -20,26 +20,22 @@ if command -v rustup >/dev/null 2>&1; then
 fi
 export RUSTUP_TOOLCHAIN="$toolchain"
 
-fetch_source() {
-    local name="$1" revision="$2" checkout="$build/upstream/$1"
-    if [[ -d "$checkout/.git" ]] && [[ "$(git -C "$checkout" rev-parse HEAD)" = "$revision" ]]; then
-        return
+link_source() {
+    local name="$1" source="$root/submodules/telegram-ios/third-party/$1/$1"
+    if [[ ! -f "$source/Cargo.toml" ]] || [[ ! -d "$source/src" ]]; then
+        echo "error: $source is empty; run tools/dev/tg submodules" >&2
+        exit 1
     fi
-
-    local stage
-    stage="$(mktemp -d "$build/upstream/$name.XXXXXX")"
-    git -C "$stage" init -q
-    git -C "$stage" remote add origin "https://github.com/dkaraush/$name.git"
-    git -C "$stage" sparse-checkout set --no-cone /Cargo.toml /include/ /src/
-    git -C "$stage" fetch --depth=1 --filter=blob:none origin "$revision"
-    git -C "$stage" checkout --quiet --detach FETCH_HEAD
-    [[ "$(git -C "$stage" rev-parse HEAD)" = "$revision" ]]
-    rm -rf "$checkout"
-    mv "$stage" "$checkout"
+    rm -rf "$build/upstream/$name"
+    ln -s "$source" "$build/upstream/$name"
 }
 
-fetch_source tinyasr d5736610baae3a91e4373e990dd4f6731240cfa8
-fetch_source tinylid 68b7c9df54c457ace0e001d5edc4e6729984affa
+source_fingerprint() {
+    (cd "$root/submodules/telegram-ios/third-party/$1/$1" && find Cargo.toml src include -type f 2>/dev/null | LC_ALL=C sort | xargs shasum -a 256)
+}
+
+link_source tinyasr
+link_source tinylid
 
 targets=()
 for arch in "$@"; do
@@ -51,7 +47,7 @@ for arch in "$@"; do
 done
 test "${#targets[@]}" -gt 0
 
-fingerprint="$( (cat "$root/third-party/speech-native/Cargo.toml" "$root/third-party/speech-native/src/lib.rs" "$0"; echo "$toolchain ${targets[*]}") | shasum -a 256 | cut -d' ' -f1)"
+fingerprint="$( (cat "$root/third-party/speech-native/Cargo.toml" "$root/third-party/speech-native/src/lib.rs" "$0"; source_fingerprint tinyasr; source_fingerprint tinylid; echo "$toolchain ${targets[*]}") | shasum -a 256 | cut -d' ' -f1)"
 if [[ -f "$build/libtelegram_speech.a" ]] && [[ "$(cat "$build/stamp" 2>/dev/null)" = "$fingerprint" ]]; then
     exit 0
 fi

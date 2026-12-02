@@ -168,7 +168,7 @@ public final class SpeechModels: @unchecked Sendable {
     public func localVoiceTranscription(isPremium: Bool, account: Account? = nil) -> Bool {
         return queue.sync {
             let key = account.map(Self.preferenceKey) ?? self.account.map(Self.preferenceKey)
-            return key.flatMap { preferences.voiceOverrides[$0] } ?? !isPremium
+            return key.flatMap { preferences.voiceOverrides[$0] } ?? true
         }
     }
 

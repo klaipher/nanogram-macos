@@ -619,7 +619,7 @@ private func entries(state: State, data: DataAndStorageData, proxy: ProxySetting
     if speech.available {
         entries.append(.speech(sectionId, 0, .header, viewType: .textTopItem))
         entries.append(.speech(sectionId, 1, .autoDetect(speech.autoDetect), viewType: .firstItem))
-        entries.append(.speech(sectionId, 2, .voice(speech.voiceOverride ?? !premium), viewType: .lastItem))
+        entries.append(.speech(sectionId, 2, .voice(speech.voiceOverride ?? true), viewType: .lastItem))
         entries.append(.sectionId(sectionId))
         sectionId += 1
         let allowDeselect = speech.languages.filter { $0.selected }.count > 1
