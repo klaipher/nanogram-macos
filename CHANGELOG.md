@@ -4,6 +4,12 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Pins for the combined build (2026-12-04)**: tgcalls 33c4ceb1 -> da3494d0 (klaipher/tgcalls `nanogram`, the iOS pin:
+  the group-call field-trials test follows `groupOpusDredAvailable()`), webrtc 62852ba3 -> 648e2a55 (klaipher/webrtc
+  `nanogram`: 8d4a7d0f, the Opus encoder no longer aborts with a DRED-less libopus, then the Mac's M159 CMake lists and
+  the optional dav1d decoder from `mac-m159-cmake`, rebased onto it and pushed; the same commit as iOS and Android
+  today). With them `tg frameworks` builds WebRTC M159 for the Mac (349 s, first try).
+
 - **Telegram-iOS 13.5 core on the Mac (branch `nanogram/sync-13.5`, local, not pushed, not built)**. 2f287561 merges `nanogram/integration` 56b20009 (13.2.0 202612011654 records) into the branch that carries the upstream 13.3.0 merge (f8b5d6f6); a50fec0f moves the core to c47006ec3 (iOS `sync/13.5`, local: SyncCore, lean-runtime, WebRTC M159, nanogram-deps c790a44), tgcalls 33c4ceb1, webrtc 62852ba3, twidget a23d9781, widget-sandbox a779a510, and re-copies `docs/mac-core-paths.txt` (adds `third-party/lean-runtime`, `third-party/svt-av1`). This is the core the 13.3 merge was waiting for (it needs SyncCore and lean-runtime).
   - Wallet (3b0f565c): the Mac App Store edition offers no wallet (App Review 3.1.5, as on iOS). `editionOffersWallet` (`#if NANOGRAM_MAS` false) in `Telegram-Mac/account/AccountContext.swift`: the MAS build creates no wallet context, `withWalletAvailability` answers false, and `walletIsAvailable(appConfiguration:)` replaces every direct `WalletConfiguration.with(...).isAvailable` in the app (TON Connect, on-chain gift actions and offers, the wallet widget, the marketplace balance). The direct edition still follows the server's `wallet_available`. Test: `tools/dev/tests/test_editions.py` `MasWalletGateTests` (no app code may ask `WalletConfiguration` directly).
   - Database key (2e5e9969, owner decision for this round): `configureDatabaseDeviceKey` installs a read-only provider (`create: false`, `owner: false`), so no process creates a device key or binds the database to a keychain item; a database already sealed with a key still opens with it. This closes the 13.3 open item about the per-edition `PasscodeKeychainScope` leaving the shared data unreadable after an edition switch. Test: `tools/dev/tests/test_database_device_key.py`.
