@@ -33,7 +33,6 @@ let package = Package(
         .package(name: "SystemPermissions", path: "../SystemPermissions"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "InstantPageUI", path: "../InstantPageUI"),
-        .package(name: "PasscodeCore", path: "../../submodules/telegram-ios/submodules/PasscodeCore"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
     ],
     targets: [
@@ -41,6 +40,8 @@ let package = Package(
             name: "WebAppUI",
             dependencies: [
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
+                // PasscodeCore (WebAppKeychainNames) comes through SharedCore, like every core library since 13.3: a direct
+                // dependency made Xcode build PasscodeCore as a framework of its own and leave it out of SharedCore.
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
@@ -61,7 +62,6 @@ let package = Package(
                 .product(name: "SystemPermissions", package: "SystemPermissions", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "InstantPageUI", package: "InstantPageUI", condition: nil),
-                .product(name: "PasscodeCore", package: "PasscodeCore", condition: nil),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
             ],
             path: "Sources/WebAppUI"),

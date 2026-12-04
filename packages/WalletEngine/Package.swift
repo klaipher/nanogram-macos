@@ -23,6 +23,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Foundation"),
                 .linkedFramework("Security"),
+                // libnanogram_rust.a is one LTO object that also holds the MTProto engine (flate2 on the system zlib).
+                .linkedLibrary("z"),
             ]
         ),
         .testTarget(

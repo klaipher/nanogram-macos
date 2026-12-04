@@ -3,6 +3,8 @@
 #include "CallsRemoteAudio.hpp"
 #include "api/audio_codecs/audio_decoder_factory_template.h"
 #include "api/audio_codecs/opus/audio_decoder_opus.h"
+#include "api/environment/environment_factory.h"
+#include "api/make_ref_counted.h"
 #include <algorithm>
 #include "modules/audio_coding/codecs/opus/audio_decoder_opus.h"
 
@@ -30,10 +32,12 @@ public:
         return specs;
     }
     bool IsSupportedDecoder(const webrtc::SdpAudioFormat &format) override { return bool(webrtc::AudioDecoderOpus::SdpToConfig(format)); }
-    std::unique_ptr<webrtc::AudioDecoder> MakeAudioDecoder(const webrtc::SdpAudioFormat &format, absl::optional<webrtc::AudioCodecPairId>) override {
+    std::unique_ptr<webrtc::AudioDecoder> Create(const webrtc::Environment &, const webrtc::SdpAudioFormat &format) override {
         auto config = webrtc::AudioDecoderOpus::SdpToConfig(format);
         if (!config) return nullptr;
-        return std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, config->num_channels, config->sample_rate_hz);
+        // M159's config leaves the channel count unset without a "stereo" parameter; 1 is the default it applies
+        // when WebRTC-Audio-OpusDecodeStereoByDefault is off (trials_ never turns it on).
+        return std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, size_t(config->num_channels.value_or(1)), config->sample_rate_hz);
     }
 private:
     OpusTrials trials_;
@@ -43,8 +47,8 @@ class DecoderSession {
 public:
     explicit DecoderSession(int channels, bool generatePlc = false, bool previousDuration = false) {
         if (channels != 1 && channels != 2) return;
-        auto factory = rtc::make_ref_counted<HelperFactory>(generatePlc, previousDuration);
-        decoder_ = factory->MakeAudioDecoder(webrtc::SdpAudioFormat("opus", 48000, 2, {{"stereo", channels == 2 ? "1" : "0"}}), absl::nullopt);
+        auto factory = webrtc::make_ref_counted<HelperFactory>(generatePlc, previousDuration);
+        decoder_ = factory->Create(webrtc::CreateEnvironment(), webrtc::SdpAudioFormat("opus", 48000, 2, {{"stereo", channels == 2 ? "1" : "0"}}));
     }
     Result perform(Operation operation, const uint8_t *bytes, size_t size, size_t requested) {
         Result result;
@@ -55,7 +59,7 @@ public:
             result.count = 0;
         } else if (operation == Operation::plc) {
             if (requested > maximumFrames) return result;
-            rtc::BufferT<int16_t> pcm;
+            webrtc::BufferT<int16_t> pcm;
             decoder_->GeneratePlc(requested, &pcm);
             if (pcm.size() > maximumSamples) return result;
             result.count = int(pcm.size());

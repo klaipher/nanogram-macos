@@ -1,3 +1,8 @@
+// The Mac links BoringSSL (core-xprojects/boringssl), not OpenSSL. BoringSSL has no SSL_ctrl or SSL_CTX_ctrl (the
+// OpenSSL macros that called them are functions there), SHA256 and SHA512 are static inline in <openssl/sha2.h>
+// over SHA256_Init/Update/Final, and CRYPTO_ctr128_encrypt is internal, so those five are not referenced here.
+// BoringSSL's static build uses -fvisibility=hidden: these references keep its objects in SharedCore, but SharedCore
+// exports none of them unless BoringSSL is built with its public API visible (BORINGSSL_SHARED_LIBRARY).
 extern void AES_encrypt(void);
 extern void AES_set_encrypt_key(void);
 extern void BIO_clear_flags(void);
@@ -37,7 +42,6 @@ extern void BN_pseudo_rand(void);
 extern void BN_set_word(void);
 extern void BN_sub_word(void);
 extern void BN_to_ASN1_INTEGER(void);
-extern void CRYPTO_ctr128_encrypt(void);
 extern void MD5(void);
 extern void d2i_X509(void);
 extern void DTLS_method(void);
@@ -121,18 +125,14 @@ extern void RAND_bytes(void);
 extern void RSA_free(void);
 extern void RSA_generate_key_ex(void);
 extern void RSA_new(void);
-extern void SHA256(void);
 extern void SHA256_Final(void);
 extern void SHA256_Init(void);
 extern void SHA256_Update(void);
-extern void SHA512(void);
 extern void SSL_accept(void);
 extern void SSL_alert_desc_string_long(void);
 extern void SSL_alert_type_string_long(void);
 extern void SSL_CIPHER_get_id(void);
 extern void SSL_connect(void);
-extern void SSL_ctrl(void);
-extern void SSL_CTX_ctrl(void);
 extern void SSL_CTX_free(void);
 extern void SSL_CTX_get_cert_store(void);
 extern void SSL_CTX_new(void);
@@ -234,7 +234,6 @@ __attribute__((used)) static void (*const sharedcore_openssl[])(void) = {
     BN_set_word,
     BN_sub_word,
     BN_to_ASN1_INTEGER,
-    CRYPTO_ctr128_encrypt,
     MD5,
     d2i_X509,
     DTLS_method,
@@ -318,18 +317,14 @@ __attribute__((used)) static void (*const sharedcore_openssl[])(void) = {
     RSA_free,
     RSA_generate_key_ex,
     RSA_new,
-    SHA256,
     SHA256_Final,
     SHA256_Init,
     SHA256_Update,
-    SHA512,
     SSL_accept,
     SSL_alert_desc_string_long,
     SSL_alert_type_string_long,
     SSL_CIPHER_get_id,
     SSL_connect,
-    SSL_ctrl,
-    SSL_CTX_ctrl,
     SSL_CTX_free,
     SSL_CTX_get_cert_store,
     SSL_CTX_new,

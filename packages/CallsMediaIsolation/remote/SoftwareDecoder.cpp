@@ -1,4 +1,5 @@
 #include "CallsRemoteVideo.hpp"
+#include "api/environment/environment_factory.h"
 #include "modules/video_coding/codecs/vp8/include/vp8.h"
 #include "modules/video_coding/codecs/vp9/include/vp9.h"
 #include "modules/video_coding/codecs/av1/dav1d_decoder.h"
@@ -6,7 +7,7 @@
 namespace calls::video {
 std::unique_ptr<webrtc::VideoDecoder> makeSoftwareDecoder(webrtc::VideoCodecType codec) {
     switch (codec) {
-        case webrtc::kVideoCodecVP8: return webrtc::VP8Decoder::Create();
+        case webrtc::kVideoCodecVP8: return webrtc::CreateVp8Decoder(webrtc::CreateEnvironment());
         case webrtc::kVideoCodecVP9: return webrtc::VP9Decoder::Create();
         case webrtc::kVideoCodecAV1: return webrtc::CreateDav1dDecoder();
         default: return nullptr;

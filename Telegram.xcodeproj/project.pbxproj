@@ -5660,6 +5660,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 278926CF2755222700923087 /* Release.xcconfig */;
 			buildSettings = {
+				CURRENT_PROJECT_VERSION = 278481;
+				MARKETING_VERSION = 13.3.0;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -5898,6 +5900,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 278926CE27551B5600923087 /* Debug.xcconfig */;
 			buildSettings = {
+				CURRENT_PROJECT_VERSION = 278481;
+				MARKETING_VERSION = 13.3.0;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -6778,7 +6782,7 @@
 			"SKIP_INSTALL" = "YES";
 			"INFOPLIST_FILE" = "packages/CallsMediaIsolation/service/RemoteVideo-Info.plist";
 			"GCC_PREPROCESSOR_DEFINITIONS" = ("$(inherited)", "CALLS_REMOTE_VIDEO_SERVICE=1", "NDEBUG=1", "WEBRTC_POSIX=1", "WEBRTC_MAC=1", "RTC_ENABLE_VP9=1", );
-			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
+			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/packages/CallsMediaIsolation/shims", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
 			"LIBRARY_SEARCH_PATHS" = ("$(SRCROOT)/core-xprojects/webrtc/build/webrtc", "$(SRCROOT)/core-xprojects/libvpx/build/libvpx/lib", "$(SRCROOT)/core-xprojects/dav1d/build/dav1d/lib", "$(SRCROOT)/core-xprojects/libopus/build/libopus/lib", );
 			"OTHER_LDFLAGS" = ("-lmac_framework_objc_static", "-lvpx", "-ldav1d", "-lopus", "-lc++", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "IOSurface", "-framework", "Security", "-framework", "CoreMedia", "-framework", "VideoToolbox", );
 			"VALID_ARCHS" = "arm64 x86_64";
@@ -6806,7 +6810,7 @@
 			"SKIP_INSTALL" = "YES";
 			"INFOPLIST_FILE" = "packages/CallsMediaIsolation/service/RemoteVideo-Info.plist";
 			"GCC_PREPROCESSOR_DEFINITIONS" = ("$(inherited)", "CALLS_REMOTE_VIDEO_SERVICE=1", "NDEBUG=1", "WEBRTC_POSIX=1", "WEBRTC_MAC=1", "RTC_ENABLE_VP9=1", );
-			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
+			"HEADER_SEARCH_PATHS" = ("$(SRCROOT)/packages/CallsMediaIsolation/include", "$(SRCROOT)/packages/CallsMediaIsolation/shims", "$(SRCROOT)/core-xprojects/libopus/build/libopus/include/opus", "$(SRCROOT)/core-xprojects/webrtc/build/src", "$(SRCROOT)/core-xprojects/webrtc/build/src/third_party/abseil-cpp", );
 			"LIBRARY_SEARCH_PATHS" = ("$(SRCROOT)/core-xprojects/webrtc/build/webrtc", "$(SRCROOT)/core-xprojects/libvpx/build/libvpx/lib", "$(SRCROOT)/core-xprojects/dav1d/build/dav1d/lib", "$(SRCROOT)/core-xprojects/libopus/build/libopus/lib", );
 			"OTHER_LDFLAGS" = ("-lmac_framework_objc_static", "-lvpx", "-ldav1d", "-lopus", "-lc++", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "IOSurface", "-framework", "Security", "-framework", "CoreMedia", "-framework", "VideoToolbox", );
 			"VALID_ARCHS" = "arm64 x86_64";

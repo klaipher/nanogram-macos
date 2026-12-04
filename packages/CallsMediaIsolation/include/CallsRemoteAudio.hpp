@@ -5,6 +5,7 @@
 #include "api/scoped_refptr.h"
 #include <array>
 #include <functional>
+#include <optional>
 #if CALLS_REMOTE_AUDIO_LAB
 #include <xpc/xpc.h>
 #endif
@@ -24,7 +25,7 @@ struct Result {
     bool pending = false;
     bool attributed = false;
     bool stalled = false;
-    absl::optional<std::array<unsigned char, 32>> failedPayload;
+    std::optional<std::array<unsigned char, 32>> failedPayload;
     int duration = -1;
     int redundantDuration = -1;
     bool fec = false;

@@ -871,6 +871,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                     }
                     
                     return context.engine.peers.removePeerMember(peerId: peerId, memberId: memberId)
+                        // The 13.5 core reports a failed removal (RemovePeerMemberError); these lists end the request as before.
+                        |> `catch` { _ -> Signal<Void, NoError> in .complete() }
                         |> deliverOnMainQueue
                         |> afterDisposed {
                             updateState { state in

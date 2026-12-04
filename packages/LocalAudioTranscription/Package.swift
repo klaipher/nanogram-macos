@@ -13,7 +13,9 @@ let package = Package(
         .library(name: "LocalAudioTranscription", targets: ["LocalAudioTranscription"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        // Core libraries come through SharedCore (13.3): a direct dependency on the SignalKit package made Xcode build
+        // SwiftSignalKit as a framework of its own and leave it out of SharedCore, so the share extension could not link it.
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
         .package(name: "VoiceRecorderInput", path: "../VoiceRecorderInput"),
         .package(name: "NanogramDebug", path: "../NanogramDebug"),
@@ -22,7 +24,7 @@ let package = Package(
         .target(
             name: "LocalAudioTranscription",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore", condition: nil),
                 .product(name: "OpusBinding", package: "OpusBinding", condition: nil),
                 .product(name: "NanogramDebug", package: "NanogramDebug", condition: nil),
             ],

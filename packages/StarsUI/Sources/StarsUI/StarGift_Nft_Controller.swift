@@ -3194,7 +3194,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
             setOnchainSaleConfirming(true)
             let matches: (StarGift.UniqueGift) -> Signal<Bool, NoError>
             switch action {
-            case let .buy(_, recipientId, _, _, _):
+            case let .buy(_, recipientId, _, _, _), let .buyStarsListing(_, recipientId, _, _, _):
                 let buyerId = recipientId?.toInt64() ?? context.peerId.toInt64()
                 matches = { updated in
                     guard !updated.isListedOnchain else { return .single(false) }
@@ -3239,7 +3239,7 @@ public func StarGift_Nft_Controller(context: (any AccountContextProtocol), gift:
                     releaseHold()
                 }
                 switch action {
-                case let .buy(_, recipientId, _, _, _):
+                case let .buy(_, recipientId, _, _, _), let .buyStarsListing(_, recipientId, _, _, _):
                     close?()
                     let isGift = recipientId != nil && recipientId != context.peerId
                     let text = isGift ? strings().starGiftNftControllerGiftDeliveredToRecipient : strings().starGiftNftControllerGiftPurchased

@@ -200,7 +200,11 @@ class PinnedVersionsTests(unittest.TestCase):
         for name in ("tests/run.sh", "tests/bootstrap/run.sh"):
             self.assertIn('owt="$root/core-xprojects/webrtc/build/src"', texts[name], name)
         service = read(package / "audio" / "AudioSession.hpp")
-        self.assertIn("std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, config->num_channels, config->sample_rate_hz)", service)
+        self.assertIn("std::make_unique<webrtc::AudioDecoderOpusImpl>(trials_, size_t(config->num_channels.value_or(1)), config->sample_rate_hz)", service)
+        # M159's opus_inst.h includes "third_party/opus/src/include/opus.h": the helper maps that prefix onto libopus, as
+        # the webrtc build's nanogram_shims do.
+        self.assertIn('"$(SRCROOT)/packages/CallsMediaIsolation/shims"', texts["Telegram.xcodeproj"])
+        self.assertIn("#include <opus.h>", read(package / "shims" / "third_party" / "opus" / "src" / "include" / "opus.h"))
         build = read(CORE / "webrtc" / "webrtc" / "build.sh")
         self.assertIn('-DTG_OWT_DAV1D_INCLUDE_PATH="$REPOSITORY_ROOT/core-xprojects/dav1d/build/dav1d/include"', build)
         self.assertIn('"$SOURCE_DIR/third_party/sframe/src/include/sframe/sframe.h"', build)

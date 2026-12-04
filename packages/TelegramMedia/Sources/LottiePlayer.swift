@@ -2231,7 +2231,7 @@ private final class LottieRenderer : RenderContainer {
             }
 
             data = renderFrame(s: s, bridge: bridge, frame: frame)
-            if data == nil, let held = (frames.last ?? previousFrame) as? RenderedLottieFrame, held._image != nil {
+            if data == nil, let held = (frames.last ?? previousFrame) as? RenderedLottieFrame, held.hasPicture {
                 return RenderedLottieFrame(reusing: held, frame: frame)
             }
         }

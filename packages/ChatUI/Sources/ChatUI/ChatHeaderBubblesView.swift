@@ -691,6 +691,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
     deinit {
         GlassGhostPool.shared.release(from: glassWrapper)
+        titleScramble?.ticker.invalidate()
+        statusScramble?.ticker.invalidate()
+        statusDotsTimer?.invalidate()
     }
 
     required init(frame frameRect: NSRect) {
@@ -1313,11 +1316,6 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         stepTitleScramble()
     }
 
-    deinit {
-        titleScramble?.ticker.invalidate()
-        statusScramble?.ticker.invalidate()
-        statusDotsTimer?.invalidate()
-    }
 
     private func startStatusScramble(_ target: String) {
         stopStatusScramble()

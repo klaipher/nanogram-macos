@@ -16,7 +16,7 @@ webrtc="$root/core-xprojects/webrtc/build/webrtc/libmac_framework_objc_static.a"
 opus="$root/core-xprojects/libopus/build/libopus/lib/libopus.a"
 if [[ -f "$webrtc" && -f "$opus" ]]; then
     owt="$root/core-xprojects/webrtc/build/src"
-    headers=(-I"$package/include" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus")
+    headers=(-I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus")
     defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1)
     xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
         -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$output/neteq_impl.o"

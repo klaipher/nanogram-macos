@@ -32,6 +32,7 @@ import MessageUtils
 import ThemeSettings
 import TelegramTheme
 import InAppSettings
+import NanogramAppIcons
 import AVFoundation
 import HTMLBubbles
 import InstantPageUI
@@ -537,8 +538,9 @@ func installLocalAgentHooks() {
             let window = context.window
             let restore = includeAssistant ? {} : (floatingAssistant?.hideForCapture() ?? {})
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                let captured = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
-                let image = captured ?? window.contentView.flatMap { view -> CGImage? in
+                // CGWindowListCreateImage is unavailable in the macOS 27 SDK and ScreenCaptureKit would ask for Screen
+                // Recording; the window's own content view draws the same pixels without a prompt.
+                let image = window.contentView.flatMap { view -> CGImage? in
                     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
                         return nil
                     }
@@ -930,22 +932,18 @@ func installLocalAgentHooks() {
             return .single(([], false))
         }
         let isPremium = context.isPremium
-        let defaultName = TelegramApplicationIcons.Icon.defaultIconName
-        return combineLatest(context.dockControl.icons |> take(1), dockSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map { icons, settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
-            let selected = settings.iconSelected ?? defaultName
-            var list = icons.icons.compactMap { icon -> LocalAgentAppIcon? in
-                guard let file = icon.file.fileName else {
-                    return nil
-                }
-                return LocalAgentAppIcon(file: file, premium: icon.isPremium, selected: file == selected)
-            }
-            if !list.contains(where: { $0.file == defaultName }) {
-                list.insert(LocalAgentAppIcon(file: defaultName, premium: false, selected: selected == defaultName), at: 0)
+        // Nanogram's dock icons are its own bundled set (NanogramAppIcon), not Telegram's server icons that
+        // telegram-macos 13.3 lists here through a later core's DockControl.icons; the default icon is stored as nil.
+        return dockSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> map { settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
+            let selected = NanogramAppIcon.selected(storedName: settings.iconSelected)
+            let list = NanogramAppIcon.all.map { icon in
+                LocalAgentAppIcon(file: icon.name, premium: false, selected: icon == selected)
             }
             return (list, isPremium)
         }
     }, write: { context, file in
-        return updateDockSettings(accountManager: context.sharedContext.accountManager, { $0.withUpdatedIcon(file) })
+        let stored = NanogramAppIcon.selected(storedName: file).storedName
+        return updateDockSettings(accountManager: context.sharedContext.accountManager, { $0.withUpdatedIcon(stored) })
     })
     hooks.doNotTranslate = (read: { context in
         baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> map { $0.doNotTranslate }

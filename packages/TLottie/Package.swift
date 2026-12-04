@@ -33,6 +33,9 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
+                // libnanogram_rust.a is one LTO object with the MTProto engine, whose flate2 uses the system zlib:
+                // any image that links it without -dead_strip (a Debug XPC service) needs libz.
+                .linkedLibrary("z"),
             ]),
     ],
     cxxLanguageStandard: .gnucxx17

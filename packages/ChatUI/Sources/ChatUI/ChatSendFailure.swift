@@ -42,6 +42,10 @@ struct ChatSendFailure {
             self.text = strings().chatSendMessageErrorTooFast
         case .nonPremiumMessagesForbidden:
             self.text = strings().chatSendMessageErrorNonPremiumForbidden(peer?.compactDisplayTitle ?? "")
+        case .starsBalanceTooLow:
+            // The 13.5 core's reason for a paid message the Stars balance no longer covers; the Mac has no string of
+            // its own for it yet.
+            self.text = strings().chatSendFailureGeneric
         case nil:
             switch code {
             case "CHAT_RESTRICTED", "CHAT_WRITE_FORBIDDEN":

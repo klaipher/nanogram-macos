@@ -1,9 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+# Only libjpeg: upstream's OpenSSL could be exported from SharedCore so the app called that one copy, but our BoringSSL
+# static libraries are built with -fvisibility=hidden, so SharedCore cannot export them and every image that needs
+# BoringSSL (SharedCore for MTProto, the app for WebRTC's DTLS and tde2e) links its own private copy. No BoringSSL
+# object crosses between those images, so the copies never meet.
 libraries=(
-    "$root/core-xprojects/boringssl/build/boringssl/lib/libssl.a"
-    "$root/core-xprojects/boringssl/build/boringssl/lib/libcrypto.a"
     "$root/core-xprojects/Mozjpeg/build/libjpeg.a"
 )
 

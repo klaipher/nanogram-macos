@@ -731,7 +731,9 @@ private func presentOnchainGiftConfirmation(
             showsCloseButton: true, approved: approved, dismissed: dismissed
         )
         return
-    case let .buy(amount, recipientId, _, _, _):
+    // .buyStarsListing is the 13.5 core's Grams top-up of a Stars listing (an iOS flow the Mac does not start); the
+    // review reads the same as a purchase.
+    case let .buy(amount, recipientId, _, _, _), let .buyStarsListing(amount, recipientId, _, _, _):
         title = saleAddress == nil ? strings().walletUIIntegrationBuyFromFragment : strings().walletUIIntegrationBuyOnBlockchain
         if let recipientId, recipientId != context.peerId {
             summary = strings().walletUIIntegrationBuyGiftForRecipient(giftName)

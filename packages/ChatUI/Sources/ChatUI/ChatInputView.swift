@@ -299,6 +299,7 @@ public final class ChatInputContainerView: FlippableView {
     deinit {
         chipsDisposable.dispose()
         stagedFilesDisposable.dispose()
+        GlassGhostPool.shared.release(from: glassWrapper)
     }
 
     private func setChips(_ chips: [ChatCustomInputChip]) {
@@ -327,9 +328,6 @@ public final class ChatInputContainerView: FlippableView {
     public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public required init(frame frameRect: NSRect) { fatalError("use init(frame:chatInteraction:textInteractions:)") }
 
-    deinit {
-        GlassGhostPool.shared.release(from: glassWrapper)
-    }
 
     public var chatState: ChatState { chatInteraction.presentation.state }
 

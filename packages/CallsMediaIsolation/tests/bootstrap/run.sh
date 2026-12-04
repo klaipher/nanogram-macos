@@ -22,7 +22,7 @@ cp "$package"/include/*.hpp "$scratch/client/include/"
 cp "$package/audio/XpcTransport.mm" "$scratch/client/AudioXpcTransport.mm"
 /usr/bin/sed -i '' "s/org\.telegram\.calls\.RemoteVideo/$label/" "$scratch/client/include/CallsRemoteVideo.hpp" "$scratch/client/AudioXpcTransport.mm"
 /usr/bin/grep -q "$label" "$scratch/client/include/CallsRemoteVideo.hpp" && /usr/bin/grep -q "$label" "$scratch/client/AudioXpcTransport.mm" || { echo "FAIL could not point the client at the lab service name"; exit 1; }
-headers=(-I"$scratch/client/include" -I"$package/include" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus" -I"$root/core-xprojects/libvpx/build/libvpx/include")
+headers=(-I"$scratch/client/include" -I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus" -I"$root/core-xprojects/libvpx/build/libvpx/include")
 defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1 -DRTC_ENABLE_VP9=1 -DDEBUG=1)
 frameworks=(-framework Foundation -framework CoreVideo -framework IOSurface -framework Security -framework CoreMedia -framework VideoToolbox)
 flags=(-std=c++20 -O2 -fobjc-arc -w -mmacosx-version-min=10.13)

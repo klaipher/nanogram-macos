@@ -4,6 +4,31 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **First combined build of the 13.3.0 merge on the 13.5 core (2026-12-04): what it took** (Debug direct edition
+  builds; `editions: direct ok`, `buildcheck: ok`). Calls on WebRTC M159: `CallsMediaIsolation` uses `std::optional`,
+  `webrtc::CreateVp8Decoder(Environment)`, the M159 `AudioDecoderFactory::Create`, `VideoFrame::rtp_timestamp()`, and
+  forwarding headers in `shims/third_party/opus/src/include` so WebRTC's `opus_inst.h` finds the Mac's libopus;
+  tgcalls 118958d5 (Mac-only files, all apps pin it): `rtp_timestamp()` in the Mac renderers, the Mac manifest excludes
+  the unused `v2_4_0_0`, builds `MtProtoDtlsTransport.cpp` (13.0.0's mtproto transport) and searches
+  `SharedHeaders/ffmpeg/include`; `scripts/sync-headers.sh` copies `*.inc` (abseil's int128 includes them); the core's
+  macOS `GroupCallContext.swift` matches the Mac's tgcalls bridge (no Opus DRED, no reference engine; iOS 989a8f5b4).
+  Core API: `LockdownMode` is no longer ambiguous (`HardenedMediaExport` re-exports only `HardenedMediaPolicy`);
+  `RenderedLottieFrame.hasPicture`; `removePeerMember`'s new `RemovePeerMemberError` ends the request as before;
+  `PendingMessageFailureReason.starsBalanceTooLow` shows the generic failure text; `StarGiftOnchainSaleAction
+  .buyStarsListing` reads as a purchase. Merge leftovers: duplicate `TranslateTests` target, two duplicate `deinit`s in
+  ChatUI (bodies joined). macOS 27 SDK: `AVVideoCompositing` attributes are `[String: any Sendable]`; the local agent's
+  screenshot draws the window's content view (`CGWindowListCreateImage` is unavailable, ScreenCaptureKit would prompt);
+  its app-icon hook lists Nanogram's own icons (`NanogramAppIcon`), not Telegram's server icons. Linking: core
+  libraries reach packages only through SharedCore (`WebAppUI` no longer names PasscodeCore, `LocalAudioTranscription`
+  SignalKit, `NanogramRuntime` DiskWriteAccounting: each made Xcode build that library as a separate framework and
+  leave it out of SharedCore); `-lz` for the Rust engine's zlib (TLottie, WalletEngineFFI); `SharedCoreExports` drops
+  OpenSSL-only names BoringSSL lacks; `sharedcore-local-libraries.sh` checks libjpeg only (our BoringSSL is
+  hidden-visibility, each image keeps its own copy and no BoringSSL object crosses images). Packaging: the workspace
+  builds `submodules/Sparkle/Sparkle.xcodeproj` again (Telegram's Sparkle2 project drops the XPC services the
+  sandboxed direct edition needs), `embed-sparkle2.sh` accepts Sparkle 2.10.1 with exactly `Installer.xpc`; every XPC
+  service reports the app's version (`MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` at the project level, the services'
+  Info.plists read them); the share extension's asset catalog is synced; nova's scripts run as arm64-only copies.
+
 - **Widgets on Telegram's macOS 13.3.0 libraries, through our forks (2026-12-04; c65ee2b0, a1582a41; local, not pushed,
   not built)**. Owner decision of 2026-12-04: Telegram's macOS versions of twidget and widget-sandbox are merged into
   our `nanogram` fork branches, keeping the fork changes, and iOS, Mac and Android move to the merged commits.

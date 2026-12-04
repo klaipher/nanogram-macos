@@ -28,9 +28,10 @@ private final class StoryVideoNoteInstruction: NSObject, AVVideoCompositionInstr
 
 final class StoryVideoNoteCompositor: NSObject, AVVideoCompositing {
     private let context = CIContext()
-    private let format = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-    var sourcePixelBufferAttributes: [String: Any]? { format }
-    var requiredPixelBufferAttributesForRenderContext: [String: Any] { format }
+    // macOS 27 SDK: AVVideoCompositing takes the attributes as [String: any Sendable].
+    private let format: [String: any Sendable] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    var sourcePixelBufferAttributes: [String: any Sendable]? { format }
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] { format }
 
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
