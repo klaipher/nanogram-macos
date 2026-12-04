@@ -4,6 +4,52 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Fixes from the audit of the 13.3.0 merge on the 13.5 core (2026-12-04)**. A five-lens audit (app-config keys, build
+  conditions, ported logic, lost Nanogram changes, release-note claims), each finding checked by an adversarial
+  verifier, confirmed 16 defects; 15 are fixed here (commits 56f8afe5..8721ec48), one is open (below).
+  - Updater: after Update the app now quits itself as soon as Sparkle's installer confirms the install (or after 15 s
+    without a confirmation, so the update still installs on quit), and pressing Update again retries; before, a
+    missed quit request left the downloaded update waiting until the user quit, which happened on this Mac with
+    202612041219 (`NanogramUpdateDriver.install`, `showInstallingUpdate`, `UpdateFlow.installRequested`; tests in
+    `UpdateFlowTests`).
+  - Unread mention, reaction and poll-vote counters are confirmed again: the 13.5 core asks the server only for
+    counters a screen reports as shown, and the Mac reported none, so a stale count was never corrected. The chat list
+    reports its visible rows and an open chat or topic reports itself while its window is visible
+    (`VisibleMessageCounters`, `ChatListMessageCounters`; ported from iOS `ChatListNode`/`ChatController`).
+  - News: For You follows the core's 300-post window (`loadAbove` at the top edge, `showTop` before pull and Reload,
+    `setReadingPosition`, posts waiting above the window counted by the New posts pill), so the newest posts no longer
+    vanish after a long scroll; the interest categories are fetched (`refreshInterestCategories`, the 13.5 core no
+    longer fetches them on subscription); Added flushes its last read mark when it stops being read and on quit.
+  - Apple on-device voice transcription works again with media encrypted at rest: it leases the voice file's
+    plaintext (`MediaResourceData.lease`) instead of reading the encrypted file, which always failed. Telegram's
+    on-device transcription was not affected.
+  - "Enhance voice messages" works again: playback has decoded in MediaDecodeService since 13.3.0, so the switch did
+    nothing; the open request now carries versioned `MediaDecodeOpenOptions` and the service opens Opus playback
+    with `osce_complexity` 7 and `osce_bwe` 1 (never for thumbnails, first frames or transcription), the iOS 13.5 rule.
+  - Bot profiles no longer open on an empty widget page: 13.3.0's bot profile widget page now follows Nanogram's
+    message-widget switch (off by default), as on iOS 13.5 (`BotProfileWidgetPolicy`).
+  - The share extension maps shared files again instead of reading them whole (13.3.0's `prepareMedia` had undone
+    2de7059a; +839 MB for a 400 MB file).
+  - "Keep wide-gamut colour in sent photos" works again for photos sent from files and JPEG/PNG/HEIC pastes
+    (`SentPhotoThumbnail.wideGamutImage` asks ImageDecodeService for the source colour space and depth).
+  - A paid message refused with `BALANCE_TOO_LOW` opens the Stars top-up (or says there are not enough Stars) instead
+    of a generic error.
+  - The dead "Isolated sticker decoding" switch is removed (`DecoderIsolation`, `StickerImageDecodeHooks`); upstream's
+    services always isolate. The unused NanogramDecoder target stays.
+  - Mac App Store edition: the attach menu's Money item and the gram-transfer menu's Send Money use the edition-aware
+    wallet gate, and 13.3.0's two private AppKit calls are compiled out (`#if !APP_STORE && !NANOGRAM_MAS`).
+  - Developer flags: the file-promise drag writes plaintext and respects Lockdown's export rule; the async first-frame
+    generator reads encrypted videos through `mediaBoxAsset`.
+  Tests: `UpdateFlowTests`, `VisibleMessageCountersTests`, `ChatListMessageCountersTests`, `NewsForYouWindowTests`,
+  `ChatLeasedVoiceTranscriptionTests`, `ChatSendFailureTests`, `ChatMediaFilePromiseTests`,
+  `MediaDecodeOpenOptionsTests`, `MediaDecodeClientTests`, `IsolatedPlaybackOpenOptionsTests`,
+  `BotProfileWidgetPolicyTests`, `SentPhotoThumbnailTests`, `VideoFirstFrameGeneratorTests`, and the source checks
+  `test_share_attachment_reads.py`, `test_wide_gamut_sent_photos.py`, `test_mas_private_appkit.py`,
+  `test_editions.py` `MasWalletGateTests`. Open: remote call media is still decoded in the app process:
+  `CallsMediaHelper.xpc` ships but our tgcalls fork lacks upstream's Mac decoder wrappers (ffc50884), a shared native
+  change for klaipher/tgcalls and all three pins; MAS: PeerInfoHeadItem, Star_ListScreen and the passcode screen
+  still read `wallet_available` directly.
+
 ## 13.3.0 (202612041828) — 2026-12-04
 
 Source: `nanogram/sync-13.5` @ 627692ef (reaches `nanogram/integration` through the pre-push gate after the release) ·
