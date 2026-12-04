@@ -37,7 +37,10 @@ final class ChartAccessibilityTests: XCTestCase {
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateStyle = .medium
         let peakDay = formatter.string(from: Date(timeIntervalSince1970: (start + day) / 1000))
-        XCTAssertEqual(data.summary, "Period title. Views, highest 1,200 on \(peakDay), lowest 3. Shares, highest 2 on \(peakDay), lowest 0")
+        let decimal = NumberFormatter()
+        decimal.numberStyle = .decimal
+        let peak = decimal.string(from: 1200) ?? "1200"
+        XCTAssertEqual(data.summary, "Period title. Views, highest \(peak) on \(peakDay), lowest 3. Shares, highest 2 on \(peakDay), lowest 0")
         XCTAssertEqual(data.period, "Period title")
     }
 

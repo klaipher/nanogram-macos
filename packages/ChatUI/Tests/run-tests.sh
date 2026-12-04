@@ -2,6 +2,7 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 flags=(-lbz2 -liconv)
+for library in ${NANOGRAM_TEST_NATIVE_LIBRARIES:-}; do flags+=("$library"); done
 for directory in \
     libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
     libwebp/build/libwebp/lib Mozjpeg/build boringssl/build/boringssl/lib \

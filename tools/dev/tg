@@ -373,7 +373,8 @@ cmd_lint() {
 
 # The static native libraries the Xcode build links through OTHER_LDFLAGS (and packages/*/Tests/run-tests.sh pass to
 # xcodebuild). Since 13.3 most packages reach FFmpeg, Opus, WebRTC and the rest through SharedCore, so swift test links
-# them too; archive members nothing references are not pulled in.
+# them too; archive members nothing references are not pulled in. NANOGRAM_TEST_NATIVE_LIBRARIES adds archives the app
+# builds in a build phase (the on-device speech library, built by tg test), for swift test and the run-tests.sh runners.
 swift_test_link_flags() {
   local directory library
   for directory in libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib libwebp/build/libwebp/lib \
@@ -383,13 +384,18 @@ swift_test_link_flags() {
       [ -f "$library" ] && printf '%s\n' -Xlinker "$library"
     done
   done
+  for library in ${NANOGRAM_TEST_NATIVE_LIBRARIES:-}; do printf '%s\n' -Xlinker "$library"; done
   printf '%s\n' -Xlinker -lbz2 -Xlinker -liconv
 }
 
 # tg test [--base REV] [package ...]: swift test (or Tests/run-tests.sh when the package has one; packages without a
 # test target are skipped with a note) for the named packages, or for NanogramKit plus every package
 # with a Tests/ folder changed since REV (default: where unpushed work starts).
-# TG_TEST_DROP_SCRATCH=1 deletes a package's SwiftPM scratch folder after its tests pass (each holds a full core build).
+# All packages of a run share one SwiftPM scratch folder, so the core and the other shared packages build once per run
+# instead of once per package; TG_TEST_DROP_SCRATCH=1 deletes it when the run ends (it holds a full core build). Every
+# module built earlier in the run is visible to the next package, so `#if canImport(<one of our modules>)` must not
+# stand for "this dependency is declared" (use a define), and an import of an undeclared module is caught by the
+# clean app build of tg check, not here.
 cmd_test() {
   local base="" packages=() package failed=()
   while [ $# -gt 0 ]; do
@@ -408,7 +414,15 @@ cmd_test() {
     done <<< "$listed"
     [ ${#packages[@]} != 0 ] || die "no packages to test: tglint affected-packages listed none (it always lists NanogramKit)"
   fi
-  local link=() flag
+  local link=() flag scratch="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/spm-$(basename "$ROOT")"
+  # Package tests run outside the app bundle, so the English strings come from the source catalog (swift test passes
+  # the environment on; xcodebuild passes TEST_RUNNER_-prefixed variables to the test process).
+  export NANOGRAM_TEST_ENGLISH_CATALOG="$ROOT/Telegram-Mac/en.lproj" TEST_RUNNER_NANOGRAM_TEST_ENGLISH_CATALOG="$ROOT/Telegram-Mac/en.lproj"
+  if [ -f "$ROOT/scripts/build-on-device-speech.sh" ]; then
+    local speech="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/on-device-speech-$(basename "$ROOT")"
+    /bin/bash "$ROOT/scripts/build-on-device-speech.sh" "$speech" arm64 || die "cannot build the on-device speech library"
+    export NANOGRAM_TEST_NATIVE_LIBRARIES="$speech/libtelegram_speech.a"
+  fi
   while IFS= read -r flag; do link+=("$flag"); done < <(swift_test_link_flags)
   python3 "$ROOT/scripts/prepare-telegram-api.py" || die "cannot generate the TelegramApi sources"
   python3 "$ROOT/scripts/prepare-flat-serialization.py" || die "cannot generate the FlatSerialization sources"
@@ -423,15 +437,10 @@ cmd_test() {
       say "no tests: packages/$package has no test target, skipped"
     else
       say "swift test packages/$package"
-      local scratch
-      scratch="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/spm-$(basename "$ROOT")-$package"
-      if swift test --package-path "$ROOT/packages/$package" --scratch-path "$scratch" "${link[@]}"; then
-        [ "${TG_TEST_DROP_SCRATCH:-0}" != 1 ] || rm -rf "$scratch"
-      else
-        failed+=("$package")
-      fi
+      swift test --package-path "$ROOT/packages/$package" --scratch-path "$scratch" "${link[@]}" || failed+=("$package")
     fi
   done
+  [ "${TG_TEST_DROP_SCRATCH:-0}" != 1 ] || rm -rf "$scratch"
   [ ${#failed[@]} = 0 ] || die "tests failed: ${failed[*]}"
 }
 

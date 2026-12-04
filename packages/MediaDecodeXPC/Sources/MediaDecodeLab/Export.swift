@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 import MediaDecodeXPC
-#if canImport(MediaLabBetaExport)
+#if MEDIA_LAB_BASELINE
 import MediaLabBetaExport
 #endif
 
@@ -24,7 +24,7 @@ func mediaLabExport(client: MediaDecodeClient?, path: String, audio: Bool) -> Me
             completed = { true }
             close = stream.close
         } else {
-            #if canImport(MediaLabBetaExport)
+            #if MEDIA_LAB_BASELINE
             guard let source = MediaLabBetaExportReader(path: path, audio: audio, start: 0.25, end: 1.25) else { throw MediaLabFailure.message("Beta export open failed") }
             next = source.next
             completed = { source.completed }

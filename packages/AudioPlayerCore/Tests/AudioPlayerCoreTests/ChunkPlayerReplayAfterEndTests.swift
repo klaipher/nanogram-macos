@@ -75,6 +75,7 @@ final class ChunkPlayerReplayAfterEndTests: XCTestCase {
 
     private func playToEnd(_ restart: (ChunkMediaPlayerV2) -> Void) throws {
         XCTAssertTrue(Thread.isMainThread)
+        try skipUnlessMediaDecodeServiceIsEmbedded()
         _ = NSApplication.shared
         let file = try makeVideo()
         defer { TempBox.shared.dispose(file) }

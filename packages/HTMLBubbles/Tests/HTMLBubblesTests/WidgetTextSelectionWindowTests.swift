@@ -111,6 +111,7 @@ final class WidgetTextSelectionWindowTests: NovaTestCase {
         XCTAssertNotNil(text, "no selection after a window drag; hit view \(hitName)")
         XCTAssertEqual(h.bubble.selectedText, text)
         XCTAssertTrue(h.window.firstResponder === h.bubble, "first responder \(String(describing: h.window.firstResponder))")
+        try skipUnlessTheDisplayShowsWindows("The selection highlight in a window capture (CGWindowListCreateImage) of what the window composited on screen")
         guard let red = h.redPixels() else {
             throw XCTSkip("no window capture (screen recording permission or locked screen)")
         }

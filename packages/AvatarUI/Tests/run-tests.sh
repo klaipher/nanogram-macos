@@ -2,6 +2,7 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 args=(swift test --package-path "$repo_root/packages/AvatarUI" -Xlinker -lbz2 -Xlinker -liconv)
+for library in ${NANOGRAM_TEST_NATIVE_LIBRARIES:-}; do args+=(-Xlinker "$library"); done
 for directory in \
     libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
     libwebp/build/libwebp/lib Mozjpeg/build boringssl/build/boringssl/lib \

@@ -29,6 +29,18 @@ Nanogram for macOS releases, newest first.
   (Sparkle updater, `FormatPhoneNumber.swift`, the app-icon package); GalleryUI's video-materialization checks follow
   the current upstream source; archives get the Quick Look warning, as in 13.3.0's `isRiskyFileExtension`; the RGBA
   pixel-buffer check runs only where CoreVideo supports RGBA.
+- **Package tests, second pass (2026-12-04)**. `tg test` runs all packages of a run in one SwiftPM scratch (the core
+  builds once per run, not once per package: about 1 min a package instead of 5-8), builds the on-device speech
+  library with the app's script and links it (`NANOGRAM_TEST_NATIVE_LIBRARIES`, also read by the run-tests.sh
+  runners), and points the English strings at `Telegram-Mac/en.lproj` (`NANOGRAM_TEST_ENGLISH_CATALOG`, which
+  Localization reads only when no English catalog is bundled). MediaDecodeLab uses a `MEDIA_LAB_BASELINE` define
+  instead of `canImport` for its optional baseline package. Telegram's tests follow 13.3.0's own APIs
+  (`makeLottieRenderer` takes data, colour and fitz; `MediaPlayerAudioRenderer` takes `audioFeatureTap`), the locale's
+  number format (GraphUI), a theme bootstrap (AvatarUI), and skip, naming the reason, what this machine cannot do:
+  playback through MediaDecodeService.xpc outside the app (AudioPlayerCore), and frame/capture checks while the
+  display sleeps or the screen is locked (HTMLBubbles). Known Telegram 13.3.0 defect, test kept as an expected
+  failure: under Nova a widget that makes a new canvas gradient every frame runs out of widget-sandbox's 4096
+  gradient slots before the first garbage collection ("Too many live canvas gradients").
 
 - **First combined build of the 13.3.0 merge on the 13.5 core (2026-12-04): what it took** (Debug direct edition
   builds; `editions: direct ok`, `buildcheck: ok`). Calls on WebRTC M159: `CallsMediaIsolation` uses `std::optional`,

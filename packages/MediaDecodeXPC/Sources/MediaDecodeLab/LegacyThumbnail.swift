@@ -1,12 +1,12 @@
 import Foundation
 import AVFoundation
 import CoreVideo
-#if canImport(MediaLabBeta)
+#if MEDIA_LAB_BASELINE
 import MediaLabBeta
 #endif
 
 func mediaLabLegacyThumbnail(path: String) throws -> CGImage {
-    #if canImport(MediaLabBeta)
+    #if MEDIA_LAB_BASELINE
     return try mediaLabBetaThumbnail(path: path)
     #else
     let asset = AVURLAsset(url: URL(fileURLWithPath: path), options: nil)

@@ -3,6 +3,7 @@ import XCTest
 @testable import TGUIKit
 import TelegramMedia
 import TLottie
+import GZIP
 import LocalAnimations
 import ColorPalette
 import TelegramTheme
@@ -110,7 +111,10 @@ final class FloatingTabBarIntegrationTests: XCTestCase {
         let resource = TestImages.catalog.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/tgs/tab_chats.tgs")
         let data = try Data(contentsOf: resource)
         let previousRenderer = makeLottieRenderer
-        makeLottieRenderer = { json in TabAnimationTestRenderer(json: json) }
+        makeLottieRenderer = { data, _, _ in
+            let json = TGGUnzipData(data, 8 * 1024 * 1024).flatMap { String(data: $0, encoding: .utf8) } ?? String(data: data, encoding: .utf8)
+            return json.flatMap { TabAnimationTestRenderer(json: $0) }
+        }
         let icon = TabAnimatedIconView(sticker: .tab_chats, animationData: data)
         let player: LottiePlayerView = icon
         defer {
@@ -149,7 +153,10 @@ final class FloatingTabBarIntegrationTests: XCTestCase {
         let resource = TestImages.catalog.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/tgs/tab_chats.tgs")
         let data = try Data(contentsOf: resource)
         let previousRenderer = makeLottieRenderer
-        makeLottieRenderer = { json in TabAnimationTestRenderer(json: json) }
+        makeLottieRenderer = { data, _, _ in
+            let json = TGGUnzipData(data, 8 * 1024 * 1024).flatMap { String(data: $0, encoding: .utf8) } ?? String(data: data, encoding: .utf8)
+            return json.flatMap { TabAnimationTestRenderer(json: $0) }
+        }
         System.liquidGlass = true
         let bar = TabBarView(frame: NSRect(x: 0, y: 0, width: 333, height: 48))
         bar.reduceMotion = { false }

@@ -326,6 +326,9 @@ private func resolveEnglishCatalogDirectory() -> URL? {
     if let copy = _englishCatalogCopyDirectory.with({ $0 }), let directory = englishCatalogDirectory(copy.appendingPathComponent(englishCatalogCopyName)) {
         return directory
     }
+    if let path = ProcessInfo.processInfo.environment["NANOGRAM_TEST_ENGLISH_CATALOG"], let directory = englishCatalogDirectory(URL(fileURLWithPath: path)) {
+        return directory
+    }
     return nil
 }
 

@@ -35,7 +35,7 @@ let package = Package(
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeTransport"], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("CoreMedia"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage"), .linkedFramework("VideoToolbox")]),
         .target(name: "MediaDecodeFFmpeg", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback"], linkerSettings: [.linkedFramework("Security"), .linkedFramework("CoreImage")]),
-        .executableTarget(name: "MediaDecodeLab", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeFFmpeg"] + baselineTargets),
+        .executableTarget(name: "MediaDecodeLab", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeFFmpeg"] + baselineTargets, swiftSettings: baselinePath == nil ? [] : [.define("MEDIA_LAB_BASELINE")]),
         .executableTarget(name: "MediaDecodeServiceRunner", dependencies: ["MediaDecodeServer"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"])]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport"])
     ]

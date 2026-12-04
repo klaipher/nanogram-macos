@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(Postbox)
+#if MEDIA_LAB_BASELINE
 import Postbox
 #endif
 
@@ -7,14 +7,14 @@ let mediaLabEncryptedInputPath = "production-encrypted-MediaBox"
 
 final class MediaLabEncryptedFixtures {
     let directory: URL
-    #if canImport(Postbox)
+    #if MEDIA_LAB_BASELINE
     private let encryption: MediaLabEncryption
     #endif
 
     init(directory: URL) throws {
         self.directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        #if canImport(Postbox)
+        #if MEDIA_LAB_BASELINE
         encryption = MediaLabEncryption(directory: directory.path)
         #else
         throw MediaLabFailure.message("Pinned beta MediaBox module is missing")
@@ -23,7 +23,7 @@ final class MediaLabEncryptedFixtures {
 
     func write(_ data: Data, name: String) throws -> URL {
         let path = directory.appendingPathComponent(name)
-        #if canImport(Postbox)
+        #if MEDIA_LAB_BASELINE
         guard MediaBoxContent.write(data, to: path.path),
               MediaBoxContent.isProtected(path: path.path), MediaBoxContent.isEncrypted(path: path.path),
               MediaBoxContent.read(path: path.path) == data,

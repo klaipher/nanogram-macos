@@ -4,7 +4,7 @@ import CoreMedia
 import CoreVideo
 import Accelerate
 import MediaDecodeXPC
-#if canImport(MediaLabBeta)
+#if MEDIA_LAB_BASELINE
 import MediaLabBeta
 import Postbox
 import Compression

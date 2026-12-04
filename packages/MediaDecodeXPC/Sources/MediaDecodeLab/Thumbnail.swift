@@ -101,7 +101,7 @@ private func mediaLabThumbnailRecoveryCase(fixtures: URL, output: URL, hang: Boo
         client.prewarm(completion: prewarm.finish)
         guard try prewarm.wait() else { throw MediaLabFailure.message("Thumbnail recovery prewarm failed") }
         func poisoned(_ client: MediaDecodeClient, _ path: String, identity: String? = nil) throws -> Bool {
-            #if canImport(Postbox)
+            #if MEDIA_LAB_BASELINE
             let input = IsolatedMediaThumbnailInput(path: path, identity: identity, cancelled: { false })!
             let response = MediaLabReply<Result<CVPixelBuffer, MediaDecodeError>>()
             client.firstFrame(input: input, size: input.size, identity: input.identity, resourceIdentity: input.resourceIdentity, maximumSize: CGSize(width: 800, height: 800), completion: response.finish)

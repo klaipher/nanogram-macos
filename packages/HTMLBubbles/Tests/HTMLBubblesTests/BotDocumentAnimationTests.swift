@@ -92,32 +92,50 @@ final class BotDocumentAnimationTests: NovaTestCase {
         return result
     }
 
+    private static let framesNeed = "requestAnimationFrame, which the twidget renderer drives from a CVDisplayLink (WidgetFrameClock) while its window is visible on screen,"
+
+    private func assertAnimates(_ results: [Probe], display: String?, file: StaticString = #filePath, line: UInt = #line) throws {
+        if let reason = display ?? displayUnavailableReason() {
+            throw XCTSkip("\(BotDocumentAnimationTests.framesNeed) needs an awake, unlocked display that sends display-link frames, and \(reason)")
+        }
+        for result in results {
+            XCTAssertGreaterThan(result.frames, 10, file: file, line: line)
+        }
+    }
+
     func testChartAnimatesWhenBootedLive() throws {
+        let display = displayUnavailableReason()
         let result = try run(prepare: false)
-        XCTAssertGreaterThan(result.frames, 10)
         XCTAssertFalse(result.price.isEmpty)
         XCTAssertGreaterThan(result.line, 100)
+        try assertAnimates([result], display: display)
     }
 
     func testChartAnimatesAfterBackgroundPrepare() throws {
+        let display = displayUnavailableReason()
         let result = try run(prepare: true)
-        XCTAssertGreaterThan(result.frames, 10)
         XCTAssertFalse(result.price.isEmpty)
         XCTAssertGreaterThan(result.line, 100)
+        try assertAnimates([result], display: display)
     }
 
     func testRealGramChartAnimatesAfterBackgroundPrepare() throws {
+        let display = displayUnavailableReason()
+        var results: [Probe] = []
         for _ in 0 ..< 3 {
-            let result = try run(prepare: true, name: "gram-real.html")
-            XCTAssertGreaterThan(result.frames, 10)
+            results.append(try run(prepare: true, name: "gram-real.html"))
         }
+        try assertAnimates(results, display: display)
     }
 
     func testChartAnimatesAfterBackgroundPrepareRepeatedly() throws {
+        let display = displayUnavailableReason()
+        var results: [Probe] = []
         for _ in 0 ..< 3 {
             let result = try run(prepare: true)
-            XCTAssertGreaterThan(result.frames, 10)
             XCTAssertGreaterThan(result.line, 100)
+            results.append(result)
         }
+        try assertAnimates(results, display: display)
     }
 }

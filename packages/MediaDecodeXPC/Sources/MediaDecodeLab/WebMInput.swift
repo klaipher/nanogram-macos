@@ -4,7 +4,7 @@ import CommonCrypto
 import CoreVideo
 import CoreImage
 import MediaDecodeXPC
-#if canImport(Postbox)
+#if MEDIA_LAB_BASELINE
 import Postbox
 final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
     static let maximumRead = 512 * 1024
@@ -131,11 +131,11 @@ func mediaLabOpenIsolatedMedia(client: MediaDecodeClient, path: String, audio: B
     completion(.failure(.unavailable))
 }
 #endif
-#if canImport(SwiftSignalKit)
+#if MEDIA_LAB_BASELINE
 import SwiftSignalKit
 #endif
 func mediaLabRequestThumbnail(client: MediaDecodeClient, path: String, identity: String? = nil, sourceSize: ((CGSize) -> Void)? = nil, completion: @escaping (CGImage?) -> Void) -> () -> Void {
-    #if canImport(Postbox) && canImport(SwiftSignalKit)
+    #if MEDIA_LAB_BASELINE
     let maximumSize = CGSize(width: 800, height: 800)
         let cancelled = Atomic(value: false)
         let pending = Atomic<MediaDecodeRequest?>(value: nil)

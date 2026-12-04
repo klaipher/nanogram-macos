@@ -7,7 +7,7 @@ import Darwin
 import MediaDecodeXPC
 import MediaDecodeServer
 import VideoToolbox
-#if canImport(MediaLabBeta)
+#if MEDIA_LAB_BASELINE
 import MediaLabBeta
 #endif
 
@@ -45,7 +45,7 @@ func directDecode(path: String, audio: Bool, consume: ((CMSampleBuffer) throws -
     result.webm = path.hasSuffix("webm")
     result.frameSteps = []
     let start = mediaLabNow()
-    #if canImport(MediaLabBeta)
+    #if MEDIA_LAB_BASELINE
     let videoSource = audio ? nil : SoftwareVideoSource(path: path, hintVP9: path.hasSuffix("webm"), unpremultiplyAlpha: true, useHardwareAcceleration: !path.hasSuffix("webm") && !path.hasSuffix("mpeg4.mp4"))
     let audioSource = audio ? MediaLabBetaSource.audio(path: path) : nil
     guard videoSource?.hasStream == true || audioSource?.hasStream == true else {

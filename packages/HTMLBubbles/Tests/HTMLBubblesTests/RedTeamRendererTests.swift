@@ -118,6 +118,7 @@ final class RedTeamRendererTests: NovaTestCase {
         log("rendered \(run.host.diagnostics.rendered) \(CACurrentMediaTime() - t0) stall \(run.maxStall) height \(run.host.diagnostics.height)")
         run.fitHeight()
         run.pump(1.5)
+        try skipUnlessTheDisplayShowsWindows(Self.captureNeed)
         guard let shot = run.capture() else { throw XCTSkip("window capture unavailable") }
         let red = run.red(shot)
         log("ESCAPE \(red) frame \(run.frame) window \(run.window.frame) shot \(shot.width)x\(shot.height) height \(run.frame.height) stall \(run.maxStall) t \(CACurrentMediaTime() - t0)")
@@ -188,7 +189,32 @@ final class RedTeamRendererTests: NovaTestCase {
         ("svg-heavy", "<svg width=400 height=400><defs><filter id=f><feGaussianBlur stdDeviation=500/><feMorphology radius=500/><feTurbulence baseFrequency=0.9 numOctaves=100/></filter></defs>" + String(repeating: "<circle cx=200 cy=200 r=190 filter='url(#f)' fill=red />", count: 200) + "</svg>"),
     ]
 
+    static let captureNeed = "A window capture (CGWindowListCreateImage) of what the widget's layers composited on screen"
+
+    static func churnText(_ count: Int) -> String {
+        var text = ""
+        for i in 0..<count {
+            for code in [0x4E00 + i * 7 % 20000, 0x0900 + i % 100] {
+                if let scalar = UnicodeScalar(code) {
+                    text.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        return text
+    }
+
+    private func layOutTheFrameDrivenChurnText() {
+        for count in [15000, 3990] {
+            let run = Run("<p>" + Self.churnText(count) + "</p>")
+            run.pump(8) { run.host.diagnostics.rendered || run.host.diagnostics.dead != nil }
+            run.fitHeight()
+            run.pump(1)
+            log(String(format: "WARM churn-%d rendered=%@ dead=%@ height=%.0f", count, run.host.diagnostics.rendered ? "yes" : "no", run.host.diagnostics.dead ?? "-", Double(run.host.diagnostics.height)))
+        }
+    }
+
     func testExhaustionStallsStayBounded() {
+        layOutTheFrameDrivenChurnText()
         var report: [String] = []
         let only = ProcessInfo.processInfo.environment["REDTEAM_ONLY"]
         let repeats = Int(ProcessInfo.processInfo.environment["REDTEAM_REPEAT"] ?? "") ?? 1

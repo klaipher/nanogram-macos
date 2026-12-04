@@ -5,7 +5,7 @@ import AudioToolbox
 import MediaDecodeXPC
 
 var mediaLabHasBetaBaseline: Bool {
-    #if canImport(MediaLabBeta)
+    #if MEDIA_LAB_BASELINE
     return true
     #else
     return false

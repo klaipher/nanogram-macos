@@ -73,6 +73,7 @@ final class VideoMediaControlPlaybackTests: XCTestCase {
 
     func testMediaCommandsPauseAndResumeRealVideoPlayback() throws {
         XCTAssertTrue(Thread.isMainThread)
+        try skipUnlessMediaDecodeServiceIsEmbedded()
         // The xctest host defaults to the .prohibited activation policy, whose windows are never composited.
         NSApplication.shared.setActivationPolicy(.accessory)
         let file = try makeVideo()

@@ -121,6 +121,12 @@ class TgTestRoutingTests(unittest.TestCase):
         self.assertIn('-Xlinker ' + os.path.join(self.scratch, self.native), swift_call)
         self.assertIn('-Xlinker -lbz2 -Xlinker -liconv', swift_call)
 
+    def test_packages_of_a_run_share_one_scratch_folder(self):
+        result, calls = self.run_with([('First', {}), ('Second', {})])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        scratches = {line.split('--scratch-path ')[1].split(' ')[0] for line in calls.splitlines() if line.startswith('swift test')}
+        self.assertEqual(scratches, {os.path.join(self.scratch, 'cache', 'spm-' + os.path.basename(self.scratch))})
+
     def test_failing_swift_test_fails_the_run(self):
         result, _ = self.run_with([('Failing', {})])
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

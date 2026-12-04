@@ -8,6 +8,7 @@ final class AvatarControlAccessibilityTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        UITestBootstrap.install()
         TGUIKitAccessibility.isEnabled = true
         window = NSWindow(contentRect: NSMakeRect(0, 0, 200, 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
