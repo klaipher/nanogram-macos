@@ -41,6 +41,21 @@ final class UpdateFlowTests: XCTestCase {
         XCTAssertEqual(installing.phase, .installing)
     }
 
+    func test_installRequest_showsInstallingAndSurvivesABackgroundCheck() {
+        var requested = flow([.found("2.0"), .downloadStarted, .extractionStarted, .ready, .installRequested])
+        XCTAssertEqual(requested.phase, .installing)
+        requested.apply(.checkStarted)
+        XCTAssertEqual(requested.phase, .installing)
+        requested.apply(.notFound)
+        XCTAssertEqual(requested.phase, .installing)
+    }
+
+    func test_installRequest_beforeTheUpdateIsReady_changesNothing() {
+        XCTAssertEqual(flow([.installRequested]).phase, .idle)
+        XCTAssertEqual(flow([.found("2.0"), .installRequested]).phase, .found("2.0"))
+        XCTAssertEqual(flow([.found("2.0"), .downloadStarted, .installRequested]).phase, .downloading("2.0", received: 0, expected: 0))
+    }
+
     func test_backgroundCheck_neverHidesAnUpdateInProgress() {
         for progressed in [
             flow([.found("2.0"), .downloadStarted, .expectedLength(10)]),

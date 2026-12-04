@@ -26,6 +26,7 @@ public struct UpdateFlow<Item: Equatable>: Equatable {
         case received(UInt64)
         case extractionStarted
         case ready
+        case installRequested
         case installing
         case failed(String)
         case dismissed
@@ -69,6 +70,8 @@ public struct UpdateFlow<Item: Equatable>: Equatable {
             if let item { phase = .extracting(item) }
         case .ready:
             if let item { phase = .readyToInstall(item) }
+        case .installRequested:
+            if case .readyToInstall = phase { phase = .installing }
         case .installing:
             if item != nil { phase = .installing }
         case let .failed(message):

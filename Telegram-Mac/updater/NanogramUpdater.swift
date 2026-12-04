@@ -95,6 +95,7 @@ private final class NanogramUpdateDriver: NSObject, SPUUserDriver {
     private var foundReply: ((SPUUserUpdateChoice) -> Void)?
     private var readyReply: ((SPUUserUpdateChoice) -> Void)?
     private var retryTermination: (() -> Void)?
+    private var terminationFallback: Task<Void, Never>?
     private(set) var phase: UpdateFlow<SUAppcastItem>.Phase = .idle
 
     private func apply(_ event: UpdateFlow<SUAppcastItem>.Event) {
@@ -112,9 +113,33 @@ private final class NanogramUpdateDriver: NSObject, SPUUserDriver {
     func install() {
         if let reply = readyReply {
             readyReply = nil
+            apply(.installRequested)
             reply(.install)
-        } else {
-            retryTermination?()
+            scheduleTerminationFallback()
+        } else if let retry = retryTermination {
+            retry()
+            terminateForInstall()
+        } else if case .installing = phase {
+            terminateForInstall()
+        }
+    }
+
+    private func scheduleTerminationFallback() {
+        terminationFallback?.cancel()
+        terminationFallback = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled, let self, case .installing = self.phase else {
+                return
+            }
+            self.terminateForInstall()
+        }
+    }
+
+    private func terminateForInstall() {
+        terminationFallback?.cancel()
+        terminationFallback = nil
+        Task { @MainActor in
+            NSApp.terminate(nil)
         }
     }
 
@@ -195,6 +220,9 @@ private final class NanogramUpdateDriver: NSObject, SPUUserDriver {
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
         retryTermination = retryTerminatingApplication
         apply(.installing)
+        if !applicationTerminated {
+            terminateForInstall()
+        }
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
@@ -294,11 +322,16 @@ func updater_resetWithUpdaterSource(_ source: UpdaterSource, force: Bool = true)
 func updateApplication(sharedContext: SharedAccountContext) {
     let readyText: String?? = onMain {
         let updater = NanogramUpdater.shared
-        guard case let .readyToInstall(item) = updater.driver.phase else {
+        switch updater.driver.phase {
+        case let .readyToInstall(item):
+            return "Nanogram was updated to \(item.versionTitle.lowercased())\n\n" + item.updateText
+        case .installing:
+            updater.driver.install()
+            return nil
+        default:
             updater.check()
             return nil
         }
-        return "Nanogram was updated to \(item.versionTitle.lowercased())\n\n" + item.updateText
     }
     guard let text = readyText ?? nil else {
         return
