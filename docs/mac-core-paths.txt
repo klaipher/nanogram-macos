@@ -25,6 +25,12 @@
 core submodules/telegram-ios
 core-root b46f1ec67d5cd386beccb293383114aa16df832d
 repo-root ios b46f1ec67d5cd386beccb293383114aa16df832d
+# Two of our own parentless commits of 2026-11-14 joined main later (b1663a0b9 "Build baseline for iOS 26.0",
+# 0e70a1f10 "shared: nanogram-deps c9db04d"); they are roots of every core since the 13.5 sync, not Telegram's history.
+core-root b1663a0b96d4168a57d5f72e37eed0b4701b8d10
+core-root 0e70a1f1073871b813c6e2b75a7711c55220109f
+repo-root ios b1663a0b96d4168a57d5f72e37eed0b4701b8d10
+repo-root ios 0e70a1f1073871b813c6e2b75a7711c55220109f
 remote-owner klaipher
 mode shared
 reference origin/main
