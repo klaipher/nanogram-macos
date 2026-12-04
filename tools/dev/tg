@@ -415,9 +415,10 @@ cmd_test() {
     [ ${#packages[@]} != 0 ] || die "no packages to test: tglint affected-packages listed none (it always lists NanogramKit)"
   fi
   local link=() flag scratch="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/spm-$(basename "$ROOT")"
-  # Package tests run outside the app bundle, so the English strings come from the source catalog (swift test passes
+  # Package tests run outside the app bundle, so the English strings and the MIME table come from the sources (swift test passes
   # the environment on; xcodebuild passes TEST_RUNNER_-prefixed variables to the test process).
   export NANOGRAM_TEST_ENGLISH_CATALOG="$ROOT/Telegram-Mac/en.lproj" TEST_RUNNER_NANOGRAM_TEST_ENGLISH_CATALOG="$ROOT/Telegram-Mac/en.lproj"
+  export NANOGRAM_TEST_MIME_TYPES="$ROOT/Resources/data/mime-types.txt" TEST_RUNNER_NANOGRAM_TEST_MIME_TYPES="$ROOT/Resources/data/mime-types.txt"
   if [ -f "$ROOT/scripts/build-on-device-speech.sh" ]; then
     local speech="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/on-device-speech-$(basename "$ROOT")"
     /bin/bash "$ROOT/scripts/build-on-device-speech.sh" "$speech" arm64 || die "cannot build the on-device speech library"

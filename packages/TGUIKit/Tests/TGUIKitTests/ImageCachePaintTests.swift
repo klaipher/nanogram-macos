@@ -12,9 +12,12 @@ final class ImageCachePaintTests: XCTestCase {
     private var client: ImageDecodeClient!
     private let options = ImageDecodeOptions(maxPixelSize: 64)
     private var baseline: Bool { ProcessInfo.processInfo.environment["IMAGE_CACHE_PAINT_BASELINE"] == "1" }
+    private var releasedDrawnDecodes = true
 
     override func setUp() {
         TGUIKitTestBootstrap.install()
+        releasedDrawnDecodes = ImageDecodeRedraw.releasesDrawn
+        ImageDecodeRedraw.releasesDrawn = false
         service = ImageDecodeService()
         service.requiresSandbox = false
         listener = NSXPCListener.anonymous()
@@ -30,6 +33,7 @@ final class ImageCachePaintTests: XCTestCase {
         listener.invalidate()
         service = nil
         listener = nil
+        ImageDecodeRedraw.releasesDrawn = releasedDrawnDecodes
     }
 
     private func arguments() -> TransformImageArguments {

@@ -11,7 +11,13 @@ enum UITestBootstrap {
         System.updateScaleFactor(2)
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in NSImage(size: NSSize(width: 16, height: 16)) },
+            image: { _ in
+                NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                    NSColor.black.setFill()
+                    rect.fill()
+                    return true
+                }
+            },
             icons: { generateIcons(from: $0, bubbled: $1) },
             sendingFrame: { generateSendingFrame($0) },
             clockMinImage: { generateClockMinImage($0) },

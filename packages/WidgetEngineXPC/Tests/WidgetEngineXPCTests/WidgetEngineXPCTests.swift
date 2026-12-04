@@ -26,6 +26,7 @@ final class WidgetEngineXPCTests: XCTestCase {
 
     private var listener: NSXPCListener!
     private var service: WidgetEngineService!
+    private var recovery = WidgetEngineRecovery()
 
     override class func setUp() {
         super.setUp()
@@ -39,7 +40,9 @@ final class WidgetEngineXPCTests: XCTestCase {
         listener.delegate = service
         listener.resume()
         let endpoint = listener.endpoint
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) }
+        let recovery = WidgetEngineRecovery()
+        self.recovery = recovery
+        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: recovery) }
     }
 
     override func tearDown() {
@@ -143,6 +146,18 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertEqual(host.diagnostics.dead, "the widget engine service is not sandboxed")
     }
 
+    func testASpentRestartBudgetRefusesTheNextWidgetThroughXPC() throws {
+        for pid: Int32 in 701 ..< 709 {
+            recovery.record("<p>crashed \(pid)</p>", scope: "spent", processIdentifier: pid, attempt: UUID())
+        }
+        XCTAssertFalse(recovery.allowsConnection)
+        let probe = Probe()
+        let host = try WidgetHost(html: "<p>x</p>", options: WidgetHost.Options(), rendererFactory: { _, _, _ in probe })
+        defer { host.destroy() }
+        pump { host.diagnostics.dead != nil }
+        XCTAssertEqual(host.diagnostics.dead, "the widget engine restart budget was exceeded")
+    }
+
     func testCrashedContentIsQuarantinedBeforeAnotherStart() {
         let recovery = WidgetEngineRecovery()
         for pid: Int32 in [101, 102] {
@@ -198,7 +213,8 @@ final class WidgetEngineXPCTests: XCTestCase {
         mute.resume()
         defer { mute.invalidate() }
         let endpoint = mute.endpoint
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1) }
+        let recovery = self.recovery
+        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: recovery) }
         let probe = Probe()
         let host = try WidgetHost(html: "<p>x</p>", options: WidgetHost.Options(), rendererFactory: { _, _, _ in probe })
         defer { host.destroy() }

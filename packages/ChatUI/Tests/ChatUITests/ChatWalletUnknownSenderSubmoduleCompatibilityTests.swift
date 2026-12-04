@@ -69,7 +69,11 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(serviceStrings.contains(collapsed("""
             if message.effectivelyIncoming(accountPeerId) {
                 if message.id.peerId.isTelegramNotifications {
-                    text = strings.Notification_GramTransferUnknown(amountText).string
+                    if let onrampProviderName, !onrampProviderName.isEmpty {
+                        text = strings.Notification_GramTransferReceived(amountText).string
+                    } else {
+                        text = strings.Notification_GramTransferUnknown(amountText).string
+                    }
                 } else {
                     text = strings.Notification_GramTransfer(compactAuthorName, amountText).string
                 }
@@ -78,10 +82,11 @@ final class ChatWalletUnknownSenderSubmoduleCompatibilityTests: XCTestCase {
 
         let bubble = collapsed(try source("submodules/telegram-ios/submodules/TelegramUI/Components/Chat/ChatMessageTransferBubbleContentNode/Sources/ChatMessageTransferBubbleContentNode.swift"))
         for line in [
-            "let peerName = item.message.id.peerId.isTelegramNotifications ? item.presentationData.strings.Notification_GramTransfer_UnknownUser :",
-            "? (message.id.peerId.isTelegramNotifications ? strings.Notification_GramTransferUnknown_WithFiat(amountText, fiatValue) : strings.Notification_GramTransfer_WithFiat(peerName, amountText, fiatValue))",
+            "let topUpProviderName: String? = item.message.id.peerId.isTelegramNotifications ? onrampProviderName.flatMap { $0.isEmpty ? nil : $0 } : nil",
+            "let peerName = item.message.id.peerId.isTelegramNotifications ? (topUpProviderName?.uppercased() ?? item.presentationData.strings.Notification_GramTransfer_UnknownUser) :",
+            "? (message.id.peerId.isTelegramNotifications ? (topUpProviderName != nil ? strings.Notification_GramTransferReceived_WithFiat(amountText, fiatValue) : strings.Notification_GramTransferUnknown_WithFiat(amountText, fiatValue)) : strings.Notification_GramTransfer_WithFiat(peerName, amountText, fiatValue))",
             ": strings.Notification_GramTransfer_WithFiatYou(peerName, amountText, fiatValue)",
-            "? (message.id.peerId.isTelegramNotifications ? strings.Notification_GramTransferUnknown(amountText) : strings.Notification_GramTransfer(peerName, amountText))",
+            "? (message.id.peerId.isTelegramNotifications ? (topUpProviderName != nil ? strings.Notification_GramTransferReceived(amountText) : strings.Notification_GramTransferUnknown(amountText)) : strings.Notification_GramTransfer(peerName, amountText))",
             ": strings.Notification_GramTransferYou(peerName, amountText)"
         ] {
             XCTAssertTrue(bubble.contains(collapsed(line)), line)

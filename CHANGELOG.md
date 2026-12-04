@@ -4,9 +4,28 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- **Package test runners for PeerModerationUI and PollResultsUI** (after the release): `swift test` spends more than
-  30 minutes planning these two graphs, so they run through their Xcode schemes like PeerInfoUI
-  (`Tests/run-tests.sh`).
+- **Every package test of the 13.3.0 merge runs on this Mac (2026-12-04, after the release)**. Test environment:
+  `tg test` also passes the MIME table (`NANOGRAM_TEST_MIME_TYPES`, read by TelegramTheme only when the app bundle
+  has none); Translate declares its NanogramDebug dependency (it imported it undeclared); MediaDecodeXPC's video
+  fixtures are back in `tools/tests/video-playback/fixtures` (Telegram deleted them in c5f866ae and kept the tests).
+  Telegram's tests follow 13.3.0's own code (LocalAgent strings and features, Lottie cache v73, call versions the
+  Mac registers: 7.0.0-13.0.0, no 2.7.7/5.0.0 since our tgcalls bridge), Telegram-iOS 13.5 as our core has it
+  (ChatListUI, ChatUI and WalletUI source-compatibility checks), a theme bootstrap where they ran in an order that
+  never installed it (AvatarUI, PeerModerationUI, StoriesUI), one restart budget per WidgetEngineXPC test, a barrier
+  for the validator in RemoteWidgetOutboundTests, whole HTTP requests in the AI assistant's fake server, the host's
+  time zone in the local-day insight test, the decode queue off the main thread for wallpapers (skipped without
+  ImageDecodeService.xpc), drawn-decode release off in the image-cache paint tests, the 13.3.0 placement of parked
+  glass (our 9ff8e9b0), the shipped switch gray and a wait for purgeable regions. StarsUI drops a test of a function
+  Telegram never added (`profileCollectibleColors`). Open, kept as expected failures with the reason in the test: the
+  AI assistant's key rotation can give up while files are written and is not retried (Telegram 13.3.0); a Grams
+  top-up from Telegram through an on-ramp provider still previews as "Someone sent you" on the Mac where Telegram-iOS
+  13.5 says "You received".
+
+- **Package test runners for PeerModerationUI, PollResultsUI, StarsUI, TelegramCallsCore and WebAppUI** (after the
+  release): `swift test` spends more than 30 minutes planning these graphs (all reach tgcalls through the calls
+  packages), so they run through their Xcode schemes like PeerInfoUI (`Tests/run-tests.sh`). Open: PollResultsUI's
+  tests do not run anywhere yet: its Xcode scheme builds LeanRuntime as a separate PackageProduct framework that lacks
+  the Lean runtime symbols, so its runner skips with that reason until the package graph is fixed.
 
 ## 13.3.0 (202612041219) — 2026-12-04
 

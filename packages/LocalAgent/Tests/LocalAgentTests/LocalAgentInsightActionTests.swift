@@ -199,20 +199,27 @@ final class LocalAgentInsightActionTests: XCTestCase {
 
     func testDateOnlyBoundsAreTheUsersLocalDays() throws {
         let saved = NSTimeZone.default
-        NSTimeZone.default = TimeZone(identifier: "Asia/Dubai")!
+        let local = TimeZone.current
+        NSTimeZone.default = local
         defer {
             NSTimeZone.default = saved
         }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = local
+        let march = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
+        let april = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 4, day: 1)))
+        let marchStart = Int(march.timeIntervalSince1970)
+        let aprilStart = Int(april.timeIntervalSince1970)
         let daily = try perform("message_counts", ["chat": "-100", "type": "photo", "by": "day", "since": "2026-03-01", "until": "2026-04-01"])
         let rows = try XCTUnwrap(daily["periods"] as? [[String: Any]])
-        XCTAssertEqual(rows.count, 31, "March has 31 local days, not 32 UTC-shifted ones")
+        XCTAssertEqual(rows.count, 31, "March has 31 local days in \(local.identifier), not 32 shifted ones")
         XCTAssertEqual(rows.first?["day"] as? String, "2026-03-01")
         XCTAssertEqual(rows.last?["day"] as? String, "2026-03-31")
         let ranges = environment.countFilters.suffix(31)
-        XCTAssertEqual(ranges.first?.since, Int32(1_772_308_800) - 1, "2026-03-01 starts at midnight in Dubai")
-        XCTAssertEqual(ranges.last?.until, 1_774_987_200)
+        XCTAssertEqual(ranges.first?.since.map { Int($0) + 1 }, marchStart, "2026-03-01 starts at local midnight in \(local.identifier)")
+        XCTAssertEqual(ranges.last?.until.map { Int($0) }, aprilStart)
         _ = try perform("message_counts", ["chat": "-100", "type": "photo", "since": "2026-03-01"])
-        XCTAssertEqual(environment.countFilters.last?.since, Int32(1_772_308_800) - 1)
+        XCTAssertEqual(environment.countFilters.last?.since.map { Int($0) + 1 }, marchStart)
     }
 
     func testFromOnlyCountsTheirMessagesInTheChatWithThem() throws {

@@ -2,7 +2,7 @@ import XCTest
 @testable import TelegramCallsCore
 
 final class CallVersionTests: XCTestCase {
-    private let knownVersions: Set<String> = ["2.7.7", "5.0.0", "7.0.0", "8.0.0", "9.0.0", "10.0.0", "11.0.0", "12.0.0", "13.0.0"]
+    private let knownVersions: Set<String> = ["7.0.0", "8.0.0", "9.0.0", "10.0.0", "11.0.0", "12.0.0", "13.0.0"]
 
     func testRegisteredVersionsAreKnown() {
         let versions = Set(OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { $0.version })

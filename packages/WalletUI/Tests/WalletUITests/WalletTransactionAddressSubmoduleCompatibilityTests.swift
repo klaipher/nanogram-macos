@@ -225,7 +225,8 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
             "chips[index].cornerRadius = 6 * scale",
             "chips[index].backgroundColor = theme.colors.grayText.withAlphaComponent(0.08).cgColor",
             "let font = NSFont.monospacedSystemFont(ofSize: 16 * addressTitleScale, weight: .semibold)",
-            "let layout = TextViewLayout(.initialize(string: group, color: theme.colors.text, font: font), maximumNumberOfLines: 1)",
+            "let color = usesGiftLayout && index == 1 ? theme.colors.grayText : theme.colors.text",
+            "let layout = TextViewLayout(.initialize(string: group, color: color, font: font), maximumNumberOfLines: 1)",
             "addressTitleScale = min(walletTransactionAddressTitleScale, titleWidth / walletTransactionAddressTitleContentSize.width)",
             "titleView.setFrameOrigin(NSMakePoint(textX, 7)) if let addressTitleView { addressTitleView.setFrameOrigin(NSMakePoint(textX, 7 + floorToScreenPixels(backingScaleFactor, (titleView.frame.height - addressTitleView.frame.height) / 2))) }"
         ] {
@@ -246,7 +247,7 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: XCTestCase {
             "displaysSendButton = counterpartyWidth > 0.0 && addressLayout.numberOfLines <= 3",
             "width: displaysSendButton ? counterpartyWidth : context.availableSize.width,",
             "if case .address = counterpartyContentId { counterpartyAddressText = addressText } else { counterpartyAddressText = nil }",
-            "} else if let addressComponent, let address = transaction.peer.address { counterpartyContentId = .address(address)"
+            "} else if let addressComponent, let address = counterpartyAddress { counterpartyContentId = .address(address)"
         ] {
             XCTAssertTrue(screen.contains(collapsed(line)), line)
         }

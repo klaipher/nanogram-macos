@@ -43,7 +43,9 @@ final class WalletHomeBannerSubmoduleCompatibilityTests: XCTestCase {
         }
 
         let layout = try block(from: "let additionalBalancesOriginY = headerOriginY + headerSize.height + 10.0", to: "let cardOriginY = additionalBalancesOriginY + self.cardTransitionStart", in: screen)
-        XCTAssertTrue(layout.contains("let contentLayoutTransition = compensateAdditionalBalancesOffset ? transition.withAnimation(.none) : transition"))
+        XCTAssertTrue(layout.contains("var contentLayoutTransition = compensateAdditionalBalancesOffset ? transition.withAnimation(.none) : transition"))
+        XCTAssertTrue(layout.contains("if transition.animation.isImmediate, stakingLayoutAnimationLeft > 0.05, !compensateAdditionalBalancesOffset {"))
+        XCTAssertEqual(layout.components(separatedBy: "contentLayoutTransition = ").count - 1, 2)
         XCTAssertTrue(screen.contains("self.updateScrolling(transition: contentLayoutTransition)"))
     }
 

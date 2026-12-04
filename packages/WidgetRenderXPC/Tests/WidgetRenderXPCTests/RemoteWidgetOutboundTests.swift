@@ -116,6 +116,10 @@ final class RemoteWidgetOutboundTests: XCTestCase {
             }
             XCTAssertTrue(channel.closed)
             drain { host.diagnostics.dead != nil }
+            let validator = try XCTUnwrap(Mirror(reflecting: host).children.first { $0.label == "validator" }?.value as? WidgetValidator)
+            var upstreamSettled = false
+            validator.perform { host.executor.paced { upstreamSettled = true } }
+            drain { upstreamSettled }
             let retained = RemoteCallbackBudget.usage
             XCTAssertGreaterThan(retained.count - before.count, 0)
             XCTAssertLessThanOrEqual(retained.count - before.count, RemoteCallbackBudget.maximumCount)

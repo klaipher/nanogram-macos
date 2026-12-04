@@ -134,14 +134,16 @@ final class LiquidGlassParkingTests: XCTestCase {
         container.setGhostFrame(last, frame: NSMakeRect(100, 0, 40, 40), transition: .immediate)
         let order = container.glassContent.subviews
         let index = order.firstIndex(where: { $0 === middle.effectView })
+        let wrapperIndex = order.firstIndex(where: { $0 === middle })
 
         middle.isHidden = true
         XCTAssertTrue(middle.glassParked)
-        XCTAssertEqual(container.glassContent.subviews.firstIndex(where: { $0 === middle.effectView }), index)
-        XCTAssertEqual(middle.effectView.frame, NSMakeRect(50, 0, 40, 40))
+        XCTAssertTrue(middle.effectView.superview === middle)
+        XCTAssertEqual(container.glassContent.subviews.firstIndex(where: { $0 === middle }), wrapperIndex)
+        XCTAssertEqual(container.glassContent.convert(middle.effectView.frame, from: middle), NSMakeRect(50, 0, 40, 40))
         XCTAssertTrue(middle.effectView.isHidden)
         container.setGhostFrame(middle, frame: NSMakeRect(60, 0, 30, 40), transition: .immediate)
-        XCTAssertEqual(middle.effectView.frame, NSMakeRect(60, 0, 30, 40))
+        XCTAssertEqual(container.glassContent.convert(middle.effectView.frame, from: middle), NSMakeRect(60, 0, 30, 40))
 
         middle.isHidden = false
         XCTAssertTrue(isGlass(middle.effectView))

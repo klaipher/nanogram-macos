@@ -114,7 +114,7 @@ final class LottieFrameCodecTests: XCTestCase {
         let key = LottieAnimationEntryKey(key: .bundle("codec-path"), size: CGSize(width: 40, height: 40), backingScale: 2)
         let animation = LottieAnimation(compressed: Data(), key: key, cachePurpose: .temporaryLZ4(.effect))
         let path = LottieData.dataPath(animation, bufferSize: animation.bufferSize)
-        XCTAssertTrue(path.contains("-v71-lz4-"), path)
+        XCTAssertTrue(path.contains("-v73-lz4-"), path)
         XCTAssertFalse(path.contains("lzfse"), path)
     }
 

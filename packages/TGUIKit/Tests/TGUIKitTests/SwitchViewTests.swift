@@ -306,12 +306,12 @@ final class SwitchViewTests: XCTestCase {
         func onColor(_ color: NSColor) -> UInt32 {
             return SwitchViewAppearance(backgroundColor: .black, stateOnColor: color, stateOffColor: .red, disabledColor: .gray, borderColor: .clear).stateOnColor.argb
         }
-        XCTAssertEqual(onColor(NSColor(0xffffff)), 0xff9a9a9a)
-        XCTAssertEqual(onColor(NSColor(0xf2f2f2)), 0xff9a9a9a)
+        XCTAssertEqual(onColor(NSColor(0xffffff)), 0xff8a8a8a)
+        XCTAssertEqual(onColor(NSColor(0xf2f2f2)), 0xff8a8a8a)
         XCTAssertEqual(onColor(NSColor(0xffd60a)), 0xffffd60a)
         XCTAssertEqual(onColor(NSColor(0x2481cc)), 0xff2481cc)
         XCTAssertEqual(onColor(NSColor(0x000000)), 0xff000000)
-        XCTAssertEqual(onColor(NSColor(0x8a8a8a)), 0xff8a8a8a)
+        XCTAssertEqual(onColor(NSColor(0xb0b0b0)), 0xffb0b0b0)
     }
 
     func testThemePaletteAndDisabledColorArePreserved() {

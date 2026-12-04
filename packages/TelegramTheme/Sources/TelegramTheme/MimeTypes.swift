@@ -8,7 +8,7 @@ private enum MimeTableColumn {
 }
 
 private func loadMimeTable(keyedBy key: MimeTableColumn) -> [String: String] {
-    guard let path = Bundle.main.path(forResource: "mime-types", ofType: "txt"), let content = FileManager.default.contents(atPath: path) else {
+    guard let path = Bundle.main.path(forResource: "mime-types", ofType: "txt") ?? ProcessInfo.processInfo.environment["NANOGRAM_TEST_MIME_TYPES"], let content = FileManager.default.contents(atPath: path) else {
         return [:]
     }
     var table: [String: String] = [:]

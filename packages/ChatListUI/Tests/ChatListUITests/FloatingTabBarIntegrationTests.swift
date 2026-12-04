@@ -7,6 +7,7 @@ import GZIP
 import LocalAnimations
 import ColorPalette
 import TelegramTheme
+import AvatarUI
 @testable import ChatListUI
 
 private final class FloatingTabBarTestRow: TableRowItem {
@@ -254,7 +255,7 @@ final class FloatingTabBarIntegrationTests: XCTestCase {
         let item = LensTestAvatarItem(.tab_settings, image: image, selectedImage: image, controller: ViewController(), subNode: Node(badge))
         bar.addTab(item)
         let ring = try XCTUnwrap(item.icon.subviews.first?.layer)
-        let avatar = try XCTUnwrap(item.icon.subviews.last?.layer)
+        let avatar = try XCTUnwrap(item.icon.subviews.first { $0 is AvatarControl }?.layer)
         let badgeLayer = try XCTUnwrap(badge.layer)
         func center(_ index: Int) -> NSPoint {
             let frame = bar.control(for: index).frame

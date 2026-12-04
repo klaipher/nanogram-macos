@@ -407,6 +407,7 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        UITestBootstrap.install()
         _ = NSApplication.shared
         _ = StoryMorphTransitionTests.registerThemeImages
         self.window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled], backing: .buffered, defer: false)

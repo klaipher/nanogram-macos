@@ -87,7 +87,12 @@ final class ScopedImageCacheHeapRestoreTests: XCTestCase {
         for key in 0 ..< count {
             held.append(try XCTUnwrap(cache.image(forKey: key)).0)
         }
-        let restored = taggedImageRegions()
+        var restored = taggedImageRegions()
+        let releaseDeadline = Date().addingTimeInterval(10)
+        while restored.count > baseline.count && Date() < releaseDeadline {
+            Thread.sleep(forTimeInterval: 0.01)
+            restored = taggedImageRegions()
+        }
         print("[heap-restore] \(count) restored \(side)x\(side) images: non-volatile CG Image regions \(baseline.count) -> \(restored.count) (\(restored.nonVolatileBytes - baseline.nonVolatileBytes) bytes), cache cost \(cache.cost) for \(imageCost) bytes of pixels")
         XCTAssertEqual(restored.count, baseline.count)
         XCTAssertEqual(cache.cost, imageCost)

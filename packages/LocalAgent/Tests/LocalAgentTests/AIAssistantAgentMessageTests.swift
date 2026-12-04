@@ -14,7 +14,7 @@ final class AIAssistantAgentMessageTests: XCTestCase {
     }
 
     func testThePollSaysWhatThisTelegramUnderstands() {
-        XCTAssertEqual(LocalAgentClient.nextActionPath(wait: 20), "/v1/actions/next?wait=20&features=agent_messages,chat_links")
+        XCTAssertEqual(LocalAgentClient.nextActionPath(wait: 20), "/v1/actions/next?wait=20&features=agent_messages,chat_links,file_transfer2")
     }
 
     func testAQuestionFromAnotherAgentCarriesItsSender() throws {

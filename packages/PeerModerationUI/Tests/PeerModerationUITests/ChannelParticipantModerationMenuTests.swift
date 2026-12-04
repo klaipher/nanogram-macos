@@ -23,6 +23,7 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        UITestBootstrap.install()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         XCTAssertEqual(Self.themeImages.count, 5)

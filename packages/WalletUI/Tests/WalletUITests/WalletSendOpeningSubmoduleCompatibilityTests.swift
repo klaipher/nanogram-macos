@@ -506,7 +506,7 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(submodule.contains(line))
         XCTAssertTrue(actual.contains(line))
         XCTAssertTrue(submodule.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        self.metalLayer.reveal = reveal"))
-        XCTAssertTrue(actual.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        metalLayer.reveal = reveal"))
+        XCTAssertTrue(actual.contains("func update(sprites: [WalletSendAmountSprite], isAnimating: Bool, reveal: SIMD2<Float> = .zero) {\n        metalLayer?.reveal = reveal"))
     }
 
     func testRecipientIntroMatchesSubmodule() throws {
@@ -520,7 +520,7 @@ final class WalletSendOpeningSubmoduleCompatibilityTests: XCTestCase {
             ("private static func smooth(", []),
             ("private func random(", [
                 (".utf16.first!", ".utf16.first??48"),
-                ("font=Font.regular(CTFontGetSize(font))asCTFontCTFontGetGlyphsForCharacters", "font=NSFont.systemFont(ofSize:CTFontGetSize(font))asCTFont_=CTFontGetGlyphsForCharacters")
+                ("font=Font.regular(CTFontGetSize(font))asCTFontCTFontGetGlyphsForCharacters", "font=NSFont.normal(CTFontGetSize(font))asCTFont_=CTFontGetGlyphsForCharacters")
             ]),
             ("private func smear(", [("color:UIColor", "color:NSColor")]),
             ("override func draw(", [("overridefuncdraw(_rect:CGRect){guardletcontext=UIGraphicsGetCurrentContext()else{return}", "overridefuncdraw(_dirtyRect:NSRect){guardletcontext=NSGraphicsContext.current?.cgContextelse{return}")]),

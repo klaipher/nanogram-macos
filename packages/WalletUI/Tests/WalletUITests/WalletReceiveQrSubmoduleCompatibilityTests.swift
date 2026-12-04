@@ -155,6 +155,17 @@ private func submoduleRevealPlan(moduleCount: Int, moduleSide: CGFloat, padding:
     return (batches, markerFrames)
 }
 
+private func submoduleRevealEyeFrames(moduleCount n: Int, moduleSide: CGFloat, padding: CGFloat, scale: CGFloat) -> [CGRect] {
+    let markerSide = floor(6.0 * moduleSide * 1.05 * scale) / scale
+    let markerOuter = markerSide + moduleSide
+    let eyeInset = -moduleSide * 0.25
+    return [
+        CGRect(x: padding + moduleSide, y: padding + moduleSide, width: markerOuter, height: markerOuter),
+        CGRect(x: padding + CGFloat(n - 1) * moduleSide - markerOuter, y: padding + moduleSide, width: markerOuter, height: markerOuter),
+        CGRect(x: padding + moduleSide, y: padding + CGFloat(n - 1) * moduleSide - markerOuter, width: markerOuter, height: markerOuter)
+    ].map { $0.insetBy(dx: eyeInset, dy: eyeInset) }
+}
+
 private func submoduleRevealBatchDelay(index: Int, delay: Double, duration: Double) -> Double {
     let batchCount = 48
     return delay + Double(index) / Double(batchCount - 1) * max(0.0, duration - 0.12)
@@ -331,9 +342,29 @@ final class WalletReceiveQrSubmoduleCompatibilityTests: XCTestCase {
             "let k = Self.clamp01(time / Self.revealTime)",
             "let center = Double(n - 1) / 2.0",
             "let reach = hypot(center, center)",
-            "width: 7.0 * moduleSide,"
+            "let markerSide = floor(6.0 * moduleSide * 1.05 * self.image.scale) / self.image.scale",
+            "let markerOuter = markerSide + moduleSide",
+            "let eyeInset = -moduleSide * 0.25",
+            "CGRect(x: padding + moduleSide, y: padding + moduleSide, width: markerOuter, height: markerOuter),",
+            "CGRect(x: padding + CGFloat(n - 1) * moduleSide - markerOuter, y: padding + moduleSide, width: markerOuter, height: markerOuter),",
+            "CGRect(x: padding + moduleSide, y: padding + CGFloat(n - 1) * moduleSide - markerOuter, width: markerOuter, height: markerOuter)",
+            "].map { $0.insetBy(dx: eyeInset, dy: eyeInset) }"
         ] {
             XCTAssertTrue(submodule.contains(collapsed(line)), line)
+        }
+        for moduleCount in [21, 25, 33, 41, 57, 77] {
+            for scale in [1.0, 2.0, 3.0] as [CGFloat] {
+                let geometry = walletReceiveQrRevealGeometry(moduleCount: moduleCount, imageSize: CGSize(width: 236.0, height: 236.0), scale: scale)
+                let plan = walletReceiveQrRevealPlan(moduleCount: moduleCount, moduleSide: geometry.moduleSide, padding: geometry.padding, jitter: { 0.0 })
+                let eyes = submoduleRevealEyeFrames(moduleCount: moduleCount, moduleSide: geometry.moduleSide, padding: geometry.padding, scale: scale)
+                XCTAssertEqual(plan.markers.count, eyes.count, "\(moduleCount) \(scale)")
+                for (marker, eye) in zip(plan.markers, eyes) {
+                    XCTAssertTrue(marker.contains(eye), "\(moduleCount) \(scale) \(marker) \(eye)")
+                }
+                for frame in plan.batches.flatMap({ $0 }) {
+                    XCTAssertFalse(eyes.contains(where: { $0.intersects(frame) }), "\(moduleCount) \(scale) \(frame)")
+                }
+            }
         }
         let actual = try source(actualRevealPath)
         let compact = collapsed(actual)
