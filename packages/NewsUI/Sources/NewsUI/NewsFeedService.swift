@@ -78,7 +78,7 @@ private final class VisibleAddedFeedSource: NewsAddedFeedSource {
 
 protocol NewsFeedService: AnyObject {
     func makeForYouFeed() -> any NewsForYouFeedSource
-    func makeAddedFeed(serverAvailable: Bool) -> any NewsAddedFeedSource
+    func makeAddedFeed() -> any NewsAddedFeedSource
     func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError>
     func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError>
     func interestCategories() -> Signal<EngineInterestCategories?, NoError>
@@ -103,7 +103,7 @@ private final class EngineNewsFeedService: NewsFeedService {
         return self.context.engine.feed.forYouFeedContext(requestsHeld: false)
     }
 
-    func makeAddedFeed(serverAvailable: Bool) -> any NewsAddedFeedSource {
+    func makeAddedFeed() -> any NewsAddedFeedSource {
         return VisibleAddedFeedSource(feed: self.context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false), visibility: HiddenChatsContext.context(for: self.context.account).visibility)
     }
 

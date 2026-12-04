@@ -132,6 +132,6 @@ func installChatInterfaceUIHooks() {
         let link = inApp(for: detectedUrl.nsstring, context: context, peerId: nil, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in }, confirm: false)
         return mapChatInterfaceInAppLink(link)
     }, newsFeedEnabled: { context in
-        return isNewsTabShown(appConfiguration: context.appConfiguration)
+        return isNewsTabShown(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
     }))
 }

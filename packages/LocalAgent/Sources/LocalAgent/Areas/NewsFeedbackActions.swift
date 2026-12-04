@@ -29,17 +29,14 @@ public struct LocalAgentNewsInterest: Equatable {
 public enum LocalAgentNewsAvailability {
     public static let unavailable = L10n.newsFeedbackActionsServerNewsUnavailable
 
-    public static func serverAvailable(dev: Any?, enabled: Any?) -> Bool {
-        guard let dev = dev as? Double, dev == 1.0 else {
-            return false
-        }
-        switch enabled {
-        case let value as Bool:
-            return value
-        case let value as Double:
-            return value != 0
-        default:
+    public static func serverAvailable(newsFeed: Any?, isPremium: Bool) -> Bool {
+        switch newsFeed as? String {
+        case "enabled":
             return true
+        case "premium":
+            return isPremium
+        default:
+            return false
         }
     }
 }
@@ -135,7 +132,7 @@ extension LocalAgentActionDispatcher {
 extension TelegramAgentEnvironment {
     var newsServerAvailable: Bool {
         let data = context.appConfiguration.data
-        return LocalAgentNewsAvailability.serverAvailable(dev: data?["dev"], enabled: data?["news_feed_enabled"])
+        return newsFeedApiIsAvailable && LocalAgentNewsAvailability.serverAvailable(newsFeed: data?["news_feed"], isPremium: context.isPremium)
     }
 
     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {

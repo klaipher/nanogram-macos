@@ -875,23 +875,13 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
     }
 
     public func preload() {
-        let appConfiguration = context.appConfiguration
-        guard !isPreloading, isNewsFeedEnabled(appConfiguration: appConfiguration) else {
+        guard !isPreloading, isNewsFeedEnabled(appConfiguration: context.appConfiguration, isPremium: context.isPremium) else {
             return
         }
         isPreloading = true
 
-        let serverAvailable = isNewsFeedServerAvailable(appConfiguration: appConfiguration)
-        if !serverAvailable {
-            updateState { current in
-                var current = current
-                current.tab = .added
-                return current
-            }
-        }
-
         let forYou = self.feedService.makeForYouFeed()
-        let added = self.feedService.makeAddedFeed(serverAvailable: serverAvailable)
+        let added = self.feedService.makeAddedFeed()
         self.forYouFeed = forYou
         self.addedFeed = added
 

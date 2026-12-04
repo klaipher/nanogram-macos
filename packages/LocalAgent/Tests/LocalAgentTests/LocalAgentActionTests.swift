@@ -514,12 +514,16 @@ final class LocalAgentDispatcherTests: XCTestCase {
     }
 
     func testNewsWithoutTheServerFeed() throws {
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: nil, enabled: nil))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: nil, enabled: true))
-        XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: nil))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: false))
-        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: 0.0))
-        XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(dev: 1.0, enabled: 1.0))
+        for isPremium in [false, true] {
+            XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(newsFeed: "enabled", isPremium: isPremium))
+            XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: "disabled", isPremium: isPremium))
+            XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: nil, isPremium: isPremium))
+            XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: true, isPremium: isPremium))
+            XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: 1.0, isPremium: isPremium))
+            XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: "Enabled", isPremium: isPremium))
+        }
+        XCTAssertTrue(LocalAgentNewsAvailability.serverAvailable(newsFeed: "premium", isPremium: true))
+        XCTAssertFalse(LocalAgentNewsAvailability.serverAvailable(newsFeed: "premium", isPremium: false))
         environment.newsServerAvailable = false
         let added = try XCTUnwrap(dispatcher.perform(action: "news_feed", params: [:]).get() as? [String: Any])
         XCTAssertEqual(added["source"] as? String, "your_channels")

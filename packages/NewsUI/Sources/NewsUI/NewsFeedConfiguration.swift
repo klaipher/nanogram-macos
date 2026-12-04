@@ -1,29 +1,39 @@
 import TelegramCore
 
-private func isDevAccount(appConfiguration: AppConfiguration) -> Bool {
-    guard let data = appConfiguration.data, let isDev = data["dev"] as? Double else {
-        return false
-    }
-    return isDev == 1.0
+public let newsFeedAppConfigurationKey = "news_feed"
+
+public enum NewsFeedAccess: Equatable {
+    case enabled
+    case premium
+    case disabled
 }
 
-private func newsFeedSwitch(appConfiguration: AppConfiguration) -> Bool? {
-    guard let data = appConfiguration.data, let value = data["news_feed_enabled"] else {
+public func newsFeedAccess(appConfiguration: AppConfiguration) -> NewsFeedAccess? {
+    guard let data = appConfiguration.data, let value = data[newsFeedAppConfigurationKey] as? String else {
         return nil
     }
-    if let value = value as? Bool {
-        return value
+    switch value {
+    case "enabled":
+        return .enabled
+    case "premium":
+        return .premium
+    case "disabled":
+        return .disabled
+    default:
+        return nil
     }
-    if let value = value as? Double {
-        return value != 0
-    }
-    return nil
 }
 
-func isNewsFeedServerAvailable(appConfiguration: AppConfiguration, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
-    return apiIsAvailable && isDevAccount(appConfiguration: appConfiguration) && newsFeedSwitch(appConfiguration: appConfiguration) != false
-}
-
-public func isNewsFeedEnabled(appConfiguration: AppConfiguration, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
-    return apiIsAvailable && (isDevAccount(appConfiguration: appConfiguration) || newsFeedSwitch(appConfiguration: appConfiguration) == true)
+public func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
+    guard apiIsAvailable else {
+        return false
+    }
+    switch newsFeedAccess(appConfiguration: appConfiguration) {
+    case .enabled:
+        return true
+    case .premium:
+        return isPremium
+    case .disabled, nil:
+        return false
+    }
 }

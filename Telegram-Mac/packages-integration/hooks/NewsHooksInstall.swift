@@ -15,8 +15,8 @@ import ObjectiveC
 import CoreMedia
 import CoreText
 
-func isNewsTabShown(appConfiguration: AppConfiguration) -> Bool {
-    return isNewsFeedEnabled(appConfiguration: appConfiguration)
+func isNewsTabShown(appConfiguration: AppConfiguration, isPremium: Bool) -> Bool {
+    return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
 }
 
 func installNewsUIHooks() {

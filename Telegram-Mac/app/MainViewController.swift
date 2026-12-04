@@ -570,7 +570,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 
         showsAIAssistantTab = AIAssistantService.shared.isEnabled && DictatorInstaller.shared.value.app != nil
         let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab
-        let showsNews = isNewsTabShown(appConfiguration: context.appConfiguration)
+        let showsNews = isNewsTabShown(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
         for tab in tabOrder where (tab != .news || showsNews) && (tab != .contacts || showsContactsSlot) {
             tabController.add(tab: makeTab(tab))
         }
@@ -621,7 +621,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         if context.layout != .single {
             settingsPanePrewarm.prewarm()
         }
-        if isNewsTabShown(appConfiguration: context.appConfiguration) {
+        if isNewsTabShown(appConfiguration: context.appConfiguration, isPremium: context.isPremium) {
             news.preload()
         }
     }
@@ -743,10 +743,15 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             self.updateTabVisibility(.calls, isVisible: settings.showCallsTab)
         }))
 
-        newsTabDisposable.set((context.account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration])
-        |> map { view -> Bool in
+        let isPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
+        |> map { peer -> Bool in
+            return peer?.isPremium ?? false
+        }
+        |> distinctUntilChanged
+        newsTabDisposable.set((combineLatest(context.account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]), isPremium)
+        |> map { view, isPremium -> Bool in
             let configuration = view.values[PreferencesKeys.appConfiguration]?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-            return isNewsTabShown(appConfiguration: configuration)
+            return isNewsTabShown(appConfiguration: configuration, isPremium: isPremium)
         }
         |> distinctUntilChanged
         |> deliverOnMainQueue).start(next: { [weak self] show in

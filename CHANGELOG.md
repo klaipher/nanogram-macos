@@ -4,6 +4,17 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **News shows on the Mac again (2026-12-04, fix to 13.3.0 202612041219)**. Telegram for macOS 13.3.0 shows News
+  only for Telegram's dev accounts or when the app config's `news_feed_enabled` is true; Telegram-iOS 13.5, our core,
+  and the server moved to `news_feed` (`enabled`: every account, `premium`: Telegram Premium accounts, `disabled` or
+  missing: nobody), so after the 13.3.0 update the tab, Add to News and the For You feed were hidden on every regular
+  account. The Mac now follows the 13.5 rule (`packages/NewsUI/Sources/NewsUI/NewsFeedConfiguration.swift` ported
+  from `NewsFeedSupport`): the tab follows the app config and the account's Premium status
+  (`MainViewController` combines both), the chat's Add to News uses the same rule, For You is no longer limited to dev
+  accounts (`isNewsFeedServerAvailable` removed), and the AI assistant's News tools use the same rule
+  (`LocalAgentNewsAvailability.serverAvailable(newsFeed:isPremium:)`). Tests: `NewsFeedConfigurationTests` (iOS
+  `NewsFeedSupportTests` cases), `LocalAgentActionTests.testNewsWithoutTheServerFeed`.
+
 - **Every package test of the 13.3.0 merge runs on this Mac (2026-12-04, after the release)**. Test environment:
   `tg test` also passes the MIME table (`NANOGRAM_TEST_MIME_TYPES`, read by TelegramTheme only when the app bundle
   has none); Translate declares its NanogramDebug dependency (it imported it undeclared); MediaDecodeXPC's video
