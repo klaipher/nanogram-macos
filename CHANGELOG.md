@@ -4,6 +4,33 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Package test runners for PeerModerationUI and PollResultsUI** (after the release): `swift test` spends more than
+  30 minutes planning these two graphs, so they run through their Xcode schemes like PeerInfoUI
+  (`Tests/run-tests.sh`).
+
+## 13.3.0 (202612041219) — 2026-12-04
+
+Source: `nanogram/sync-13.5` @ 91e3ab8a (reaches `nanogram/integration` through the pre-push gate after the release) ·
+core `klaipher/nanogram` @ de312503f5 · tgcalls 118958d5 · webrtc 648e2a55 · twidget 8a76284b · widget-sandbox 204de742.
+Artifacts: `Nanogram-13.3.0-202612041219.dmg` (Developer ID, notarized and stapled, app submission 02076f24, dmg
+submission 0d335ffd; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612041219-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed no); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612041219 (Latest; the latest/download appcast
+serves 202612041219).
+Changes since 13.2.0 (202612011654, 257079ae): `git log 257079ae..91e3ab8a` (126 commits): Telegram for macOS 13.3.0
+(580fadbd03, merged in f8b5d6f6), the core moved d65e7e1acf -> de312503f5 (Telegram-iOS 13.5 and the iOS performance
+round), tgcalls 6c3020a6 -> 118958d5 and webrtc 6107c2d6 -> 648e2a55 (WebRTC M159), the widget forks merged with
+Telegram's 13.3.0 versions, and the entries below.
+Public notes (short): based on Telegram for macOS 13.3 (context menus, reaction picker, Lockdown Mode, News, fixes);
+media, documents, animations and widgets open in separate protected processes; lower battery use and lighter sync;
+updated calling engine; voice message transcription on the Mac for every account.
+Verification: Debug direct build with buildcheck and editions (the gate's clean build), lint of the pushed lines,
+tooling tests, warnings at the baseline; package tests of the 13.3.0 merge mostly run (see the entries below; the
+remaining ones run in the pre-push gate); Release archive, buildcheck and direct edition checks, notarization;
+`spctl` accepted the dmg and the app; `stapler validate` ok. Not verified on a running app. Open: calls on the Mac have
+no Opus DRED and no reference engine (the Mac's tgcalls bridge); BoringSSL is linked into each image that uses it
+(hidden visibility); the canvas-gradient limit under Nova is Telegram's defect.
+
 - **Release archive: one App Shortcuts provider** (2026-12-04). Telegram's 13.3.0 `TelegramAgentShortcuts`
   (`Telegram-Mac/app/AgentScripting.swift`) and our `ChatAppShortcuts` were two `AppShortcutsProvider`s, which only
   the Release archive's App Intents metadata step refuses ("Only 1 'AppIntents.AppShortcutsProvider' conformance is
