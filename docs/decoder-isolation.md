@@ -4,6 +4,17 @@ Goal: parse untrusted sticker and emoji bytes in a separate, sandboxed process, 
 iMessage. A malicious sticker that corrupts memory or crashes a decoder then costs a helper process, not the app
 with its session keys and chats. Spec: security review 2026-11-04, "isolated decoding".
 
+**Status since 13.3.0: superseded, switch removed.** Telegram for macOS 13.3.0 renders Lottie in its
+`LottieRenderService` and decodes images (sticker WebP included) in its `ImageDecodeService`, always, so nothing in the
+app reads this helper any more. The "Isolated sticker decoding" switch (`decoding.isolatedXPC`), the
+`StickerImageDecodeHooks` seam and the app's `DecoderIsolation` client were removed in the 13.3.0 fix round. What remains,
+unused at run time: the `packages/NanogramDecoder` package and its tests, the `NanogramDecoderService/` XPC target and
+its entries in `Telegram.xcodeproj` (target, Embed XPC Services, package product of the `Telegram` target),
+`nanogram/entitlements/NanogramDecoder.entitlements`, the bundle id in `nanogram/Nanogram.xcconfig` and the entitlement
+settings in `nanogram/editions/*.xcconfig`, and the checks of the embedded `NanogramDecoder.xpc` in
+`tools/dev/nanogram/editions.py`, `test_platform_hardening.py` and `test_release.py`. The rest of this page describes the
+milestone as it shipped before 13.3.0.
+
 ## What ships in this milestone
 
 | Piece | Where |

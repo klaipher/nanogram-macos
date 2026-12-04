@@ -719,7 +719,7 @@ User choices are switches marked `.userFacing()`: they show on **Settings > Nano
 keep the same `nanogram.debug.<id>` keys, and are reset by that screen's Reset to Defaults. Currently:
 `search.operators` (Search, **on**: `from:`, `before:`, `after:`, `date:`, `type:` in chat search, see
 `docs/specs/search-operators.md`), `links.stripTracking` and `links.confirmTelegramLinks` (Links, off, see
-`docs/specs/link-hygiene.md`), `media.jpegWideGamut`, `media.systemPictureInPicture`, `decoding.isolatedXPC`,
+`docs/specs/link-hygiene.md`), `media.jpegWideGamut`, `media.systemPictureInPicture`,
 `translation.onDevice`, `voice.onDeviceTranscription`, `voice.enhancement`. Everything else in the table stays an experiment on the
 Developer screen.
 

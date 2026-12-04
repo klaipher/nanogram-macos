@@ -31,6 +31,7 @@ let package = Package(
         .package(name: "EmojiReplacements", path: "../EmojiReplacements"),
         .package(name: "AvatarUI", path: "../AvatarUI"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     ],
     targets: [
         .target(
@@ -66,6 +67,8 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 // tgcalls (reached through TelegramContext) needs rnnoise, which only the test bundle links.
                 .product(name: "rnoise", package: "rnoise"),
+                .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
+                .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
             ],
             path: "Tests/ChatHistoryModelTests"),
     ]

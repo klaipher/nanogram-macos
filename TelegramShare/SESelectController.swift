@@ -717,7 +717,7 @@ class ShareObject {
     
     private func prepareMedia(_ path: URL?, _ pasteData: Data? = nil) -> Signal<StandaloneMedia, NoError> {
         return Signal { subscriber in
-            let data = pasteData ?? (path != nil ? try? Data(contentsOf: path!) : nil)
+            let data = pasteData ?? path.flatMap { ShareAttachmentMedia.fileData(at: $0) }
             if let data = data {
                 let mimeType = path.map { MIMEType($0.path) } ?? "application/octet-stream"
                 let fileName = path?.lastPathComponent ?? "Unnamed.file"

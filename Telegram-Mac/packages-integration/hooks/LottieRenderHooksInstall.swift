@@ -2,8 +2,6 @@ import Cocoa
 import TelegramCore
 import TelegramMedia
 import TelegramMediaUtils
-import NanogramDebug
-import NanogramDecoder
 import LottieRenderXPC
 import DocumentXPC
 import ImageDecodeXPC
@@ -99,25 +97,6 @@ private func installIsolatedServiceLogs() {
     CodeHighlightClient.log = isolatedServiceLogLimiter.sink("CodeHighlightService")
 }
 
-enum DecoderIsolation {
-    static let optionId = "decoding.isolatedXPC"
-
-    static let debugOption = NanogramDebugOption.toggle(id: optionId, section: "Security", title: "Isolated sticker decoding", detail: "Animated stickers and emoji and sticker previews are decoded in a sandboxed helper process with no network or file access. If the helper crashes or stalls, decoding continues in the app. Default: off. Applies to stickers opened after the change.", defaultValue: false)
-
-    static var isEnabled: Bool {
-        return NanogramDebugSettings.shared.bool(optionId)
-    }
-
-    static let backend = IsolatedDecoderBackend(client: DecoderXPCClient())
-}
-
-private func makeCGImage(_ bitmap: DecodedBitmap) -> CGImage? {
-    guard let provider = CGDataProvider(data: bitmap.pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else {
-        return nil
-    }
-    return CGImage(width: bitmap.width, height: bitmap.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bitmap.bytesPerRow, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-}
-
 func installLottieRenderHooks() {
     installIsolatedServiceLogs()
     let log: (String) -> Void = { text in
@@ -128,19 +107,6 @@ func installLottieRenderHooks() {
         return makeAppLottieRenderer(json)
     }, makeRendererFromData: { data, fitzModifier, maximumOutputSize in
         return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
-    }))
-    StickerImageDecodeHooks.install(StickerImageDecodeHooks(decodeFitting: { data, pixelSize in
-        guard DecoderIsolation.isEnabled else {
-            return .notHandled
-        }
-        switch DecoderIsolation.backend.decodeImage(data, maxPixelSize: Int(max(pixelSize.width, pixelSize.height))) {
-        case let .decoded(bitmap):
-            return makeCGImage(bitmap).map { .image($0) } ?? .refused
-        case .refused:
-            return .refused
-        case .unavailable:
-            return .notHandled
-        }
     }))
 }
 

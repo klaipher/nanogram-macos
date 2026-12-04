@@ -377,10 +377,10 @@ public class Sender: NSObject {
                     
                     let dimension: CGFloat = FastSettings.photoDimension
                     
-                    if let imageSource = remoteImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) {
+                    if let imageData = isolatedImageData(contentsOf: URL(fileURLWithPath: path)), let imageSource = remoteImageSourceCreateWithData(imageData as CFData, nil) {
                         
                         let thumbnailOptions: [CFString: Any] = [kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: dimension, kCGImageSourceCreateThumbnailFromImageAlways: true]
-                        let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbnailOptions as CFDictionary)
+                        let image = SentPhotoThumbnail.wideGamutImage(data: imageData, maxPixelSize: dimension) ?? remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbnailOptions as CFDictionary)
                         
                         if let image = image {
                            

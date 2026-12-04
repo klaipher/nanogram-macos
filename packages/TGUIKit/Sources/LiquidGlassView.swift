@@ -796,7 +796,7 @@ struct LiquidGlassBorderKey: Equatable {
 
 enum GlassLayoutEngineHost {
     static func hostOwnEngine(_ view: NSView) {
-        #if !APP_STORE
+        #if !APP_STORE && !NANOGRAM_MAS
         let selector = NSSelectorFromString("_setWantsToHostAutolayoutEngine:")
         guard view.responds(to: selector) else {
             return

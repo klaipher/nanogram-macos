@@ -334,7 +334,7 @@ public class GalleryPageView : NSView {
 
 private final class PageController : NSPageController {
     
-    #if !APP_STORE
+    #if !APP_STORE && !NANOGRAM_MAS
     @objc(_updateTemplateImageCache) func skipTemplateImageCache() {
     }
     #endif
