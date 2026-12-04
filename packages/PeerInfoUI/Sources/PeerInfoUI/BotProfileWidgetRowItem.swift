@@ -35,6 +35,17 @@ enum BotProfileWidgetPhase: Equatable {
 }
 
 enum BotProfileWidgetPolicy {
+    static func widget(peer: Peer?, cachedData: CachedPeerData?, isEditing: Bool, apiAvailable: Bool = botProfileWidgetApiIsAvailable, widgetsEnabled: Bool = MessageWidgetsSwitch.isEnabled) -> BotProfileWidget? {
+        guard apiAvailable, widgetsEnabled, !isEditing, let user = peer as? TelegramUser, user.isBot else {
+            return nil
+        }
+        return (cachedData as? CachedUserData)?.botProfileWidget
+    }
+
+    static func showsPage(widget: BotProfileWidget?, showsInfo: Bool, miniAppsRule: LockdownMode.Rule = LockdownMode.effectiveRule(for: .miniApps, scope: .extended)) -> Bool {
+        return widget != nil && !showsInfo && miniAppsRule != .never
+    }
+
     static func menuItems(isSelf: Bool, isMuted: Bool, isBlocked: Bool, hasUsername: Bool, canInvite: Bool, showsInfo: Bool = false) -> [BotProfileWidgetMenuItem] {
         var items: [BotProfileWidgetMenuItem] = [showsInfo ? .viewWidget : .viewInfo, .openChat, .search]
         guard !isSelf else {

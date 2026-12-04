@@ -11,8 +11,21 @@ import SelectPeersUI
 import AlertsUI
 import LockdownMode
 import ChatUI
+import HTMLBubbles
 
 extension PeerInfoController {
+    func observeBotProfileWidgetSwitch() {
+        let observer = NotificationCenter.default.addObserver(forName: MessageWidgetsSwitch.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.peer.isBot else {
+                return
+            }
+            self._userArguments?.updateInfoState { $0 }
+        }
+        botProfileWidgetSwitchDisposable.set(ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        })
+    }
+
     func refreshBotProfileWidgetChrome() {
         guard isLoaded() else {
             return
@@ -22,11 +35,11 @@ extension PeerInfoController {
         let cached = peerView?.cachedData as? CachedUserData
         let infoState = _userArguments.state as? UserInfoState
         var widget: BotProfileWidget?
-        if botProfileWidgetApiIsAvailable, let user, user.isBot, threadInfo == nil, state != .Edit, infoState?.editingState == nil {
-            widget = cached?.botProfileWidget
+        if threadInfo == nil, state != .Edit {
+            widget = BotProfileWidgetPolicy.widget(peer: user, cachedData: cached, isEditing: infoState?.editingState != nil)
         }
         let hasWidget = widget != nil
-        let shown = hasWidget && infoState?.showsBotInfo != true && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never
+        let shown = BotProfileWidgetPolicy.showsPage(widget: widget, showsInfo: infoState?.showsBotInfo == true)
         let title: (title: String, status: String?)? = shown ? user.map { ($0.displayTitle, $0.addressName.flatMap { "@" + $0 }) } : nil
         let changed = shown != (botProfileWidgetTitle != nil) || title?.title != botProfileWidgetTitle?.title || title?.status != botProfileWidgetTitle?.status
         botProfileWidgetTitle = title
@@ -151,7 +164,7 @@ extension PeerInfoController {
     }
 
     private func botProfileWidgetMenu() -> ContextMenu? {
-        guard let peerView = self.peerView.with({ $0 }), let user = peerViewMainPeer(peerView) as? TelegramUser else {
+        guard let peerView = self.peerView.with({ $0 }), let user = peerViewMainPeer(peerView) as? TelegramUser, BotProfileWidgetPolicy.widget(peer: user, cachedData: peerView.cachedData, isEditing: (_userArguments?.state as? UserInfoState)?.editingState != nil) != nil else {
             return nil
         }
         let cached = peerView.cachedData as? CachedUserData

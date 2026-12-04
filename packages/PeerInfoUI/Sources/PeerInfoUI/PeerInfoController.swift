@@ -926,6 +926,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     var botProfileWidgetChatDisposable: MetaDisposable?
     var botProfileWidgetChatIsEmpty: Bool?
     var botProfileWidgetIsStarting = false
+    let botProfileWidgetSwitchDisposable = MetaDisposable()
     
     private var argumentsAction: DisposableSet = DisposableSet()
     var disposable:MetaDisposable = MetaDisposable()
@@ -1280,6 +1281,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
         peerInputActivitiesDisposable.dispose()
         argumentsAction.dispose()
         botProfileWidgetChatDisposable?.dispose()
+        botProfileWidgetSwitchDisposable.dispose()
         window?.removeAllHandlers(for: self)
         profileAvatarMorph?.cancel()
     }
@@ -2047,6 +2049,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             }
 
         }))
+        observeBotProfileWidgetSwitch()
         
      
         genericView.tableView.setScrollHandler { position in

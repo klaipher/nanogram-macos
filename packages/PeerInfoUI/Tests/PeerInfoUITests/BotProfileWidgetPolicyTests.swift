@@ -1,6 +1,8 @@
 import XCTest
+import Postbox
 import TelegramCore
 import WidgetSandbox
+import HTMLBubbles
 @testable import PeerInfoUI
 @testable import LockdownMode
 
@@ -31,6 +33,62 @@ final class BotProfileWidgetPolicyTests: XCTestCase {
 
     private func widget(payload: Data = Data([1]), canQuery: Bool = false, backgroundQuery: Bool = false, chatData: Data? = nil, publicData: Data? = nil) -> BotProfileWidget {
         return BotProfileWidget(canQuery: canQuery, backgroundQuery: backgroundQuery, payload: payload, publicData: publicData, publicDataHash: nil, chatData: chatData)
+    }
+
+    private func user(isBot: Bool) -> TelegramUser {
+        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), accessHash: nil, firstName: "Bot", lastName: nil, username: "widget_bot", phone: nil, photo: [], botInfo: isBot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    }
+
+    private func cachedData(widget: BotProfileWidget?) -> CachedUserData {
+        return CachedUserData().withUpdatedBotProfileWidget(widget)
+    }
+
+    func testWidgetSwitchOffKeepsTheNormalBotProfile() {
+        let cached = cachedData(widget: widget())
+        let found = BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: false, apiAvailable: true, widgetsEnabled: false)
+        XCTAssertNil(found)
+        XCTAssertFalse(BotProfileWidgetPolicy.showsPage(widget: found, showsInfo: false, miniAppsRule: .allow))
+    }
+
+    func testWidgetSwitchOnOpensTheWidgetPage() {
+        let payload = widget(payload: Data([3]), canQuery: true)
+        let found = BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cachedData(widget: payload), isEditing: false, apiAvailable: true, widgetsEnabled: true)
+        XCTAssertEqual(found, payload)
+        XCTAssertTrue(BotProfileWidgetPolicy.showsPage(widget: found, showsInfo: false, miniAppsRule: .allow))
+        XCTAssertTrue(BotProfileWidgetPolicy.showsPage(widget: found, showsInfo: false, miniAppsRule: .ask))
+        XCTAssertFalse(BotProfileWidgetPolicy.showsPage(widget: found, showsInfo: true, miniAppsRule: .allow))
+        XCTAssertFalse(BotProfileWidgetPolicy.showsPage(widget: found, showsInfo: false, miniAppsRule: .never))
+    }
+
+    func testWidgetPageNeedsABotWithAWidgetOutsideEditingAndTheApi() {
+        let cached = cachedData(widget: widget())
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: true, apiAvailable: true, widgetsEnabled: true))
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: false, apiAvailable: false, widgetsEnabled: true))
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: false), cachedData: cached, isEditing: false, apiAvailable: true, widgetsEnabled: true))
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cachedData(widget: nil), isEditing: false, apiAvailable: true, widgetsEnabled: true))
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: nil, isEditing: false, apiAvailable: true, widgetsEnabled: true))
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: nil, cachedData: cached, isEditing: false, apiAvailable: true, widgetsEnabled: true))
+        XCTAssertFalse(BotProfileWidgetPolicy.showsPage(widget: nil, showsInfo: false, miniAppsRule: .allow))
+    }
+
+    func testWidgetPageFollowsNanogramsMessageWidgetSwitchByDefault() {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: MessageWidgetsSwitch.defaultsKey)
+        defer {
+            if let previous {
+                defaults.set(previous, forKey: MessageWidgetsSwitch.defaultsKey)
+            } else {
+                defaults.removeObject(forKey: MessageWidgetsSwitch.defaultsKey)
+            }
+        }
+        let payload = widget()
+        let cached = cachedData(widget: payload)
+        defaults.removeObject(forKey: MessageWidgetsSwitch.defaultsKey)
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: false, apiAvailable: true))
+        MessageWidgetsSwitch.setEnabled(true, in: defaults)
+        XCTAssertEqual(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: false, apiAvailable: true), payload)
+        MessageWidgetsSwitch.setEnabled(false, in: defaults)
+        XCTAssertNil(BotProfileWidgetPolicy.widget(peer: user(isBot: true), cachedData: cached, isEditing: false, apiAvailable: true))
     }
 
     func testMenuKeepsTheDestructiveItemLast() {

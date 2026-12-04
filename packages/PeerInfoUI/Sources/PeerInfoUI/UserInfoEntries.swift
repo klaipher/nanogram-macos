@@ -2951,7 +2951,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
     
     let editing = state.editingState != nil
 
-    if botProfileWidgetApiIsAvailable, !editing, !state.showsBotInfo, LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, let botPeer = peerViewMainPeer(view) as? TelegramUser, botPeer.isBot, let widget = (view.cachedData as? CachedUserData)?.botProfileWidget {
+    if let widget = BotProfileWidgetPolicy.widget(peer: peerViewMainPeer(view), cachedData: view.cachedData, isEditing: editing), BotProfileWidgetPolicy.showsPage(widget: widget, showsInfo: state.showsBotInfo) {
         return [UserInfoEntry<Context>.botProfileWidget(sectionId: sectionId, widget: widget, viewType: .singleItem)]
     }
 
