@@ -4,6 +4,28 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.3.0 (202612042034) — 2026-12-04
+
+Source: `nanogram/sync-13.5` @ 6fbf5f52 (reaches `nanogram/integration` through the pre-push gate after the release) ·
+core, tgcalls, webrtc and widget pins as in 202612041219.
+Artifacts: `Nanogram-13.3.0-202612042034.dmg` (Developer ID, notarized and stapled, app submission c1513c33, dmg
+submission 8bc373a3; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612042034-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed no); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612042034 (Latest; the latest/download appcast
+serves 202612042034).
+Changes since 202612041828 (627692ef): `git log 627692ef..6fbf5f52`: the audit fixes below (56f8afe5..8721ec48) and
+the records.
+Public notes (short): more reliable updates (restarts into the new version on its own); accurate unread mention,
+reaction and poll badges; News For You keeps its newest posts and topic choice works; "Enhance voice messages" and
+Apple on-device transcription work again; bot profiles no longer open empty; sharing large files uses far less memory;
+wide colour kept in photos sent from files; a Stars top-up when a paid message lacks Stars.
+Verification: Debug direct build (buildcheck, editions); `tools/dev/tests/run.sh` (610 and 276 tests, OK); package
+tests of every changed package: NanogramKit, ChatHistoryModel, ChatListUI, ChatUI, GalleryUI, MediaDecodeXPC, NewsUI,
+TelegramMedia and TelegramMediaUtils passed with every new test; TGUIKit and PeerInfoUI failed only in window-server
+tests (link hover, menu lifecycle, render and lighting captures) while the screen was locked (`IOConsoleLocked`), with
+no TGUIKit change that reaches the tests; Release archive, buildcheck and direct edition checks, notarization; `spctl`
+accepted the dmg and the app. Not verified on a running app.
+
 - **Fixes from the audit of the 13.3.0 merge on the 13.5 core (2026-12-04)**. A five-lens audit (app-config keys, build
   conditions, ported logic, lost Nanogram changes, release-note claims), each finding checked by an adversarial
   verifier, confirmed 16 defects; 15 are fixed here (commits 56f8afe5..8721ec48), one is open (below).
