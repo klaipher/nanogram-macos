@@ -133,6 +133,7 @@ class Runner(Protocol):
     def configure(self) -> None: ...
     def headers_synced(self) -> bool: ...
     def sync_headers(self) -> None: ...
+    def litehtml_parser(self) -> None: ...
     def write_stamp(self, unit: str, stamp: str) -> None: ...
     def store(self, unit: str, key: str, stamp: str) -> None: ...
     def prune(self, keep: set[str]) -> None: ...
@@ -186,8 +187,10 @@ def run(root: Path, use_cache: bool, runner: Runner) -> Summary:
     if configured:
         runner.configure()
         stamps = runner.stamps()
-    elif any(status != "current" for status in statuses.values()) or not runner.headers_synced():
-        runner.sync_headers()
+    else:
+        if any(status != "current" for status in statuses.values()) or not runner.headers_synced():
+            runner.sync_headers()
+        runner.litehtml_parser()
     keys = {unit: cache_key(stamp, rust) for unit, stamp in stamps.items()}
     if use_cache:
         for unit in UNITS:
@@ -260,6 +263,13 @@ class RealRunner:
     def sync_headers(self) -> None:
         for source, dest in self.fwcache.header_pairs(self.root):
             self._run(["sh", str(self.root / "scripts" / "sync-headers.sh"), str(source), str(dest)], "header sync")
+
+    def litehtml_parser(self) -> None:
+        """configure_frameworks.sh builds twidget's LiteHTMLParser.xcframework after its library loop; it is no unit
+        here, so it is built (or found up to date by its own stamp) when that script does not run. SwiftPM cannot load
+        twidget without it."""
+        self._run(["sh", str(self.root / "scripts" / "time-step.sh"), "litehtml-parser",
+                   "sh", str(self.root / "core-xprojects" / "litehtml-parser" / "build.sh")], "litehtml parser")
 
     def write_stamp(self, unit: str, stamp: str) -> None:
         if outputs_present(self.outputs[unit]):
