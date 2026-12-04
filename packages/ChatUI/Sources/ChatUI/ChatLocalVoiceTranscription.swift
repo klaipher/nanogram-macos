@@ -45,6 +45,16 @@ func decodeVoiceTranscriptionPCM(path: String, isCancelled: () -> Bool) -> [Floa
     return nil
 }
 
+func transcribeLeasedVoice(_ data: MediaResourceData, transcribe: (String) -> Signal<String?, NoError>) -> Signal<String?, NoError> {
+    guard let lease = data.lease(fileName: "voice.ogg") else {
+        return .single(nil)
+    }
+    return transcribe(lease.path)
+    |> afterDisposed {
+        lease.release()
+    }
+}
+
 private func voiceTranscriptionPath(account: Account, message: Message, file: TelegramMediaFile) -> Signal<String?, NoError> {
     if let resource = file.resource as? LocalFileReferenceMediaResource {
         return .single(resource.localFilePath)

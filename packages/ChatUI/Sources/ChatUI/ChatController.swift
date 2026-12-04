@@ -2904,6 +2904,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     private let updateFontSizeDisposable:MetaDisposable = MetaDisposable()
     private let loadFwdMessagesDisposable:MetaDisposable = MetaDisposable()
     private let chatUnreadMentionCountDisposable:MetaDisposable = MetaDisposable()
+    private let messageCounterThreadsDisposable = MetaDisposable()
+    private lazy var visibleMessageCounters = VisibleMessageCounters(viewTracker: self.context.account.viewTracker)
     private let navigationActionDisposable:MetaDisposable = MetaDisposable()
     private let messageIndexDisposable: MetaDisposable = MetaDisposable()
     private let dateDisposable:MetaDisposable = MetaDisposable()
@@ -9101,8 +9103,11 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     let signal = mediaBox.resourceData(file.resource)
                     |> filter { $0.complete }
                     |> take(1)
+                    |> deliverOn(Queue.concurrentDefaultQueue())
                     |> mapToSignal { data -> Signal<Bool, NoError> in
-                        return LocalAudioTranscription.shared.transcribe(path: data.path, localeIdentifiers: languages)
+                        return transcribeLeasedVoice(data, transcribe: { path in
+                            return LocalAudioTranscription.shared.transcribe(path: path, localeIdentifiers: languages)
+                        })
                         |> mapToSignal { text -> Signal<Bool, NoError> in
                             guard let text = text else {
                                 return .single(false)
@@ -9327,7 +9332,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     return
                 }
                 let menu = ContextMenu()
-                if context.appConfiguration.getBoolValue("wallet_available", orElse: false) {
+                if chatWalletIsAvailable(context) {
                     menu.addItem(ContextMenuItem(strings().chatControllerSendMoney, handler: resolved.send, itemImage: MenuAnimation.menu_gram.value))
                 }
                 menu.addItem(ContextMenuItem(strings().chatControllerCopyAddress, handler: {
@@ -10817,6 +10822,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             var previousCounts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32)?
             weak var previousCountsTheme: TelegramPresentationTheme?
             let hidesCounters = self.chatInteraction.hiddenChatsFloor != nil
+            self.messageCounterThreadsDisposable.set((chatLocationValue |> deliverOnMainQueue).start(next: { [weak self] location in
+                self?.visibleMessageCounters.update(threads: chatMessageCounterThreads(location: location, hidesCounters: hidesCounters))
+            }))
             self.chatUnreadMentionCountDisposable.set(combineLatest(queue: .mainQueue(), unseenPersonalMessages, unreadCount).start(next: { [weak self] count, unreadCount in
                 let counts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32) = hidesCounters ? (mentions: 0, reactions: 0, pollVotes: 0, scroller: 0) : (mentions: count.mentionCount, reactions: count.reactionCount, pollVotes: count.pollVoteCount, scroller: Int32(unreadCount))
                 if let previous = previousCounts, previous == counts, previousCountsTheme === theme {
@@ -12907,6 +12915,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         context.addRecentlyUsedPeer(peerId: chatInteraction.peerId)
         loadFwdMessagesDisposable.dispose()
         chatUnreadMentionCountDisposable.dispose()
+        messageCounterThreadsDisposable.dispose()
         navigationActionDisposable.dispose()
         messageIndexDisposable.dispose()
         dateDisposable.dispose()
@@ -13164,6 +13173,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        visibleMessageCounters.disappeared()
         isAnalyticsVisible = false
         resetReadingSpace()
         DispatchQueue.main.async { [weak self] in
@@ -13347,6 +13357,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
 
         historyVisibilityObserver.window = genericView.window
+        visibleMessageCounters.appeared(in: genericView)
         isPushedGlobalBackground = true
         updateBubblesBackButton()
         
@@ -13373,6 +13384,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         |> deliverOnMainQueue).start(next: { [weak self] code in
             guard let self else { return }
             let failure = ChatSendFailure(code: code, peer: self.chatInteraction.presentation.mainPeer)
+            if failure.opensStarsTopUp, let price = self.chatInteraction.presentation.sendPaidMessageStars {
+                context.starsContext.load(force: true)
+                if !hasModals(context.window) {
+                    FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, price.value, self.chatInteraction.captureAnalyticsContext())
+                }
+                return
+            }
             if failure.offersSpamBot {
                 verifyAlert_button(for: context.window, header: strings().alertSendErrorHeader, information: failure.text, cancel: "", option: strings().genericErrorMoreInfo, successHandler: { [weak self] confirm in
                     guard let self, case .thrid = confirm else { return }

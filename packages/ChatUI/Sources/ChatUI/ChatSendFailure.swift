@@ -9,10 +9,12 @@ struct ChatSendFailure {
     let text: String
     let offersSpamBot: Bool
     let allowsRetry: Bool
+    let opensStarsTopUp: Bool
 
     init(code: String, peer: Peer?) {
         let reason = sendMessageReasonForError(code)
         self.offersSpamBot = reason == .flood || reason == .publicBan
+        self.opensStarsTopUp = reason == .starsBalanceTooLow
         switch reason {
         case .flood:
             self.text = strings().chatSendMessageErrorFlood
@@ -43,9 +45,7 @@ struct ChatSendFailure {
         case .nonPremiumMessagesForbidden:
             self.text = strings().chatSendMessageErrorNonPremiumForbidden(peer?.compactDisplayTitle ?? "")
         case .starsBalanceTooLow:
-            // The 13.5 core's reason for a paid message the Stars balance no longer covers; the Mac has no string of
-            // its own for it yet.
-            self.text = strings().chatSendFailureGeneric
+            self.text = strings().starListSpendTopupUnavailable
         case nil:
             switch code {
             case "CHAT_RESTRICTED", "CHAT_WRITE_FORBIDDEN":

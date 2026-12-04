@@ -261,6 +261,49 @@ class MasWalletGateTests(unittest.TestCase):
                     offenders.append(f"{path.relative_to(self.ROOT)}:{number}")
         self.assertEqual(offenders, [])
 
+    PACKAGES = ROOT / "packages"
+    CHAT_UI = PACKAGES / "ChatUI" / "Sources" / "ChatUI"
+    WALLET_FLAG = 'getBoolValue("wallet_available"'
+    EDITION_GATES = ("chatWalletIsAvailable", "walletContext", "hasWallet")
+    OPEN_OUTSIDE_CHAT_UI = {
+        "packages/PasscodeUI/Sources/PasscodeUI/PasscodeSettingsViewController.swift",
+        "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift",
+        "packages/StarsUI/Sources/StarsUI/Star_ListScreen.swift",
+    }
+
+    def ungated_wallet_flag_reads(self):
+        offenders = set()
+        for root in (self.APP, self.PACKAGES):
+            for path in root.rglob("*.swift"):
+                if path.is_symlink() or not path.is_file() or "Tests" in path.relative_to(self.ROOT).parts:
+                    continue
+                for line in path.read_text(errors="replace").splitlines():
+                    if self.WALLET_FLAG in line and not any(gate in line for gate in self.EDITION_GATES):
+                        offenders.add(path.relative_to(self.ROOT).as_posix())
+        return offenders
+
+    def test_chat_wallet_gate_needs_a_wallet_context(self):
+        """MAS creates no WalletContext, so a wallet context is the edition-aware check ChatUI can ask."""
+        source = (self.CHAT_UI / "ChatInputAttachView.swift").read_text()
+        self.assertRegex(source, r"func chatWalletIsAvailable\(_ context: any AccountContextProtocol\) -> Bool \{\s*"
+                                 r"return context\.appConfiguration\.getBoolValue\(\"wallet_available\", orElse: false\) "
+                                 r"&& ChatInputUIHooks\.shared\.walletHooks\.walletContext\(context\) != nil\s*\}")
+
+    def test_chat_wallet_entry_points_ask_the_edition_aware_check(self):
+        attach = (self.CHAT_UI / "ChatInputAttachView.swift").read_text()
+        self.assertRegex(attach, r"if #available\(macOS 10\.15, \*\), !isAssistant, chatWalletIsAvailable\(context\), chatMode != \.scheduled")
+        menu = (self.CHAT_UI / "ChatMessageMenuItems.swift").read_text()
+        self.assertRegex(menu, r"case let \.gramTransfer\(_, peerAddress, _, _, _, _\) = action\.action, chatWalletIsAvailable\(context\),")
+        controller = (self.CHAT_UI / "ChatController.swift").read_text()
+        self.assertRegex(controller, r"if chatWalletIsAvailable\(context\) \{\s*menu\.addItem\(ContextMenuItem\(strings\(\)\.chatControllerSendMoney")
+
+    def test_wallet_flag_is_read_only_behind_the_edition_gate(self):
+        """A direct wallet_available read shows wallet UI in MAS. The reads still open outside ChatUI are listed in
+        OPEN_OUTSIDE_CHAT_UI; each leaves the set once it asks the edition gate."""
+        offenders = self.ungated_wallet_flag_reads()
+        self.assertEqual({path for path in offenders if path.startswith("packages/ChatUI/")}, set())
+        self.assertEqual(offenders, self.OPEN_OUTSIDE_CHAT_UI)
+
 
 class ContainerMigrationTests(unittest.TestCase):
     """The unsandboxed direct builds kept preferences and caches under ~/Library; the sandboxed app finds them in its

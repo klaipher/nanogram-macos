@@ -27,6 +27,11 @@ import StarsUI
 import HiddenChats
 
 @available(macOS 10.15, *)
+func chatWalletIsAvailable(_ context: any AccountContextProtocol) -> Bool {
+    return context.appConfiguration.getBoolValue("wallet_available", orElse: false) && ChatInputUIHooks.shared.walletHooks.walletContext(context) != nil
+}
+
+@available(macOS 10.15, *)
 func showWalletSendMoney(chatInteraction: ChatInteraction, user: TelegramUser, flyIntoChat: Bool, morphSource: (() -> NSView?)? = nil) {
     showWalletSendMoney(chatInteraction: chatInteraction, recipient: .peer(user), flyIntoChat: flyIntoChat, morphSource: morphSource)
 }
@@ -316,7 +321,7 @@ public final class ChatInputAttachButton: View, MorphHoldObserving {
                     }
                 }
 
-                if #available(macOS 10.15, *), !isAssistant, context.appConfiguration.getBoolValue("wallet_available", orElse: false), chatMode != .scheduled, let user = peer as? TelegramUser,
+                if #available(macOS 10.15, *), !isAssistant, chatWalletIsAvailable(context), chatMode != .scheduled, let user = peer as? TelegramUser,
                    user.canBeDirectRecipient(accountPeerId: context.peerId) {
                     items.append(ContextMenuItem(strings().chatInputAttachViewMoney, handler: { [weak self] in
                         showWalletSendMoney(chatInteraction: chatInteraction, user: user, flyIntoChat: true, morphSource: { [weak self] in self?.button })

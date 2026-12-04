@@ -5,6 +5,16 @@ import Postbox
 import TelegramCore
 import TelegramContext
 import TelegramMediaUtils
+import LockdownMode
+
+enum ChatMediaPromiseDrag {
+    static func isAllowed(lockdownRule: LockdownMode.Rule?) -> Bool {
+        guard let lockdownRule else {
+            return true
+        }
+        return lockdownRule == .allow
+    }
+}
 
 enum ChatMediaPromiseNaming {
     static func fileType(mimeType: String?) -> String {
@@ -134,14 +144,14 @@ final class ChatMediaFilePromise: NSObject, NSFilePromiseProviderDelegate, @unch
                 return
             }
             _ = received.swap(true)
-            let path = data.path
+            let path = data.storagePath
             self.queue.addOperation { [weak self] in
                 do {
                     let manager = FileManager.default
                     if manager.fileExists(atPath: url.path) {
                         try manager.removeItem(at: url)
                     }
-                    try manager.copyItem(atPath: path, toPath: url.path)
+                    try MediaBoxContent.copyItem(atPath: path, toPath: url.path)
                     self?.finish(nil)
                 } catch {
                     self?.finish(error)

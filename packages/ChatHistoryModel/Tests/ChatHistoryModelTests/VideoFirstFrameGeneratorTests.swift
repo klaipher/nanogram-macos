@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import CoreVideo
+import Postbox
 import SwiftSignalKit
 @testable import TelegramMediaUtils
 
@@ -68,6 +69,27 @@ final class VideoFirstFrameGeneratorTests: XCTestCase {
         let url = try writeClip(side: 200, fileType: .mov, pathExtension: nil)
         let image = await VideoFirstFrameGenerator.firstFrame(path: url.path, maxSize: CGSize(width: 800, height: 800), mimeType: "video/mp4")
         XCTAssertNotNil(image)
+    }
+
+    func testFirstFrameOfEncryptedMediaBoxFile() async throws {
+        let clip = try writeClip(side: 240, fileType: .mp4, pathExtension: nil)
+        let plaintext = try Data(contentsOf: clip)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("encrypted-frame-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        created.append(directory)
+        let mediaBox = MediaBox(basePath: directory.path, isMainProcess: false)
+        let key = try XCTUnwrap(MediaBoxEncryptionKey(id: 1, key: Data((0 ..< 32).map { UInt8($0) &* 3 &+ 11 })))
+        mediaBox.encryptionKeyProvider = { key }
+        mediaBox.encryptWrites = true
+        let path = directory.appendingPathComponent("video-resource").path
+        XCTAssertTrue(MediaBoxContent.write(plaintext, to: path))
+        XCTAssertTrue(MediaBoxContent.isEncrypted(path: path))
+
+        let image = await VideoFirstFrameGenerator.firstFrame(path: path, maxSize: CGSize(width: 800, height: 800), mimeType: "video/mp4")
+
+        XCTAssertEqual(image?.width, 240)
+        XCTAssertEqual(image?.height, 240)
+        withExtendedLifetime(mediaBox) {}
     }
 
     func testMissingFileGivesNil() async {

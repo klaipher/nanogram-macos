@@ -2,9 +2,39 @@ import XCTest
 import AppKit
 import Postbox
 import SwiftSignalKit
+import LockdownMode
 @testable import ChatUI
 
 final class ChatMediaFilePromiseTests: XCTestCase {
+    func testPromiseDragIsAllowedOnlyWithoutALockdownFileRestriction() {
+        XCTAssertTrue(ChatMediaPromiseDrag.isAllowed(lockdownRule: nil))
+        XCTAssertTrue(ChatMediaPromiseDrag.isAllowed(lockdownRule: .allow))
+        XCTAssertFalse(ChatMediaPromiseDrag.isAllowed(lockdownRule: .ask))
+        XCTAssertFalse(ChatMediaPromiseDrag.isAllowed(lockdownRule: .never))
+    }
+
+    func testWritesThePlaintextOfEncryptedMedia() throws {
+        let dir = try makeTempDir()
+        let mediaBox = MediaBox(basePath: dir.appendingPathComponent("media").path, isMainProcess: false)
+        let key = try XCTUnwrap(MediaBoxEncryptionKey(id: 1, key: Data((0 ..< 32).map { UInt8($0) &* 5 &+ 1 })))
+        mediaBox.encryptionKeyProvider = { key }
+        mediaBox.encryptWrites = true
+        let source = dir.appendingPathComponent("media").appendingPathComponent("resource").path
+        let plaintext = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        XCTAssertTrue(MediaBoxContent.write(plaintext, to: source))
+        XCTAssertTrue(MediaBoxContent.isEncrypted(path: source))
+        let destination = dir.appendingPathComponent("out.bin")
+        try Data([9]).write(to: destination)
+        let data = Signal<MediaResourceData, NoError>.single(MediaResourceData(path: source, offset: 0, size: Int64(plaintext.count), complete: true))
+        let promise = ChatMediaFilePromise(fileName: "out.bin", data: data, fetch: nil)
+
+        let result = write(promise, to: destination)
+
+        XCTAssertNil(result.flatMap { $0 })
+        XCTAssertEqual(try Data(contentsOf: destination), plaintext)
+        withExtendedLifetime(mediaBox) {}
+    }
+
     func testFileTypeFromKnownMimeType() {
         XCTAssertEqual(ChatMediaPromiseNaming.fileType(mimeType: "image/jpeg"), "public.jpeg")
         XCTAssertEqual(ChatMediaPromiseNaming.fileType(mimeType: "video/mp4"), "public.mpeg-4")

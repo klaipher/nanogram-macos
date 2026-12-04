@@ -1,7 +1,10 @@
 import Foundation
 import AVFoundation
 import CoreGraphics
+import Postbox
 import SwiftSignalKit
+import TelegramMedia
+import UniformTypeIdentifiers
 
 /// Carries a reference that is only touched through thread-safe entry points, so the task closures
 /// below capture nothing but Sendable values.
@@ -21,6 +24,9 @@ public enum VideoFirstFrameGenerator {
 
     @available(macOS 14.0, *)
     static func makeAsset(path: String, mimeType: String) -> AVURLAsset {
+        if MediaBoxContent.isProtected(path: path) {
+            return mediaBoxAsset(path: path, pathExtension: UTType(mimeType: mimeType)?.preferredFilenameExtension ?? "mp4", mimeType: mimeType)
+        }
         return AVURLAsset(url: URL(fileURLWithPath: path), options: [AVURLAssetOverrideMIMETypeKey: mimeType])
     }
 

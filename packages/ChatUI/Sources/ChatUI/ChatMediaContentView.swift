@@ -428,7 +428,7 @@ public class ChatMediaContentView: Control, NSDraggingSource, NSPasteboardItemDa
     }
 
     public override func mouseDragged(with event: NSEvent) {
-        if ModernizationFlag.mediaFilePromiseDrag.isEnabled, !inDragging, acceptDragging {
+        if ModernizationFlag.mediaFilePromiseDrag.isEnabled, !inDragging, acceptDragging, ChatMediaPromiseDrag.isAllowed(lockdownRule: (media as? TelegramMediaFile).map { lockdownFileRule($0, scope: .extended) }) {
             let current = convert(event.locationInWindow, from: nil)
             guard abs(mouseDownPoint.x - current.x) > 10 || abs(mouseDownPoint.y - current.y) > 10 else {
                 return

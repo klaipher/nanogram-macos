@@ -958,6 +958,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     private lazy var chatListVisibilityObserver = WindowVisibilityObserver(onChange: { [weak self] visible in
         self?.chatListVisibility.set(visible)
     })
+    private lazy var visibleMessageCounters = VisibleMessageCounters(viewTracker: self.context.account.viewTracker)
     private let chatListAppliedOnce = Atomic<Bool>(value: false)
     private let recentViews = Atomic<ChatListRecentViewCache<ChatListFilter, ChatListViewUpdate>>(value: ChatListRecentViewCache(capacity: 4))
     private let folderSwitchSignpost = Atomic<PerformanceSignposts.OneShot?>(value: nil)
@@ -1648,7 +1649,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
                 return true
             })
             context.account.viewTracker.refreshStoryStatsForPeerIds(peerIds: refreshStoryPeerIds)
-
+            self?.updateVisibleMessageCounters()
         }))
         
         genericView.tableView.set(stickClass: ChatListRevealItem.self, handler: { _ in
@@ -1831,7 +1832,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         }
         
         self.afterTransaction(transition)
-                
+        self.updateVisibleMessageCounters()
+
         switch self.mode {
         case .folder:
             if self.genericView.tableView.isEmpty {
@@ -2054,6 +2056,8 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         super.viewDidAppear(animated)
         
         chatListVisibilityObserver.window = genericView.window
+        updateVisibleMessageCounters()
+        visibleMessageCounters.appeared(in: genericView)
         subContext?.load(force: true)
         
         let isLocked = ChatListUIHooks.shared.appPasslock() ?? .single(false)
@@ -2268,7 +2272,23 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         
         suggestAutoarchiveDisposable.set(nil)
     }
-    
+
+    public override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        visibleMessageCounters.disappeared()
+    }
+
+    private func updateVisibleMessageCounters() {
+        var threads: [MessageCounterThread] = []
+        genericView.tableView.enumerateVisibleItems(with: { item in
+            if let item = item as? ChatListRowItem, let thread = item.messageCounterThread {
+                threads.append(thread)
+            }
+            return true
+        })
+        visibleMessageCounters.update(threads: threads)
+    }
+
 //    override func getLeftBarViewOnce() -> BarView {
 //        return MajorBackNavigationBar(self, context: context, excludePeerId: context.peerId)
 //    }
