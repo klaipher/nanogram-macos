@@ -4,6 +4,21 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Build fixes found by the first combined build (2026-12-04)**:
+  - Nova: `core-xprojects/nova-engine/nova-engine/build.sh` makes `NovaEngineFFI.xcframework` again from the arm64
+    slice of the universal archive nova-safe's script builds (`xcodebuild -create-xcframework`, same headers,
+    `manifest.sha256` hashed again), because every native library of the Mac is arm64 only. `scripts/framework-inputs.sh`
+    (required outputs) and `tools/tests/widget-caps-lab/typecheck.py` name `macos-arm64` instead of
+    `macos-arm64_x86_64`.
+  - litehtml parser: `core-xprojects/litehtml-parser/build.sh` exits 0 when the pinned twidget has no `litehtml/html5`
+    and its Package.swift names no `LiteHTMLParser` (twidget a23d9781 parses with gumbo).
+  - Translate: after the 13.3 merge `packages/Translate/Package.swift` declared `TranslateTests` twice (upstream's and
+    ours), which SwiftPM refuses. Ours stays, the one with `NanogramDebug`.
+  - Wallet engine: `packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift` is generated again from the
+    pinned wallet-engine 44a8b4f. A doc comment there now reads `` `BoC` ``, which changes the UniFFI checksum of
+    `decode_ton_connect_sign_data_cell` (11477 -> 37375); with the old file the first wallet-engine call stops the
+    process (`apiChecksumMismatch` -> `fatalError`).
+
 - **Pins for the combined build (2026-12-04)**: tgcalls 33c4ceb1 -> da3494d0 (klaipher/tgcalls `nanogram`, the iOS pin:
   the group-call field-trials test follows `groupOpusDredAvailable()`), webrtc 62852ba3 -> 648e2a55 (klaipher/webrtc
   `nanogram`: 8d4a7d0f, the Opus encoder no longer aborts with a DRED-less libopus, then the Mac's M159 CMake lists and

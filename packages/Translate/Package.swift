@@ -24,7 +24,6 @@ let package = Package(
         .target(
             name: "Translate",
             dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
-        .testTarget(name: "TranslateTests", dependencies: ["Translate"], path: "Tests/TranslateTests"),
         .testTarget(name: "TranslateTests", dependencies: ["Translate", .product(name: "NanogramDebug", package: "NanogramDebug", condition: nil)], path: "Tests/TranslateTests"),
     ]
 )

@@ -5,7 +5,7 @@ import subprocess
 root = Path(__file__).resolve().parents[3]
 out = root / '.build/widget-caps-typecheck'
 out.mkdir(parents=True, exist_ok=True)
-common = ['xcrun', 'swiftc', '-target', 'x86_64-apple-macos10.13', '-module-cache-path', str(root / '.build/clang-cache'), '-I', str(out), '-swift-version', '5', '-I', str(root / 'third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework/macos-arm64_x86_64/Headers')]
+common = ['xcrun', 'swiftc', '-target', 'x86_64-apple-macos10.13', '-module-cache-path', str(root / '.build/clang-cache'), '-I', str(out), '-swift-version', '5', '-I', str(root / 'third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework/macos-arm64/Headers')]
 widget = root / 'third-party/widget-sandbox/packages/ios/Sources'
 render_build = root / '.build/widget-render/out/Intermediates.noindex'
 maps = render_build / 'GeneratedModuleMaps'
@@ -32,7 +32,7 @@ check('WidgetSandboxProtocol', sorted((widget / 'WidgetSandboxProtocol').glob('*
 check('WidgetSandbox', sorted((widget / 'WidgetSandbox').glob('*.swift')))
 resources = list((widget / 'WidgetSandboxResources').glob('*.swift')) + list(render_build.glob('WidgetSandbox.build/Debug/WidgetSandboxResources-t.build/DerivedSources/resource_bundle_accessor.swift'))
 check('WidgetSandboxResources', resources)
-check('WidgetSandboxNova', sorted((widget / 'WidgetSandboxNova').glob('*.swift')), ['-I', str(root / 'third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework/macos-arm64_x86_64/Headers')])
+check('WidgetSandboxNova', sorted((widget / 'WidgetSandboxNova').glob('*.swift')), ['-I', str(root / 'third-party/widget-sandbox/packages/nova-engine/NovaEngineFFI.xcframework/macos-arm64/Headers')])
 check('WidgetEngineXPC', sorted((root / 'packages/WidgetEngineXPC/Sources/WidgetEngineXPC').glob('*.swift')))
 check('WidgetRenderXPC', sorted((root / 'packages/WidgetRenderXPC/Sources/WidgetRenderXPC').glob('*.swift')))
 check('TwidgetRenderer', sorted((root / 'third-party/twidget/apple/Sources/TwidgetRenderer').glob('*.swift')), c_flags)

@@ -211,8 +211,8 @@ framework_required_outputs() {
             local PACKAGE_DIR="$1/third-party/widget-sandbox/packages/nova-engine"
             local XCFRAMEWORK="$PACKAGE_DIR/NovaEngineFFI.xcframework"
             printf '%s\n' "$BUILD_DIR/libnova_embed_ffi.a" "$PACKAGE_DIR/manifest.sha256" "$PACKAGE_DIR/BUILD_INFO" \
-                "$XCFRAMEWORK/Info.plist" "$XCFRAMEWORK/macos-arm64_x86_64/libnova_embed_ffi.a" \
-                "$XCFRAMEWORK/macos-arm64_x86_64/Headers/NovaEngineFFI/"{nova_engine.h,module.modulemap}
+                "$XCFRAMEWORK/Info.plist" "$XCFRAMEWORK/macos-arm64/libnova_embed_ffi.a" \
+                "$XCFRAMEWORK/macos-arm64/Headers/NovaEngineFFI/"{nova_engine.h,module.modulemap}
             ;;
         *) return 1 ;;
     esac

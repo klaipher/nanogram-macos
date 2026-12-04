@@ -49,4 +49,15 @@ ln -s "$ENGINE_CARGO_DIR" "$BUILD_DIR/target"
 
 CARGO="$CARGO_BIN" sh "$SOURCE_DIR/safe/embed/build-xcframework.sh" "$PACKAGE_DIR" "$BUILD_DIR"
 
+# Nanogram for macOS ships arm64 only (every native library is checked for it): nova's script makes a universal
+# archive, so the xcframework is made again from its arm64 slice, with the same headers and manifest.
+cp "$BUILD_DIR/libnova_embed_ffi-aarch64-apple-darwin.a" "$BUILD_DIR/libnova_embed_ffi.a"
+rm -rf "$PACKAGE_DIR/NovaEngineFFI.xcframework"
+xcodebuild -create-xcframework \
+    -library "$BUILD_DIR/libnova_embed_ffi.a" \
+    -headers "$BUILD_DIR/headers" \
+    -output "$PACKAGE_DIR/NovaEngineFFI.xcframework" >/dev/null
+(cd "$PACKAGE_DIR" && find NovaEngineFFI.xcframework -type f | LC_ALL=C sort | xargs shasum -a 256 > manifest.sha256)
+lipo -info "$BUILD_DIR/libnova_embed_ffi.a"
+
 echo "nova-engine artifacts updated in $PACKAGE_DIR"
