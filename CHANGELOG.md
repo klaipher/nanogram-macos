@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Release archive: one App Shortcuts provider** (2026-12-04). Telegram's 13.3.0 `TelegramAgentShortcuts`
+  (`Telegram-Mac/app/AgentScripting.swift`) and our `ChatAppShortcuts` were two `AppShortcutsProvider`s, which only
+  the Release archive's App Intents metadata step refuses ("Only 1 'AppIntents.AppShortcutsProvider' conformance is
+  allowed"); our Open Chat and Send Message shortcuts moved into Telegram's provider, so the app offers all four.
+
 - **Push gate fixes for the 13.3.0 merge (2026-12-04)**. Code highlighting fails an incomplete highlight again, as in
   Telegram's 13.3.0: moving `CodeHighlightXPC` to the shared libprisma (2285354a) lost Telegram's
   `PRISMA_PROPAGATE_HIGHLIGHT_FAILURE`, so a grammar that hit the depth cap returned partial colors and a pattern the

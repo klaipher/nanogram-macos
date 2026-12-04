@@ -12,14 +12,6 @@ struct NanogramAppIntentsPackage: AppIntentsPackage {
         return [ChatAppIntentsPackage.self]
     }
 }
-
-@available(macOS 14.0, *)
-struct ChatAppShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: OpenChatIntent(), phrases: ["Open a chat in \(.applicationName)"], shortTitle: "Open Chat", systemImageName: "bubble.left.and.bubble.right")
-        AppShortcut(intent: SendMessageIntent(), phrases: ["Send a message with \(.applicationName)"], shortTitle: "Send Message", systemImageName: "paperplane")
-    }
-}
 #endif
 
 private func firstValue<T>(_ signal: Signal<T, NoError>) async -> T? {

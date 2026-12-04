@@ -2,6 +2,7 @@ import Cocoa
 import Localization
 import AppIntents
 import LocalAgent
+import ChatAppIntents
 
 private func activeAgentContext() -> AccountContext? {
     return appDelegate?.currentContext
@@ -145,5 +146,7 @@ struct TelegramAgentShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskTelegramAgentIntent(), phrases: ["Ask \(.applicationName) agent"])
         AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
+        AppShortcut(intent: OpenChatIntent(), phrases: ["Open a chat in \(.applicationName)"], shortTitle: "Open Chat", systemImageName: "bubble.left.and.bubble.right")
+        AppShortcut(intent: SendMessageIntent(), phrases: ["Send a message with \(.applicationName)"], shortTitle: "Send Message", systemImageName: "paperplane")
     }
 }
