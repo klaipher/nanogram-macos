@@ -8,6 +8,9 @@ protocol NewsForYouFeedSource: AnyObject {
     var state: Signal<ForYouFeedContext.State, NoError> { get }
     func loadMore()
     func refresh()
+    func loadAbove()
+    func showTop()
+    func setReadingPosition(_ messageId: MessageId?)
 }
 
 protocol NewsAddedFeedSource: AnyObject {
@@ -19,6 +22,7 @@ protocol NewsAddedFeedSource: AnyObject {
     func reload()
     func markRead(upTo position: EngineFeedPosition)
     func markAllRead()
+    func flushRead()
 }
 
 extension NewsAddedFeedSource {
@@ -74,6 +78,10 @@ private final class VisibleAddedFeedSource: NewsAddedFeedSource {
     func markAllRead() {
         self.feed.markAllRead()
     }
+
+    func flushRead() {
+        self.feed.flushRead()
+    }
 }
 
 protocol NewsFeedService: AnyObject {
@@ -82,6 +90,7 @@ protocol NewsFeedService: AnyObject {
     func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError>
     func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError>
     func interestCategories() -> Signal<EngineInterestCategories?, NoError>
+    func refreshInterestCategories() -> Signal<Never, NoError>
     func setInterestCategories(ids: [Int32]) -> Signal<Never, NoError>
     func vote(_ vote: NewsPostVote, messageId: MessageId) -> Signal<Never, NoError>
     func reportEvent(_ action: EngineFeedAction, messageId: MessageId, surface: EngineFeedSurface, attribution: EngineFeedAttribution?, durationMs: Int32?, eventTime: Int32)
@@ -123,6 +132,10 @@ private final class EngineNewsFeedService: NewsFeedService {
 
     func interestCategories() -> Signal<EngineInterestCategories?, NoError> {
         return self.context.engine.feed.interestCategories()
+    }
+
+    func refreshInterestCategories() -> Signal<Never, NoError> {
+        return self.context.engine.feed.refreshInterestCategories()
     }
 
     func setInterestCategories(ids: [Int32]) -> Signal<Never, NoError> {

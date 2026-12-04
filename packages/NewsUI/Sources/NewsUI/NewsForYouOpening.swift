@@ -34,15 +34,16 @@ struct NewsForYouUnseenPosts {
         ids.removeAll()
     }
 
-    mutating func hasPostsAbove(rows: [AnyHashable], firstVisible: Int?, firstFullyVisible: Int?, atTop: Bool) -> Bool {
+    mutating func hasPostsAbove(rows: [AnyHashable], firstVisible: Int?, firstFullyVisible: Int?, atTop: Bool, above: [AnyHashable] = []) -> Bool {
         guard !ids.isEmpty else { return false }
-        if atTop {
+        if atTop && above.isEmpty {
             clear()
             return false
         }
-        ids.formIntersection(rows.prefix(firstFullyVisible ?? rows.count))
+        let rows = above + rows
+        ids.formIntersection(rows.prefix(firstFullyVisible.map { $0 + above.count } ?? rows.count))
         guard let firstVisible else { return false }
-        return !ids.isDisjoint(with: rows.prefix(firstVisible))
+        return !ids.isDisjoint(with: rows.prefix(firstVisible + above.count))
     }
 
     var isEmpty: Bool {

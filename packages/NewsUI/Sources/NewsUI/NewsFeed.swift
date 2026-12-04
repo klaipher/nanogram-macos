@@ -93,6 +93,7 @@ enum NewsFeedItem: Equatable {
 struct NewsForYouFeed: Equatable {
     var state: ForYouFeedContext.State
     var items: [NewsFeedItem]
+    var postIdsAbove: [String] = []
 
     var hasPosts: Bool {
         return items.contains(where: { item in
@@ -134,11 +135,13 @@ func newsPreviewMedia(_ message: Message) -> Media? {
     return nil
 }
 
-private func newsPostIdentity(_ entry: EngineFeedEntry) -> String {
+func newsPostIdentity(_ entry: EngineFeedEntry) -> String {
     if let groupingKey = entry.groupingKey {
         return "album_\(entry.peerId.toInt64())_\(groupingKey)"
     }
-    let first = entry.messageIds[0]
+    guard let first = entry.messageIds.first else {
+        return "post_\(entry.peerId.toInt64())_\(entry.position.id)"
+    }
     return "post_\(entry.peerId.toInt64())_\(first.namespace)_\(first.id)"
 }
 
@@ -193,24 +196,17 @@ func newsForYouFeed(service: any NewsFeedService, feed: any NewsForYouFeedSource
     |> map { state, resolved -> NewsForYouFeed in
         var items: [NewsFeedItem] = []
         var identities = Set<String>()
-        var hasInterests = false
-        for item in state.items {
+        for item in newsForYouItemsShowingInterests(state.items, hasBlockOutside: state.hasInterestsOutsideWindow) {
             switch item {
             case let .post(entry):
                 if let post = newsPost(entry: entry, resolved: resolved), identities.insert(post.identity).inserted {
                     items.append(.post(post))
                 }
             case .interests:
-                if !hasInterests {
-                    hasInterests = true
-                    items.append(.interests)
-                }
+                items.append(.interests)
             }
         }
-        if !hasInterests {
-            items.insert(.interests, at: 0)
-        }
-        return NewsForYouFeed(state: state, items: items)
+        return NewsForYouFeed(state: state, items: items, postIdsAbove: newsForYouPostIdentities(state.itemsAbove))
     }
 }
 

@@ -108,6 +108,7 @@ private struct NewsState: Equatable {
     var searchVisible = false
     var forYou: NewsForYouFeed?
     var forYouOpenBatch = 0
+    var forYouTopRequest = 0
     var added: NewsAddedFeed?
     var addedReadMark: EngineFeedPosition?
     var addedReposition: Int
@@ -412,7 +413,7 @@ private func newsBaseIdentity(_ stableId: AnyHashable) -> AnyHashable {
     return stableId
 }
 
-private func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool) -> TableUpdateTransition {
+private func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool, preservesDropsAbove: Bool = false) -> TableUpdateTransition {
     let (removed, inserted, updated) = proccessEntriesWithoutReverse(left, right: right) { entry -> TableRowItem in
         let item = entry.entry.item(arguments, initialSize: initialSize)
         _ = item.makeSize(initialSize.width)
@@ -438,7 +439,8 @@ private func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right:
         let keepsOrder = leftIds.filter { common.contains($0) } == rightIds.filter { common.contains($0) }
         let changes = (leftIds.count - common.count) + (rightIds.count - common.count)
         let prepended = (rightIds.firstIndex(where: { common.contains($0) }) ?? 0) > 0
-        if (!keepsOrder || prepended) && preservesPrepends {
+        let droppedAbove = preservesDropsAbove && newsRowsDroppedAbove(left: leftIds, right: rightIds)
+        if ((!keepsOrder || prepended) && preservesPrepends) || droppedAbove {
             state = .saveVisible(.upper, false)
             animated = false
         } else {
@@ -740,6 +742,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
     private let forYouDisposable = MetaDisposable()
     private let addedDisposable = MetaDisposable()
     private let interestsDisposable = MetaDisposable()
+    private let interestsRefreshDisposable = MetaDisposable()
     private let saveInterestsDisposable = MetaDisposable()
     private let searchReadyDisposable = MetaDisposable()
     private let searchLoadingDisposable = MetaDisposable()
@@ -753,6 +756,10 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
     private var forYouUnseenPosts = NewsForYouUnseenPosts()
     private var forYouPendingUnseen: [Int: Set<AnyHashable>] = [:]
     private var forYouRetryLoadMore = false
+    private var forYouWantsTop = false
+    private var forYouReadingPosition: MessageId?
+    private var forYouLoadAboveGate = NewsForYouLoadAboveGate()
+    private var addedReadFlush = NewsAddedReadFlush()
     private var tabsWithContent: Set<NewsTab> = []
     private var addedJumpInFlight = false
     private var addedSlideAwaitingSkeleton = false
@@ -900,6 +907,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 return current
             }
         }))
+        interestsRefreshDisposable.set(self.feedService.refreshInterestCategories().startStrict())
 
         let preloadPosts = statePromise.get()
         |> map { state -> [NewsPost] in
@@ -928,7 +936,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
               let feed = state.forYou, feed.state.didLoadSnapshot, let source = forYouFeed,
               forYouOpenRefresh == nil, pullToRefresh?.holds(forYouList.tableView) != true else { return }
         guard forYouOpening.shouldRefresh(hasPosts: feed.hasPosts, isRefreshing: feed.state.isRefreshing, now: Date().timeIntervalSince1970) else { return }
-        forYouOpenRefresh = (Set(forYouPostIds(feed)), false)
+        forYouOpenRefresh = (Set(forYouAllPostIds(feed)), false)
         source.refresh()
     }
 
@@ -936,6 +944,65 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         feed.items.compactMap { item -> AnyHashable? in
             if case let .post(post) = item { return post.identity }
             return nil
+        }
+    }
+
+    private func forYouAllPostIds(_ feed: NewsForYouFeed) -> [AnyHashable] {
+        return feed.postIdsAbove.map { AnyHashable($0) } + forYouPostIds(feed)
+    }
+
+    private func refreshForYouFromTop() {
+        forYouWantsTop = false
+        forYouReadingPosition = nil
+        forYouFeed?.setReadingPosition(nil)
+        forYouFeed?.showTop()
+        forYouFeed?.refresh()
+    }
+
+    private func scrollForYouToTop() {
+        guard isLoaded() else {
+            return
+        }
+        if stateValue.with({ $0.forYou?.state.itemsAbove.isEmpty == false }), let feed = forYouFeed {
+            forYouWantsTop = true
+            feed.showTop()
+        } else {
+            forYouList.tableView.scroll(to: .upOffset(true, 0))
+        }
+    }
+
+    private func loadAboveForYou() {
+        guard let feed = forYouFeed, let current = stateValue.with({ $0.forYou }) else {
+            return
+        }
+        noteForYouReadingPosition()
+        let firstItem = current.state.items.first.map { AnyHashable($0) }
+        if forYouLoadAboveGate.shouldAsk(hasItemsAbove: !current.state.itemsAbove.isEmpty, firstItem: firstItem, readingPosition: forYouReadingPosition) {
+            feed.loadAbove()
+        }
+    }
+
+    private func noteForYouReadingPosition() {
+        guard isLoaded(), let feed = forYouFeed, pullToRefresh?.holds(forYouList.tableView) != true, stateValue.with({ $0.reloading }) != .recommended else {
+            return
+        }
+        let tableView = forYouList.tableView
+        let topInset = tableView.contentInsets.top
+        let viewport = NSMakeRect(0, tableView.documentOffset.y + topInset, tableView.frame.width, tableView.frame.height - topInset)
+        var rows: [(index: Int, frame: CGRect)] = []
+        tableView.enumerateVisibleItems(with: { item in
+            if item is NewsPostRowItem {
+                rows.append((index: item.index, frame: tableView.rectOf(item: item)))
+            }
+            return true
+        })
+        guard let index = newsTopmostVisibleRowIndex(rows: rows, viewport: viewport), let item = tableView.optionalItem(at: index) as? NewsPostRowItem else {
+            return
+        }
+        let messageId = item.post.messageId
+        if messageId != forYouReadingPosition {
+            forYouReadingPosition = messageId
+            feed.setReadingPosition(messageId)
         }
     }
 
@@ -956,7 +1023,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 forYouOpenRefresh = refresh
             } else if refresh.sawRefreshing {
                 forYouOpenRefresh = nil
-                insertedPosts = newsForYouPrependedPostIds(forYouPostIds(feed), known: refresh.knownPosts)
+                insertedPosts = newsForYouPrependedPostIds(forYouAllPostIds(feed), known: refresh.knownPosts)
             }
         }
 
@@ -973,11 +1040,18 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 endsReload = true
             }
         }
+        let showsTop = forYouWantsTop && feed.state.itemsAbove.isEmpty
+        if showsTop {
+            forYouWantsTop = false
+        }
         updateState { current in
             var current = current
             current.forYou = feed
             if !insertedPosts.isEmpty {
                 current.forYouOpenBatch += 1
+            }
+            if showsTop {
+                current.forYouTopRequest += 1
             }
             if endsReload {
                 current.reloading = nil
@@ -1083,6 +1157,11 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         self.forYouReadTracking?.update(table: tracksFeed && tab == .recommended ? self.forYouList.tableView : nil, activity: activity)
         self.addedReadTracking?.update(table: tracksFeed && tab == .added ? self.addedList.tableView : nil, activity: activity)
         self.search?.updateReadTracking(active: self.isShown, activity: activity)
+        let window = self.context.window
+        let addedIsRead = newsAddedIsBeingRead(isShown: self.isShown, isSearchActive: self.search != nil, isAddedSelected: tab == .added, applicationIsActive: NSApp.isActive, windowIsKey: window.isKeyWindow, windowIsVisible: window.occlusionState.contains(.visible))
+        if self.addedReadFlush.update(isBeingRead: addedIsRead) {
+            self.addedFeed?.flushRead()
+        }
     }
 
     private func trackAddedReading(activity: Bool = false) {
@@ -1130,7 +1209,13 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         let count = tableView.count
         let grew = count > (previousItemCounts[tab] ?? 0)
         previousItemCounts[tab] = count
-        guard isShown, grew || force, search == nil else {
+        guard isShown, search == nil else {
+            return
+        }
+        if tab == .recommended, isAtTop(tableView) {
+            loadAboveForYou()
+        }
+        guard grew || force else {
             return
         }
         let offset = tableView.documentOffset.y
@@ -1168,13 +1253,13 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         let tab = state.tab
         switch tab {
         case .recommended:
-            guard state.forYou?.state.didLoadSnapshot == true, let forYouFeed = forYouFeed else {
+            guard state.forYou?.state.didLoadSnapshot == true, forYouFeed != nil else {
                 return
             }
             reloadSawRefreshing = state.forYou?.state.isRefreshing == true
             resetForYouOpeningForManualRefresh()
             setReloading(tab)
-            forYouFeed.refresh()
+            refreshForYouFromTop()
         case .added:
             guard state.added != nil, let addedFeed = addedFeed else {
                 return
@@ -1291,7 +1376,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         }
         switch stateValue.with({ $0.tab }) {
         case .recommended:
-            forYouList.tableView.scroll(to: .upOffset(true, 0))
+            scrollForYouToTop()
         case .added:
             goToTopOfAdded()
         }
@@ -1541,7 +1626,8 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             }
             return firstFullyVisible == nil
         })
-        let show = forYouUnseenPosts.hasPostsAbove(rows: table.allItems.map(\.stableId), firstVisible: firstVisible, firstFullyVisible: firstFullyVisible, atTop: isAtTop(table))
+        let above = (stateValue.with { $0.forYou?.postIdsAbove } ?? []).map { AnyHashable($0) }
+        let show = forYouUnseenPosts.hasPostsAbove(rows: table.allItems.map(\.stableId), firstVisible: firstVisible, firstFullyVisible: firstFullyVisible, atTop: isAtTop(table), above: above)
         return show ? newsNewPostsPillTitle() : nil
     }
 
@@ -1627,7 +1713,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 return current
             }
             if self.stateValue.with({ $0.forYou?.hasPosts }) != true {
-                self.forYouFeed?.refresh()
+                self.refreshForYouFromTop()
             }
         }))
     }
@@ -1638,7 +1724,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             forYouFeed?.loadMore()
         case .refreshForYou:
             resetForYouOpeningForManualRefresh()
-            forYouFeed?.refresh()
+            refreshForYouFromTop()
         case .retryAdded:
             addedFeed?.reload()
         }
@@ -1658,6 +1744,9 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 self?.trackNewsReading()
             }
         }
+        self.readObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.addedFeed?.flushRead()
+        })
 
         let context = self.context
         let window = context.window
@@ -1667,6 +1756,8 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         let addedPreviousReposition = Atomic<Int?>(value: nil)
         let forYouPreviousSkeleton = Atomic<Bool>(value: false)
         let forYouPreviousOpenBatch = Atomic<Int>(value: 0)
+        let forYouPreviousTopRequest = Atomic<Int>(value: 0)
+        let forYouPreviousItemsAbove = Atomic<Int>(value: 0)
         let addedPreviousSkeleton = Atomic<Bool>(value: false)
         let forYouScrolledToTop = self.forYouScrolledToTop
 
@@ -1681,7 +1772,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             self?.pillTapped()
         })
         forYouList.genericView.installPill(action: { [weak self] in
-            self?.forYouList.tableView.scroll(to: .upOffset(true, 0))
+            self?.scrollForYouToTop()
         })
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.readyOnce() }
         let pullToRefresh = NewsPullToRefresh(dropView: genericView.refreshDropView)
@@ -1850,6 +1941,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 return
             }
             self.trackNewsReading(activity: true)
+            self.noteForYouReadingPosition()
             _ = self.forYouScrolledToTop.swap(self.isAtTop(self.forYouList.tableView))
             self.updatePill(animated: true)
             let offset = self.forYouList.tableView.documentOffset.y
@@ -1868,8 +1960,13 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             guard let self = self, self.search == nil else {
                 return
             }
-            if case .bottom = position.direction {
+            switch position.direction {
+            case .bottom:
                 self.loadMoreForYou()
+            case .top:
+                self.loadAboveForYou()
+            case .none:
+                break
             }
         }
 
@@ -1919,9 +2016,15 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             let previous = forYouPrevious.swap(entries)
             let skeleton = state.reloading == .recommended
             let showsSkeleton = skeleton && !forYouPreviousSkeleton.swap(skeleton)
-            let scroll: NewsScroll = previous?.isEmpty != false ? .initial : (showsSkeleton ? .top : .keep)
+            let topRequested = forYouPreviousTopRequest.swap(state.forYouTopRequest) != state.forYouTopRequest
+            let itemsAbove = state.forYou?.state.itemsAbove.count ?? 0
+            let previousItemsAbove = forYouPreviousItemsAbove.swap(itemsAbove)
+            let restoredAbove = itemsAbove < previousItemsAbove && !topRequested
+            let scrolledToTop = forYouScrolledToTop.with { $0 }
+            let droppedAbove = itemsAbove > previousItemsAbove && !scrolledToTop
+            let scroll: NewsScroll = previous?.isEmpty != false ? .initial : (showsSkeleton || topRequested ? .top : .keep)
             let openBatchChanged = forYouPreviousOpenBatch.swap(state.forYouOpenBatch) != state.forYouOpenBatch
-            return (prepareTransition(left: previous ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: scroll, preservesPrepends: openBatchChanged || !forYouScrolledToTop.with { $0 }), state.modeStage, openBatchChanged ? state.forYouOpenBatch : nil)
+            return (prepareTransition(left: previous ?? [], right: entries, initialSize: initialSize.with { $0 }, arguments: arguments, scroll: scroll, preservesPrepends: openBatchChanged || restoredAbove || !scrolledToTop, preservesDropsAbove: droppedAbove), state.modeStage, openBatchChanged ? state.forYouOpenBatch : nil)
         }
         |> deliverOnMainQueue
 
@@ -1989,7 +2092,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         switch tab(of: tableView) {
         case .recommended:
             resetForYouOpeningForManualRefresh()
-            forYouFeed?.refresh()
+            refreshForYouFromTop()
         case .added:
             addedFeed?.loadNewer(force: true)
         }
@@ -2058,6 +2161,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         switch tab {
         case .recommended:
             _ = forYouScrolledToTop.swap(isAtTop(tableView))
+            noteForYouReadingPosition()
         case .added:
             switch transition.state {
             case .bottom, .up, .upOffset:
@@ -2304,6 +2408,7 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         forYouDisposable.dispose()
         addedDisposable.dispose()
         interestsDisposable.dispose()
+        interestsRefreshDisposable.dispose()
         saveInterestsDisposable.dispose()
         searchReadyDisposable.dispose()
         searchLoadingDisposable.dispose()
