@@ -10,15 +10,6 @@ BUILD_DIR="$SCRIPT_DIR/build"
 XCFRAMEWORK="$SOURCE_DIR/LiteHTMLParser.xcframework"
 STAMP_FILE="$BUILD_DIR/stamp"
 
-# Our klaipher/twidget (nanogram) keeps litehtml on its bundled gumbo, with the limits the iOS fork added, and has no
-# html5ever parser: its Package.swift names no LiteHTMLParser, so there is nothing to build. Upstream's twidget
-# (telegram-macos 13.3 pins 4e91abb4) has one at litehtml/html5.
-if [ -f "$ROOT_DIR/third-party/twidget/Package.swift" ] && [ ! -d "$SOURCE_DIR" ] \
-    && ! grep -q LiteHTMLParser "$ROOT_DIR/third-party/twidget/Package.swift"; then
-    echo "litehtml parser: this twidget has no html5ever parser (litehtml on gumbo); nothing to build"
-    exit 0
-fi
-
 if [ ! -f "$SOURCE_DIR/build-xcframework.sh" ]; then
     echo "litehtml's html5ever parser is missing at $SOURCE_DIR"
     echo "Check out the twidget submodule first:"
