@@ -62,6 +62,11 @@ typedef struct {
     MDOutputRelease releaseOutput;
 } MDDecodedFrame;
 
+typedef struct {
+    int32_t opusComplexity;
+    bool opusBandwidthExtension;
+} MDPlaybackOptions;
+
 typedef int32_t (*MDInputRead)(void *context, int64_t offset, uint8_t *destination, int32_t count);
 typedef bool (*MDThumbnailReserve)(void *context, int64_t bytes);
 typedef bool (*MDWorkingReserve)(void *context, int64_t bytes);
@@ -82,6 +87,8 @@ MDDecoder *MDDecoderOpenScopedWithOptions(int fd, bool video, bool hardware, boo
 MDDecoder *MDDecoderOpenInputScopedWithOptions(void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave);
 MDDecoder *MDDecoderOpenWithBudget(int fd, bool video, bool hardware, bool ignoreEditList, void *context, MDWorkingReserve reserve);
 MDDecoder *MDDecoderOpenInputWithBudget(void *input, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *context, MDWorkingReserve reserve);
+MDDecoder *MDDecoderOpenPlaybackWithBudget(int fd, bool video, bool hardware, bool ignoreEditList, MDPlaybackOptions playback, void *context, MDWorkingReserve reserve);
+MDDecoder *MDDecoderOpenPlaybackInputWithBudget(void *input, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, MDPlaybackOptions playback, void *context, MDWorkingReserve reserve);
 void MDDecoderSetOutputBudget(MDDecoder *decoder, void *context, MDOutputReserve reserve, MDOutputRelease release);
 void MDDecoderReclaimMemory(void);
 int64_t MDDecoderResidentBytes(void);

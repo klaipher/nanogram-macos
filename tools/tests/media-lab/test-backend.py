@@ -29,11 +29,11 @@ with tempfile.TemporaryDirectory(prefix='media-backend-') as scratch:
     mirrored.write_bytes(movie)
     service = (root / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
     direct = re.search(r'entry.decoder = (MDDecoderOpen\w*)\(file.fileDescriptor, (!audio, hardware, ignoreEditList[^\n]*)\)', service)
-    ranged = re.search(r'entry.decoder = (MDDecoderOpenInput\w*)\([\s\S]*?\}, (!audio, hardware, ignoreEditList[^\n]*)\)', service)
+    ranged = re.search(r'entry.decoder = (MDDecoderOpen\w*Input\w*)\([\s\S]*?\}, (!audio, hardware, ignoreEditList[^\n]*)\)', service)
     def arguments(value):
-        return value.split(', Unmanaged.', 1)[0].replace('!audio', 'video').replace('nil', 'NULL') + ', (void *)1, service_reserve_working'
+        return value.split(', Unmanaged.', 1)[0].replace('!audio', 'video').replace('nil', 'NULL').replace('playback', '(MDPlaybackOptions){0}') + ', (void *)1, service_reserve_working'
     contract = Path(scratch) / 'service-open.h'
-    assert direct[1] == 'MDDecoderOpenWithBudget' and ranged[1] == 'MDDecoderOpenInputWithBudget'
+    assert direct[1] == 'MDDecoderOpenPlaybackWithBudget' and ranged[1] == 'MDDecoderOpenPlaybackInputWithBudget'
     contract.write_text('#include <stdbool.h>\n#include <stdint.h>\nstatic bool service_reserve_working(void *context, int64_t bytes) { return context && bytes > 0 && bytes <= 432 * 1024 * 1024; }\n' + f'#define SERVICE_OPEN(fd, video, hardware, ignoreEditList) {direct[1]}(fd, {arguments(direct[2])})\n#define SERVICE_OPEN_INPUT(fd, size, read, video, hardware, ignoreEditList) {ranged[1]}(fd, size, read, {arguments(ranged[2])})\n')
     command = ['xcrun', 'clang', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
                '-include', str(contract), '-I', str(backend / 'include'), '-I', str(backend), '-I', str(ffmpeg / 'include'),

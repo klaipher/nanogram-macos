@@ -144,6 +144,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                 let isVideo = self.mediaType == .video
                 let content = self.content
                 let ignoreEditList = self.ignoreEditList
+                let options = isVideo ? MediaDecodeOpenOptions.standard : isolatedPlaybackOpenOptions()
                 let input: (input: MediaDecodeInputXPC, size: Int64, identity: String)?
                 let cancelInput: (() -> Void)?
                 switch content {
@@ -165,9 +166,9 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                         completion(result.map { $0 as IsolatedMediaReaderStream })
                     }
                     if let input {
-                        MediaDecodeClient.shared.open(input: input.input, size: input.size, identity: input.identity, audio: !isVideo, ignoreEditList: ignoreEditList, completion: receive)
+                        MediaDecodeClient.shared.open(input: input.input, size: input.size, identity: input.identity, audio: !isVideo, ignoreEditList: ignoreEditList, options: options, completion: receive)
                     } else if case let .tempFile(tempFile) = content {
-                        openIsolatedMedia(path: tempFile.file.path, audio: !isVideo, ignoreEditList: ignoreEditList, completion: receive)
+                        openIsolatedMedia(path: tempFile.file.path, audio: !isVideo, ignoreEditList: ignoreEditList, options: options, completion: receive)
                     }
                 }
             }

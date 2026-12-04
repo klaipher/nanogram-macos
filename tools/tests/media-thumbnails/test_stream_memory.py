@@ -32,8 +32,8 @@ precondition(!budget.resizeWorking(owner: owner, bytes: 1))
         native = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeFFmpeg/MediaDecodeFFmpeg.c').read_text()
         service = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
         self.assertIn('MDDecoderSetOutputBudget', native)
-        self.assertIn('MDDecoderOpenInputWithBudget', service)
-        self.assertIn('MDDecoderOpenWithBudget', service)
+        self.assertIn('MDDecoderOpenPlaybackInputWithBudget', service)
+        self.assertIn('MDDecoderOpenPlaybackWithBudget', service)
         opening = native.split('static bool open_stream_codec', 1)[1].split('static bool header_has_stream_info', 1)[0]
         self.assertLess(opening.index('reserveWorking'), opening.index('avcodec_open2'))
         destroy = service.split('private func destroy(', 1)[1].split('func timing(', 1)[0]

@@ -59,8 +59,10 @@ enum MediaDecodeInputRecovery {
 @objc public protocol MediaDecodeServiceXPC {
     func openAsset(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, options: Data, fileExtension: String, ring: IOSurface?, reply: @escaping (Int64) -> Void)
     func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
+    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
     func ping(reply: @escaping (Bool) -> Void)
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
+    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
     func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void)
     func releaseFrame(_ id: Int64, frame: Int64)
     func seek(_ id: Int64, value: Int64, timescale: Int32, reply: @escaping (Bool) -> Void)
@@ -69,6 +71,32 @@ enum MediaDecodeInputRecovery {
     func metadata(_ file: FileHandle, board: IOSurface, slot: Int32, fileExtension: String, reply: @escaping (Bool, String?, String?, IOSurface?) -> Void)
     func firstFrame(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, width: Int32, height: Int32, reply: @escaping (Int32, IOSurface?) -> Void)
     func thumbnail(_ file: FileHandle, board: IOSurface, slot: Int32, maximumSide: Int32, reply: @escaping (IOSurface?) -> Void)
+}
+
+public struct MediaDecodeOpenOptions: Equatable, Sendable {
+    public static let version: Int64 = 1
+    public static let maximumOpusComplexity: Int32 = 10
+    public static let standard = MediaDecodeOpenOptions()
+
+    public let opusComplexity: Int32
+    public let opusBandwidthExtension: Bool
+
+    public init(opusComplexity: Int32 = 0, opusBandwidthExtension: Bool = false) {
+        let complexity = min(max(opusComplexity, 0), Self.maximumOpusComplexity)
+        self.opusComplexity = complexity
+        self.opusBandwidthExtension = complexity > 0 && opusBandwidthExtension
+    }
+
+    public init?(wire: Data) {
+        guard !wire.isEmpty else { self.init(); return }
+        guard let values = MediaDecodeWire.decode(wire, count: wire.count / 8), values.count >= 3, values[0] >= Self.version,
+              (0 ... Int64(Self.maximumOpusComplexity)).contains(values[1]), (0 ... 1).contains(values[2]) else { return nil }
+        self.init(opusComplexity: Int32(values[1]), opusBandwidthExtension: values[2] == 1)
+    }
+
+    public var wire: Data {
+        self == .standard ? Data() : MediaDecodeWire.encode([Self.version, Int64(opusComplexity), opusBandwidthExtension ? 1 : 0])
+    }
 }
 
 public enum MediaDecodeLimits {
@@ -100,6 +128,7 @@ public enum MediaDecodeLimits {
     public static func interface() -> NSXPCInterface {
         let interface = NSXPCInterface(with: MediaDecodeServiceXPC.self)
         interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.openInput(_:size:board:slot:audio:hardware:ignoreEditList:ring:reply:)), argumentIndex: 0, ofReply: false)
+        interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.openInput(_:size:board:slot:audio:hardware:ignoreEditList:options:ring:reply:)), argumentIndex: 0, ofReply: false)
         interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.firstFrame(_:size:board:slot:width:height:reply:)), argumentIndex: 0, ofReply: false)
         return interface
     }

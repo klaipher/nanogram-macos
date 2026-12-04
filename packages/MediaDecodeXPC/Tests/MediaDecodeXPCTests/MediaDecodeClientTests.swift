@@ -119,6 +119,37 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertEqual(reads, 1)
     }
 
+    func testOpenOptionsTravelOnlyWithTheOpenThatCarriesThem() throws {
+        guard MediaDecodeLimits.makeBoard() != nil else { throw XCTSkip("IOSurface unavailable") }
+        let host = MediaDecodeTestHost()
+        defer { host.disconnect(); host.listener.invalidate() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        host.shouldReplyToOpen = { _, board, slot in
+            MediaDecodeLimits.writeMetadata([0, 0, 44100, 2, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern)], board: board, slot: slot)
+        }
+        let client = MediaDecodeClient(makeConnection: { NSXPCConnection(listenerEndpoint: host.listener.endpoint) })
+        let enhanced = MediaDecodeOpenOptions(opusComplexity: 7, opusBandwidthExtension: true)
+        for options in [MediaDecodeOpenOptions.standard, enhanced] {
+            let opened = expectation(description: "file opened")
+            client.open(path: url.path, audio: true, options: options) { result in
+                if case let .success(stream) = result { stream.close() } else { XCTFail("open failed") }
+                opened.fulfill()
+            }
+            wait(for: [opened], timeout: 2)
+            XCTAssertEqual(host.lastOpenOptions, options == .standard ? nil : options.wire)
+        }
+        let remote = expectation(description: "input opened")
+        client.open(input: MediaDecodeTestInput(), size: 1, identity: "open-options", audio: true, options: enhanced) { result in
+            if case let .success(stream) = result { stream.close() } else { XCTFail("open failed") }
+            remote.fulfill()
+        }
+        wait(for: [remote], timeout: 2)
+        let received = try XCTUnwrap(host.lastOpenOptions)
+        XCTAssertEqual(MediaDecodeOpenOptions(wire: received), enhanced)
+    }
+
     func testMissingTrackReplyIsDistinctFromMalformedMedia() throws {
         guard MediaDecodeLimits.makeBoard() != nil else { throw XCTSkip("IOSurface unavailable") }
         let host = MediaDecodeTestHost()
@@ -1144,6 +1175,7 @@ private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaD
     private var seeks = 0
     private(set) var lastHardwarePreference = true
     private(set) var lastIgnoreEditList = false
+    private(set) var lastOpenOptions: Data?
     var didOpenRing: ((IOSurface?) -> Void)?
     var closeReply: ((@escaping () -> Void) -> Void)?
     var didOpen: ((Int) -> Void)?
@@ -1183,8 +1215,12 @@ private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaD
         didOpenRing?(ring)
         replyToOpen(board: board, slot: slot, hardware: hardware, ignoreEditList: ignoreEditList, reply: reply)
     }
-    private func replyToOpen(board: IOSurface, slot: Int32, hardware: Bool, ignoreEditList: Bool, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
-        lock.lock(); opens += 1; lastHardwarePreference = hardware; lastIgnoreEditList = ignoreEditList; let count = opens; lock.unlock()
+    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        didOpenRing?(ring)
+        replyToOpen(board: board, slot: slot, hardware: hardware, ignoreEditList: ignoreEditList, options: options, reply: reply)
+    }
+    private func replyToOpen(board: IOSurface, slot: Int32, hardware: Bool, ignoreEditList: Bool, options: Data? = nil, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        lock.lock(); opens += 1; lastHardwarePreference = hardware; lastIgnoreEditList = ignoreEditList; lastOpenOptions = options; let count = opens; lock.unlock()
         _ = MediaDecodeLimits.writeMetadata([2, 2, 0, 0, 1, 1, 0, Int64(bitPattern: Double(1).bitPattern)], board: board, slot: slot)
         guard shouldReplyToOpen?(count, board, slot) ?? true else { return }
         DispatchQueue.global().asyncAfter(deadline: .now() + openDelay) {
@@ -1196,6 +1232,9 @@ private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaD
 
     func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
         replyToOpen(board: board, slot: slot, hardware: hardware, ignoreEditList: ignoreEditList, reply: reply)
+    }
+    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        replyToOpen(board: board, slot: slot, hardware: hardware, ignoreEditList: ignoreEditList, options: options, reply: reply)
     }
     func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void) {
         guard shouldReplyToRead?(id) ?? true else { return }

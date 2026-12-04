@@ -275,15 +275,15 @@ final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDeco
     }
 }
 
-public func openIsolatedMedia(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+public func openIsolatedMedia(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, options: MediaDecodeOpenOptions = .standard, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
         guard let input = IsolatedMediaFileInput(path: path) else { completion(.failure(.rejected)); return }
-        openIsolatedMedia(input: input, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
+        openIsolatedMedia(input: input, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, options: options, prefetchVideo: prefetchVideo, completion: completion)
     }
 }
 
-func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
-    MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
+func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, options: MediaDecodeOpenOptions = .standard, prefetchVideo: Bool = false, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, options: options, prefetchVideo: prefetchVideo, completion: completion)
 }
 
 func isolatedMediaPreparedImage(_ source: CIImage, rotation: Double, aspect: Double, maximumSize: CGSize, allowUpscaling: Bool = false) -> CIImage? {

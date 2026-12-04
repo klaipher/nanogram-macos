@@ -11,8 +11,8 @@ class HardwarePolicyTests(unittest.TestCase):
 
     def test_service_propagates_policy_to_both_native_openers(self):
         source = (root / 'packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeService.swift').read_text()
-        self.assertIn('MDDecoderOpenWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList,', source)
-        self.assertIn('MDDecoderOpenInputWithBudget(', source)
+        self.assertIn('MDDecoderOpenPlaybackWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList,', source)
+        self.assertIn('MDDecoderOpenPlaybackInputWithBudget(', source)
         self.assertIn('}, !audio, hardware, ignoreEditList,', source)
 
     def test_playback_preserves_software_preference_for_file_and_remote_inputs(self):

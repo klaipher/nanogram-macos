@@ -97,6 +97,7 @@ public final class MediaDecodeClient {
         let audio: Bool
         let hardware: Bool
         let ignoreEditList: Bool
+        let openOptions: MediaDecodeOpenOptions
         var firstFrame = false
         var thumbnailResourceKey: String?
         var assetOptions: Data?
@@ -123,8 +124,8 @@ public final class MediaDecodeClient {
         let bufferedAudio = MediaDecodeAudioReadBuffer()
         let lifecycle = MediaDecodeOperation()
 
-        init(slot: Int32, key: String, input: Input, ring: IOSurface?, audio: Bool, hardware: Bool, ignoreEditList: Bool) {
-            self.slot = slot; self.key = key; self.input = input; self.ring = ring; self.audio = audio; self.hardware = hardware; self.ignoreEditList = ignoreEditList
+        init(slot: Int32, key: String, input: Input, ring: IOSurface?, audio: Bool, hardware: Bool, ignoreEditList: Bool, openOptions: MediaDecodeOpenOptions) {
+            self.slot = slot; self.key = key; self.input = input; self.ring = ring; self.audio = audio; self.hardware = hardware; self.ignoreEditList = ignoreEditList; self.openOptions = openOptions
         }
 
         func setState(_ state: MediaDecodeStreamState) {
@@ -443,7 +444,7 @@ public final class MediaDecodeClient {
         admissionLock.unlock()
     }
 
-    private func prepare(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
+    private func prepare(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, openOptions: MediaDecodeOpenOptions = .standard, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard admit(audio: audio) else { queue.async { completion(nil, .busy) }; return }
         inputQueue.async {
             let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -467,17 +468,17 @@ public final class MediaDecodeClient {
                         self.queue.async {
                             guard let digest else { self.releaseAdmission(audio: audio); completion(nil, .rejected); return }
                             guard !self.policy.contains(fingerprint: fingerprint, digest: digest) else { self.releaseAdmission(audio: audio); completion(nil, .poisoned); return }
-                            self.prepare(input: input, key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, completion: completion)
+                            self.prepare(input: input, key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, openOptions: openOptions, completion: completion)
                         }
                     }
                 } else {
-                    self.prepare(input: input, key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, completion: completion)
+                    self.prepare(input: input, key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, openOptions: openOptions, completion: completion)
                 }
             }
         }
     }
 
-    private func prepare(input: Input, key: String, audio: Bool, hardware: Bool, ignoreEditList: Bool, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
+    private func prepare(input: Input, key: String, audio: Bool, hardware: Bool, ignoreEditList: Bool, openOptions: MediaDecodeOpenOptions = .standard, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard !policy.contains(key) else { releaseAdmission(audio: audio); completion(nil, .poisoned); return }
         connect { accepted in
             guard accepted, let board = self.board else { self.releaseAdmission(audio: audio); completion(nil, .unavailable); return }
@@ -495,7 +496,7 @@ public final class MediaDecodeClient {
             MDAtomicStore32(marker, 0)
             MDAtomicStore32(marker.advanced(by: 4), 0)
             let token = UUID()
-            self.entries[token] = Entry(slot: slot, key: key, input: input, ring: ring, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList)
+            self.entries[token] = Entry(slot: slot, key: key, input: input, ring: ring, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, openOptions: openOptions)
             completion(token, nil)
         }
     }
@@ -507,9 +508,19 @@ public final class MediaDecodeClient {
                 proxy()?.openAsset(file, board: board, slot: entry.slot, audio: entry.audio, options: options, fileExtension: entry.assetExtension, ring: entry.ring, reply: { completion($0, nil, nil) })
                 return
             }
-            proxy()?.open(file, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, ring: entry.ring, reply: completion)
+            let openOptions = entry.openOptions.wire
+            if openOptions.isEmpty {
+                proxy()?.open(file, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, ring: entry.ring, reply: completion)
+            } else {
+                proxy()?.open(file, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, options: openOptions, ring: entry.ring, reply: completion)
+            }
         case let .remote(input, size):
-            proxy()?.openInput(input, size: size, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, ring: entry.ring, reply: completion)
+            let openOptions = entry.openOptions.wire
+            if openOptions.isEmpty {
+                proxy()?.openInput(input, size: size, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, ring: entry.ring, reply: completion)
+            } else {
+                proxy()?.openInput(input, size: size, board: board, slot: entry.slot, audio: entry.audio, hardware: entry.hardware, ignoreEditList: entry.ignoreEditList, options: openOptions, ring: entry.ring, reply: completion)
+            }
         }
     }
 
@@ -535,11 +546,11 @@ public final class MediaDecodeClient {
         return entry
     }
 
-    public func open(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    public func open(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, options: MediaDecodeOpenOptions = .standard, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         let deliver: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
             if let replyQueue { replyQueue.async { completion(result) } } else { completion(result) }
         }
-        prepare(path: path, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList) { token, error in
+        prepare(path: path, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, openOptions: options) { token, error in
             guard let token else { deliver(.failure(error ?? .rejected)); return }
             self.openPrepared(token, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver)
         }
@@ -557,7 +568,7 @@ public final class MediaDecodeClient {
         }
     }
 
-    public func open(input: MediaDecodeInputXPC, size: Int64, identity: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    public func open(input: MediaDecodeInputXPC, size: Int64, identity: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, options: MediaDecodeOpenOptions = .standard, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         let deliver: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
             if let replyQueue { replyQueue.async { completion(result) } } else { completion(result) }
         }
@@ -565,7 +576,7 @@ public final class MediaDecodeClient {
         guard admit(audio: audio) else { queue.async { deliver(.failure(.busy)) }; return }
         queue.async {
             let key = MediaDecodeInput.digest(Data(("resource:" + identity).utf8))
-            self.prepare(input: .remote(input, size: size), key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList) { token, error in
+            self.prepare(input: .remote(input, size: size), key: key, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, openOptions: options) { token, error in
                 guard let token else { deliver(.failure(error ?? .rejected)); return }
                 self.openPrepared(token, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver)
             }

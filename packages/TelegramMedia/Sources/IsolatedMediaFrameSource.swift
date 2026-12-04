@@ -103,6 +103,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
             self.input = nil
             let generation = self.generation
             let hardware = !self.preferSoftwareDecoding
+            let playback = isolatedPlaybackOpenOptions()
             self.audio = nil; self.video = nil
             self.target = CMTime(seconds: max(0, timestamp), preferredTimescale: 1_000_000)
             self.seekCompletion = { [weak self] success in
@@ -122,7 +123,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                 let input = IsolatedMediaResourceInput(postbox: self.postbox, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
                 self.input = input
                 self.open(generation: generation) { audio, completion in
-                    MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, completion: completion)
+                    MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, options: audio ? playback : .standard, completion: completion)
                 }
             } else {
                 if self.fetchAutomatically || self.streamable {
@@ -134,7 +135,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                     |> deliverOn(self.queue)).start(next: { [weak self] data in
                         guard let self, self.generation == generation else { return }
                         self.open(generation: generation) { audio, completion in
-                            openIsolatedMedia(path: data.storagePath, audio: audio, hardware: hardware, completion: completion)
+                            openIsolatedMedia(path: data.storagePath, audio: audio, hardware: hardware, options: audio ? playback : .standard, completion: completion)
                         }
                     }))
             }
@@ -333,6 +334,11 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
             }
         }
     }
+}
+
+func isolatedPlaybackOpenOptions(enabled: Bool = OpusSpeechEnhancement.isEnabled) -> MediaDecodeOpenOptions {
+    guard let options = OpusSpeechEnhancement.decoderOptions(enabled: enabled, isPlayback: true) else { return .standard }
+    return MediaDecodeOpenOptions(opusComplexity: options.complexity, opusBandwidthExtension: options.bandwidthExtension)
 }
 
 private func isolatedReadBusyDelay(_ attempt: Int) -> Double {

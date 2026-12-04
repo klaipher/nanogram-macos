@@ -330,9 +330,19 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
         }
     }
 
+    private static func playback(_ options: Data) -> MDPlaybackOptions? {
+        guard let options = MediaDecodeOpenOptions(wire: options) else { return nil }
+        return MDPlaybackOptions(opusComplexity: options.opusComplexity, opusBandwidthExtension: options.opusBandwidthExtension)
+    }
+
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        open(file, board: board, slot: slot, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, options: Data(), ring: ring, reply: reply)
+    }
+
+    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        guard let playback = Self.playback(options) else { reply(0, nil, nil); return }
         open(board: board, slot: slot, audio: audio, ring: ring, reply: reply) { entry in
-            entry.decoder = MDDecoderOpenWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
+            entry.decoder = MDDecoderOpenPlaybackWithBudget(file.fileDescriptor, !audio, hardware, ignoreEditList, playback, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
                 guard let context, bytes > 0 else { return false }
                 let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
                 let accepted = entry.budget.resizeWorking(owner: entry.reservation, bytes: Int(bytes), outputHeadroom: Int(MDDecoderReservingOutputBytes()))
@@ -356,14 +366,18 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
     }
 
     func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
-        guard size > 0, size <= 68_719_476_736 else { reply(0, nil, nil); return }
+        openInput(input, size: size, board: board, slot: slot, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, options: Data(), ring: ring, reply: reply)
+    }
+
+    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        guard size > 0, size <= 68_719_476_736, let playback = Self.playback(options) else { reply(0, nil, nil); return }
         open(board: board, slot: slot, audio: audio, ring: ring, reply: reply) { entry in
             let reader = MediaDecodeInputReader(input: input, marker: entry.marker, size: size)
             entry.input = reader
-            entry.decoder = MDDecoderOpenInputWithBudget(Unmanaged.passUnretained(reader).toOpaque(), size, { context, offset, destination, count in
+            entry.decoder = MDDecoderOpenPlaybackInputWithBudget(Unmanaged.passUnretained(reader).toOpaque(), size, { context, offset, destination, count in
                 guard let context, let destination else { return -1 }
                 return Unmanaged<MediaDecodeInputReader>.fromOpaque(context).takeUnretainedValue().read(offset: offset, destination: destination, count: count)
-            }, !audio, hardware, ignoreEditList, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
+            }, !audio, hardware, ignoreEditList, playback, Unmanaged.passUnretained(entry).toOpaque(), { context, bytes in
                 guard let context, bytes > 0 else { return false }
                 let entry = Unmanaged<Entry>.fromOpaque(context).takeUnretainedValue()
                 let accepted = entry.budget.resizeWorking(owner: entry.reservation, bytes: Int(bytes), outputHeadroom: Int(MDDecoderReservingOutputBytes()))

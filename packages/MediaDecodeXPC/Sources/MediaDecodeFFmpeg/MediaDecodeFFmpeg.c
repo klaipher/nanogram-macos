@@ -61,6 +61,7 @@ struct MDDecoder {
     int64_t nextAudioTimestamp;
     int stream;
     bool video;
+    MDPlaybackOptions playback;
     bool draining;
     bool failed;
     bool pendingFrame;
@@ -276,6 +277,14 @@ static bool reserve_working(MDDecoder *decoder, int64_t bytes, int64_t outputByt
     return accepted;
 }
 
+static AVDictionary *playback_codec_options(const MDDecoder *decoder, const AVCodec *codec) {
+    if (decoder->video || decoder->thumbnailInput || codec->id != AV_CODEC_ID_OPUS || decoder->playback.opusComplexity <= 0 || decoder->playback.opusComplexity > 10) return NULL;
+    AVDictionary *options = NULL;
+    av_dict_set_int(&options, "osce_complexity", decoder->playback.opusComplexity, 0);
+    if (decoder->playback.opusBandwidthExtension) av_dict_set_int(&options, "osce_bwe", 1, 0);
+    return options;
+}
+
 static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardware, bool av1HardwareSupported) {
     int padding = stream->codecpar->codec_id == AV_CODEC_ID_MPEG4 ? 128 : 0;
     int64_t alignedWidth = ((stream->codecpar->width + 63) & ~63) + padding;
@@ -308,9 +317,11 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
             if (requiresHardware && !decoder->codec->hw_device_ctx) {
                 result = AVERROR(ENOSYS);
             } else {
+                AVDictionary *codecOptions = playback_codec_options(decoder, codec);
                 enter_execution(decoder);
-                result = avcodec_open2(decoder->codec, codec, NULL);
+                result = avcodec_open2(decoder->codec, codec, codecOptions ? &codecOptions : NULL);
                 leave_execution(decoder);
+                av_dict_free(&codecOptions);
             }
         }
         if (result >= 0) {
@@ -357,11 +368,12 @@ static bool header_has_stream_info(AVFormatContext *format) {
     return true;
 }
 
-static MDDecoder *open_decoder(int fd, void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave, bool thumbnail, MDThumbnailReserve reserve, void *budgetContext, MDWorkingReserve reserveWorking) {
+static MDDecoder *open_decoder(int fd, void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave, bool thumbnail, MDThumbnailReserve reserve, void *budgetContext, MDWorkingReserve reserveWorking, MDPlaybackOptions playback) {
     MDDecoder *decoder = calloc(1, sizeof(*decoder));
     if (!decoder) return NULL;
     decoder->fd = fd >= 0 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
     decoder->size = size;
+    decoder->playback = playback;
     decoder->budgetContext = budgetContext;
     decoder->reserveWorking = reserveWorking;
 #if defined(MEDIA_DECODE_LAB_FAULTS)
@@ -500,7 +512,7 @@ MDDecoder *MDDecoderOpenWithOptions(int fd, bool video, bool hardware, bool igno
     struct stat status;
     int flags = fcntl(fd, F_GETFL);
     if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
-    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, NULL, NULL);
+    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, NULL, NULL, (MDPlaybackOptions){0});
 }
 
 MDDecoder *MDDecoderOpenInput(void *context, int64_t size, MDInputRead read, bool video, bool hardware) {
@@ -510,7 +522,7 @@ MDDecoder *MDDecoderOpenInput(void *context, int64_t size, MDInputRead read, boo
 MDDecoder *MDDecoderOpenInputWithOptions(void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList) {
     MDMissingTrack = false;
     if (!context || !read || size <= 0 || size > INT64_C(68719476736)) return NULL;
-    return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, NULL, NULL);
+    return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, NULL, NULL, (MDPlaybackOptions){0});
 }
 
 MDDecoder *MDDecoderOpenScoped(int fd, bool video, bool hardware, void *context, MDExecutionCallback enter, MDExecutionCallback leave) {
@@ -522,7 +534,7 @@ MDDecoder *MDDecoderOpenScopedWithOptions(int fd, bool video, bool hardware, boo
     struct stat status;
     int flags = fcntl(fd, F_GETFL);
     if (!enter || !leave || flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
-    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, context, enter, leave, false, NULL, NULL, NULL);
+    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, context, enter, leave, false, NULL, NULL, NULL, (MDPlaybackOptions){0});
 }
 
 MDDecoder *MDDecoderOpenInputScoped(void *context, int64_t size, MDInputRead read, bool video, bool hardware, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave) {
@@ -532,7 +544,7 @@ MDDecoder *MDDecoderOpenInputScoped(void *context, int64_t size, MDInputRead rea
 MDDecoder *MDDecoderOpenInputScopedWithOptions(void *context, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *executionContext, MDExecutionCallback enter, MDExecutionCallback leave) {
     MDMissingTrack = false;
     if (!context || !read || !enter || !leave || size <= 0 || size > INT64_C(68719476736)) return NULL;
-    return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, executionContext, enter, leave, false, NULL, NULL, NULL);
+    return open_decoder(-1, context, size, read, video, hardware, ignoreEditList, executionContext, enter, leave, false, NULL, NULL, NULL, (MDPlaybackOptions){0});
 }
 
 MDDecoder *MDDecoderOpenThumbnailInput(void *context, int64_t size, MDInputRead read) {
@@ -542,21 +554,29 @@ MDDecoder *MDDecoderOpenThumbnailInput(void *context, int64_t size, MDInputRead 
 MDDecoder *MDDecoderOpenThumbnailInputWithBudget(void *context, int64_t size, MDInputRead read, MDThumbnailReserve reserve) {
     MDMissingTrack = false;
     if (!context || !read || size <= 0 || size > INT64_C(68719476736)) return NULL;
-    return open_decoder(-1, context, size, read, true, false, false, NULL, NULL, NULL, true, reserve, NULL, NULL);
+    return open_decoder(-1, context, size, read, true, false, false, NULL, NULL, NULL, true, reserve, NULL, NULL, (MDPlaybackOptions){0});
 }
 
 MDDecoder *MDDecoderOpenWithBudget(int fd, bool video, bool hardware, bool ignoreEditList, void *context, MDWorkingReserve reserve) {
+    return MDDecoderOpenPlaybackWithBudget(fd, video, hardware, ignoreEditList, (MDPlaybackOptions){0}, context, reserve);
+}
+
+MDDecoder *MDDecoderOpenInputWithBudget(void *input, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *context, MDWorkingReserve reserve) {
+    return MDDecoderOpenPlaybackInputWithBudget(input, size, read, video, hardware, ignoreEditList, (MDPlaybackOptions){0}, context, reserve);
+}
+
+MDDecoder *MDDecoderOpenPlaybackWithBudget(int fd, bool video, bool hardware, bool ignoreEditList, MDPlaybackOptions playback, void *context, MDWorkingReserve reserve) {
     MDMissingTrack = false;
     struct stat status;
     int flags = fcntl(fd, F_GETFL);
     if (!context || !reserve || flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
-    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, context, reserve);
+    return open_decoder(fd, NULL, status.st_size, NULL, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, context, reserve, playback);
 }
 
-MDDecoder *MDDecoderOpenInputWithBudget(void *input, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, void *context, MDWorkingReserve reserve) {
+MDDecoder *MDDecoderOpenPlaybackInputWithBudget(void *input, int64_t size, MDInputRead read, bool video, bool hardware, bool ignoreEditList, MDPlaybackOptions playback, void *context, MDWorkingReserve reserve) {
     MDMissingTrack = false;
     if (!input || !read || !context || !reserve || size <= 0 || size > INT64_C(68719476736)) return NULL;
-    return open_decoder(-1, input, size, read, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, context, reserve);
+    return open_decoder(-1, input, size, read, video, hardware, ignoreEditList, NULL, NULL, NULL, false, NULL, context, reserve, playback);
 }
 
 MDMediaInfo MDDecoderGetInfo(const MDDecoder *decoder) {

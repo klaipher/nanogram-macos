@@ -191,7 +191,12 @@ private final class MediaDecodeAudioTimingHost: NSObject, NSXPCListenerDelegate,
     }
     func openAsset(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, options: Data, fileExtension: String, ring: IOSurface?, reply: @escaping (Int64) -> Void) { reply(0) }
 
+    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        open(file, board: board, slot: slot, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, ring: ring, reply: reply)
+    }
+
     func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) { reply(0, nil, nil) }
+    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) { reply(0, nil, nil) }
     func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void) {
         guard let ring, let board else { reply(-1, nil); return }
         reads += 1
