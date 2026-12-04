@@ -56,7 +56,8 @@ final class DocumentReceivedPDFTransportTests: XCTestCase {
 
     func testLargeReceivedPreviewCrossesNativeReplyLimitWithoutBecomingPoison() throws {
         let data = try pdf()
-        let expected = try XCTUnwrap(NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        var pointRect = CGRect(x: 0, y: 0, width: 6000, height: 5000)
+        let expected = try XCTUnwrap(NSImage(data: data)?.cgImage(forProposedRect: &pointRect, context: nil, hints: [.ctm: AffineTransform(scale: 1)]))
         XCTAssertEqual(expected.width, 6000)
         XCTAssertEqual(expected.height, 5000)
         let service = ReceivedPDFTransportService()

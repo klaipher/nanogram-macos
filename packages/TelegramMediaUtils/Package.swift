@@ -20,6 +20,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "FilePanels", path: "../FilePanels"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "AlertsUI", path: "../AlertsUI"),
@@ -49,6 +50,7 @@ let package = Package(
             name: "TelegramMediaUtilsTests",
             dependencies: [
                 "TelegramMediaUtils",
+                .product(name: "rnoise", package: "rnoise"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),

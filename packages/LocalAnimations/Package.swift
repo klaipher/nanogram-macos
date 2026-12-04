@@ -15,6 +15,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "EmojiData", path: "../EmojiData"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
         .target(
@@ -31,7 +32,7 @@ let package = Package(
             resources: [.copy("Resources/remote_animations.json")]),
         .testTarget(
             name: "LocalAnimationsTests",
-            dependencies: ["LocalAnimations"],
+            dependencies: ["LocalAnimations", .product(name: "rnoise", package: "rnoise")],
             path: "Tests/LocalAnimationsTests"),
     ]
 )

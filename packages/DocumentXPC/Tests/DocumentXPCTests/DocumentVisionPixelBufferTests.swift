@@ -70,6 +70,13 @@ final class DocumentVisionPixelBufferTests: XCTestCase {
             let context = try XCTUnwrap(DocumentLimits.context(surface))
             context.setFillColor(CGColor(srgbRed: 0.8, green: 0.3, blue: 0.1, alpha: 0.5))
             context.fill(CGRect(x: 0, y: 0, width: surface.width, height: surface.height))
+            guard bgra || CVPixelFormatDescriptionCreateWithPixelFormatType(kCFAllocatorDefault, kCVPixelFormatType_32RGBA) != nil else {
+                XCTAssertNil(DocumentSurfaceImage.makePixelBuffer(surface))
+                let image = try XCTUnwrap(DocumentSurfaceImage.make(surface))
+                XCTAssertEqual(image.width, surface.width)
+                XCTAssertEqual(image.height, surface.height)
+                continue
+            }
             let buffer = try XCTUnwrap(DocumentSurfaceImage.makePixelBuffer(surface))
             XCTAssertEqual(CVPixelBufferGetWidth(buffer), surface.width)
             XCTAssertEqual(CVPixelBufferGetHeight(buffer), surface.height)

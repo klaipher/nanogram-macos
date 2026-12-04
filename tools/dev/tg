@@ -371,6 +371,21 @@ cmd_lint() {
   tglint lint "$@"
 }
 
+# The static native libraries the Xcode build links through OTHER_LDFLAGS (and packages/*/Tests/run-tests.sh pass to
+# xcodebuild). Since 13.3 most packages reach FFmpeg, Opus, WebRTC and the rest through SharedCore, so swift test links
+# them too; archive members nothing references are not pulled in.
+swift_test_link_flags() {
+  local directory library
+  for directory in libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib libwebp/build/libwebp/lib \
+      Mozjpeg/build boringssl/build/boringssl/lib webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib \
+      tde2e/build/tde2e/lib; do
+    for library in "$ROOT/core-xprojects/$directory"/*.a; do
+      [ -f "$library" ] && printf '%s\n' -Xlinker "$library"
+    done
+  done
+  printf '%s\n' -Xlinker -lbz2 -Xlinker -liconv
+}
+
 # tg test [--base REV] [package ...]: swift test (or Tests/run-tests.sh when the package has one; packages without a
 # test target are skipped with a note) for the named packages, or for NanogramKit plus every package
 # with a Tests/ folder changed since REV (default: where unpushed work starts).
@@ -393,6 +408,8 @@ cmd_test() {
     done <<< "$listed"
     [ ${#packages[@]} != 0 ] || die "no packages to test: tglint affected-packages listed none (it always lists NanogramKit)"
   fi
+  local link=() flag
+  while IFS= read -r flag; do link+=("$flag"); done < <(swift_test_link_flags)
   python3 "$ROOT/scripts/prepare-telegram-api.py" || die "cannot generate the TelegramApi sources"
   python3 "$ROOT/scripts/prepare-flat-serialization.py" || die "cannot generate the FlatSerialization sources"
   python3 "$ROOT/scripts/prepare-lean-sync-core.py" || die "cannot generate the Lean sync core sources"
@@ -408,7 +425,7 @@ cmd_test() {
       say "swift test packages/$package"
       local scratch
       scratch="${NANOGRAM_CACHE_DIR:-$HOME/.cache/nanogram-macos}/spm-$(basename "$ROOT")-$package"
-      if swift test --package-path "$ROOT/packages/$package" --scratch-path "$scratch"; then
+      if swift test --package-path "$ROOT/packages/$package" --scratch-path "$scratch" "${link[@]}"; then
         [ "${TG_TEST_DROP_SCRATCH:-0}" != 1 ] || rm -rf "$scratch"
       else
         failed+=("$package")

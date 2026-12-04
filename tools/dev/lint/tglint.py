@@ -136,6 +136,12 @@ def parse_unified_diff(text):
     return {p: lines for p, lines in changed.items()}
 
 
+# A symlink's diff is its target path, not Swift, and the target may not exist (Telegram's tools/duck-lab
+# links to files it no longer has); the file a symlink points at is linted under its own path.
+def is_committed_symlink(rev, path):
+    return git('ls-tree', rev, '--', path, check=False).startswith('120000 ')
+
+
 def is_lintable(path):
     return path.endswith('.swift') and not path.startswith(EXCLUDED_PREFIXES)
 
@@ -148,13 +154,15 @@ def changed_lines_worktree(base):
         with open(full, encoding='utf-8', errors='replace') as f:
             count = sum(1 for _ in f)
         changed[path] = set(range(1, count + 1))
+    changed = {p: l for p, l in changed.items() if not os.path.islink(os.path.join(ROOT, p))}
     changed = drop_upstream_lines(changed, upstream_merge_parents(base, 'HEAD'), None)
     return {p: l for p, l in changed.items() if is_lintable(p) and l}
 
 
 def changed_lines_commits(base, head):
     diff = git('diff', '-U0', '--no-color', '--no-ext-diff', '--diff-filter=AMR', '-M', base, head, '--', '*.swift')
-    changed = drop_upstream_lines(parse_unified_diff(diff), upstream_merge_parents(base, head), head)
+    changed = {p: l for p, l in parse_unified_diff(diff).items() if not is_committed_symlink(head, p)}
+    changed = drop_upstream_lines(changed, upstream_merge_parents(base, head), head)
     return {p: l for p, l in changed.items() if is_lintable(p) and l}
 
 

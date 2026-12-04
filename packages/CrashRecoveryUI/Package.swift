@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "CrashRecoveryUI", targets: ["CrashRecoveryUI"]),
     ],
     dependencies: [
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -32,7 +33,7 @@ let package = Package(
             path: "Tests/CrashSignalMarkerTestSupport"),
         .testTarget(
             name: "CrashRecoveryUITests",
-            dependencies: ["CrashRecoveryUI", "CrashSignalMarkerTestSupport"],
+            dependencies: ["CrashRecoveryUI", "CrashSignalMarkerTestSupport", .product(name: "rnoise", package: "rnoise")],
             path: "Tests/CrashRecoveryUITests"),
     ]
 )

@@ -71,9 +71,11 @@ public enum DocumentParser {
         guard !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes, DocumentReceivedMedia.requiresPDFService(data, isLocal: false),
               let source = NSImage(data: data), let representation = source.representations.first as? NSPDFImageRep else { return nil }
         let imageSize = source.size
-        guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width >= 1, imageSize.height >= 1, imageSize.width <= 8192, imageSize.height <= 8192,
-              let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4) else { return nil }
+        guard imageSize.width.isFinite, imageSize.height.isFinite, imageSize.width >= 1, imageSize.height >= 1, imageSize.width <= 8192, imageSize.height <= 8192 else { return nil }
+        var pointRect = CGRect(origin: .zero, size: imageSize)
+        let fitsAtDisplayScale = imageSize.width <= 4096 && imageSize.height <= 4096
+        let raster = fitsAtDisplayScale ? source.cgImage(forProposedRect: nil, context: nil, hints: nil) : source.cgImage(forProposedRect: &pointRect, context: nil, hints: [.ctm: AffineTransform(scale: 1)])
+        guard let image = raster, DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4) else { return nil }
         let metadata = DocumentPDFMetadata(text: "", pageCount: representation.pageCount, pageSize: imageSize, renderedSize: CGSize(width: image.width, height: image.height), imageSize: imageSize)
         guard metadata.isValid else { return nil }
         return (metadata, image)

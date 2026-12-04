@@ -54,8 +54,8 @@ final class GalleryVideoMaterializationTests: XCTestCase {
         XCTAssertTrue(startRange.lowerBound < viewDidLoadRange.lowerBound)
         let body = String(text[startRange.lowerBound..<viewDidLoadRange.lowerBound])
         XCTAssertTrue(body.contains("if didStartLoading {\n            return\n        }\n        didStartLoading = true"))
-        XCTAssertTrue(body.contains("preloadVideoResource"))
-        XCTAssertTrue(body.contains("if !isHLSVideo(file: reference.media) {"))
+        XCTAssertTrue(body.contains("preloadVideoPrefix("))
+        XCTAssertTrue(body.contains("if !isHLSVideo(file: reference.media), !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {"))
         XCTAssertFalse(body.contains("minimizedHLSQualityPreloadData"))
         XCTAssertTrue(body.contains("adMessages(peerId:"))
         XCTAssertTrue(body.contains("adContext.state, playerStatus.get()"))
@@ -67,10 +67,11 @@ final class GalleryVideoMaterializationTests: XCTestCase {
 
     func testViewDidLoadStartsLoadingAndFeedsThePlayerStatus() throws {
         let text = try source("SVideoController.swift")
+        XCTAssertTrue(text.contains("private func bind(player: (UniversalVideoContentView & NSView)) {\n        playerStatus.set(player.status |> deliverOnMainQueue)"))
         let range = try XCTUnwrap(text.range(of: "public override func viewDidLoad() {"))
         let body = String(text[range.lowerBound...])
         let startRange = try XCTUnwrap(body.range(of: "startLoading()"))
-        let statusRange = try XCTUnwrap(body.range(of: "playerStatus.set(mediaPlayer.status)"))
-        XCTAssertTrue(startRange.lowerBound < statusRange.lowerBound)
+        let statusRange = try XCTUnwrap(body.range(of: "bind(player: mediaPlayer)"))
+        XCTAssertTrue(statusRange.lowerBound < startRange.lowerBound)
     }
 }

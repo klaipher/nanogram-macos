@@ -29,6 +29,7 @@ let package = Package(
         .library(name: "AIAssistantUI", targets: ["AIAssistantUI"]),
     ],
     dependencies: [
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -39,7 +40,7 @@ let package = Package(
             resources: [.copy("Resources/DictatorLogo.png")]),
         .testTarget(
             name: "AIAssistantUITests",
-            dependencies: ["AIAssistantUI"],
+            dependencies: ["AIAssistantUI", .product(name: "rnoise", package: "rnoise")],
             path: "Tests/AIAssistantUITests")
     ]
 )

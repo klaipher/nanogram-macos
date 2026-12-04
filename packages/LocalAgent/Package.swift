@@ -21,6 +21,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -37,6 +38,7 @@ let package = Package(
             dependencies: [
                 "LocalAgent",
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
+                .product(name: "rnoise", package: "rnoise"),
             ],
             path: "Tests/LocalAgentTests"),
     ]

@@ -10,6 +10,12 @@ final class QuickLookPreviewWarningTests: XCTestCase {
         }
     }
 
+    func testUpstreamArchivesWarn() {
+        for name in ["archive.zip", "backup.rar", "bundle.7z", "logs.tar.gz"] {
+            XCTAssertTrue(needsPreviewWarning(fileName: name, mimeType: "application/octet-stream"), name)
+        }
+    }
+
     func testWebContentQuickLookRendersWarns() {
         for name in ["saved.webarchive", "page.xht", "drawing.svgz", "page.shtml"] {
             XCTAssertTrue(needsPreviewWarning(fileName: name, mimeType: "application/octet-stream"), name)
@@ -23,7 +29,7 @@ final class QuickLookPreviewWarningTests: XCTestCase {
     }
 
     func testOrdinaryDocumentsDoNotWarn() {
-        for name in ["report.pdf", "photo.jpg", "table.xlsx", "letter.docx", "notes.txt", "archive.zip", nil] as [String?] {
+        for name in ["report.pdf", "photo.jpg", "table.xlsx", "letter.docx", "notes.txt", nil] as [String?] {
             XCTAssertFalse(needsPreviewWarning(fileName: name, mimeType: "application/pdf"), name ?? "nil")
         }
     }

@@ -107,8 +107,10 @@ int32_t CHTokenize(void *handle, const uint8_t *code, size_t count, const char *
         std::vector<uint32_t> offsets;
         if (!makeOffsets(text, offsets)) return -1;
         const auto started = std::chrono::steady_clock::now();
-        auto tokens = static_cast<SyntaxHighlighter *>(handle)->tokenize(text, language);
+        TokenizeStats stats;
+        auto tokens = static_cast<SyntaxHighlighter *>(handle)->tokenize(text, language, &stats);
         if (std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(500)) return -1;
+        if (stats.depthLimited || stats.budgetExhausted || stats.searchesFailed > 0 || stats.interrupted) return -1;
         Flattener flattener{text, offsets, output, maximumSpans};
         for (const auto& token : tokens) {
             if (!flattener.visit(token, 0, 0)) return -1;

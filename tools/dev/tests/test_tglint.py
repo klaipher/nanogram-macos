@@ -199,6 +199,19 @@ class UpstreamMergeTests(RepoTestCase):
         self.assertEqual(tglint.changed_lines_commits(self.base, head), {self.path: {3}})
         self.assertEqual(tglint.changed_lines_worktree(self.base), {self.path: {3}})
 
+    def test_symlinks_are_not_linted_even_when_dangling(self):
+        # Telegram's tools/duck-lab ships symlinks to files it no longer has; a symlink's diff is its
+        # target path, and the file it points at is linted under its own path.
+        run(['git', 'checkout', '-q', '-b', 'upstream', self.base], self.repo)
+        os.makedirs(os.path.join(self.repo, 'tools/lab'), exist_ok=True)
+        os.symlink('../../Telegram-Mac/Gone.swift', os.path.join(self.repo, 'tools/lab/Gone.swift'))
+        os.symlink('../../Telegram-Mac/A.swift', os.path.join(self.repo, 'tools/lab/A.swift'))
+        commit_all(self.repo, 'upstream')
+        run(['git', 'checkout', '-q', 'main'], self.repo)
+        head = self.merge_then_add_ours('upstream')
+        self.assertEqual(tglint.changed_lines_commits(self.base, head), {self.path: {2}})
+        self.assertEqual(tglint.changed_lines_worktree(self.base), {self.path: {2}})
+
     def test_lines_merged_from_our_own_branch_stay_ours(self):
         self.branch_with_line('feature', 'let theirs = x as! Y')
         head = self.merge_then_add_ours('feature')

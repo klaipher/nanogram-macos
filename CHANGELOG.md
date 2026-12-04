@@ -4,6 +4,32 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Push gate fixes for the 13.3.0 merge (2026-12-04)**. Code highlighting fails an incomplete highlight again, as in
+  Telegram's 13.3.0: moving `CodeHighlightXPC` to the shared libprisma (2285354a) lost Telegram's
+  `PRISMA_PROPAGATE_HIGHLIGHT_FAILURE`, so a grammar that hit the depth cap returned partial colors and a pattern the
+  regex engine rejects returned empty success; libprisma c9c36128 reports failed searches and interrupted tokenizing in
+  `TokenizeStats` and `CHTokenize` returns -1 on any of them (CodeHighlightTokenizerTests). The core's
+  `MultipartUpload.swift` reads `MediaResourceData.storagePath` (macOS 13.5 deprecates `path` and TelegramCore's
+  package build is `-warnings-as-errors`, which failed every package test that builds the core). `tglint` skips
+  symlinked Swift files (upstream's `tools/duck-lab` links to files it no longer has, which crashed the lint step);
+  `DocumentAttachmentPreviewTests` expects the PDF preview at the screen's scale (240x160 on Retina); the warnings
+  baseline comes from the gate's clean build (ImageDecodeXPC 102 -> 103: the same upstream code, one more compiler
+  wording of a capture warning). Core de312503f (iOS main; libprisma c9c36128, nanogram-deps ed7c14a).
+- **Received PDF previews on Retina Macs: pages over 4096 pt get a preview again** (Telegram's 13.3.0 code). The
+  document service rasterized a received PDF page at the display's scale and refused anything over 8192 px a side, so
+  on a Retina display a page over 4096 pt got no thumbnail and was recorded as a file that fails; such pages are now
+  rasterized at 1x (`DocumentParser.renderReceivedPDFPreviewImage`), smaller ones as before.
+- **Telegram's 13.3.0 package tests run on this Mac (2026-12-04)**. `tg test` links the static native libraries the
+  Xcode build links (FFmpeg, Opus, WebRTC, libvpx, ...) into `swift test`, since most packages reach them through
+  SharedCore; AIAssistantUI, CrashRecoveryUI, LocalAgent, LocalAnimations and TelegramMediaUtils tests depend on
+  `rnoise` like the other call-reaching test targets. DocumentXPC tests that assumed a 1x display compare with the
+  system's own rasterization (favicon, SVG import, attachment preview) or with 64 IOSurface-aligned rows (pixel digest
+  tiles, 128-byte row alignment on M4); the received-PDF transport test expects the 1x raster. The deferred-route
+  checks run on our source when Telegram's internal revisions 8c4109ea0/ec3719164 are absent, and follow our files
+  (Sparkle updater, `FormatPhoneNumber.swift`, the app-icon package); GalleryUI's video-materialization checks follow
+  the current upstream source; archives get the Quick Look warning, as in 13.3.0's `isRiskyFileExtension`; the RGBA
+  pixel-buffer check runs only where CoreVideo supports RGBA.
+
 - **First combined build of the 13.3.0 merge on the 13.5 core (2026-12-04): what it took** (Debug direct edition
   builds; `editions: direct ok`, `buildcheck: ok`). Calls on WebRTC M159: `CallsMediaIsolation` uses `std::optional`,
   `webrtc::CreateVp8Decoder(Environment)`, the M159 `AudioDecoderFactory::Create`, `VideoFrame::rtp_timestamp()`, and

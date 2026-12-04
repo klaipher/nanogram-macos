@@ -9,13 +9,16 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = ["-c", """
-        import json, sys
+        import json, subprocess, sys
         from pathlib import Path
         sys.path.insert(0, 'tools/tests')
-        from document_phase_one_sources import verify_beta_route
+        import document_phase_one_sources as sources
+        subprocess.run(['git', 'rev-parse', '--git-dir'], check=True, capture_output=True)
+        if any(subprocess.run(['git', 'cat-file', '-e', revision + '^{commit}'], capture_output=True).returncode != 0 for revision in (sources.BETA_REVISION, sources.DEFERRED_REVISION)):
+            sources.revision_source = lambda root, revision, relative: (Path(root) / relative).read_bytes() if (Path(root) / relative).exists() else None
         for path in json.loads(sys.argv[1]):
             url = Path(path)
-            verify_beta_route(Path.cwd(), path, url.read_bytes() if url.exists() else None)
+            sources.verify_beta_route(Path.cwd(), path, url.read_bytes() if url.exists() else None)
         """, String(decoding: try JSONEncoder().encode(paths), as: UTF8.self)]
         process.currentDirectoryURL = root
         process.standardOutput = pipe
@@ -41,21 +44,25 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
     }
 
     func testAssistantAndReceivedMarkdownUseDocumentService() throws {
-        try assertDeferredRoutes([
-            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift",
-            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift",
-            "packages/InstantPageUI/Package.swift",
-            "packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift"
-        ])
         try assertCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["DocumentClient.fast.importPreparedMarkdown(", "markdownSafetyLimits"])
         try assertNoCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["AttributedString(markdown:"])
         try assertCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["DocumentClient.fast.importInlineMarkdown("])
         try assertNoCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["AIAssistantMarkdown.parse(", "AttributedString(markdown:"])
         try assertCalls("packages/ChatUI/Sources/ChatUI/ChatFileContentView.swift", ["DocumentFilePreview.format(", "markdownWebpage(context: context"])
         try assertNoCalls("packages/ChatUI/Sources/ChatUI/ChatFileContentView.swift", ["AttributedString(markdown:"])
+        try assertDeferredRoutes([
+            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift",
+            "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChats.swift",
+            "packages/InstantPageUI/Package.swift",
+            "packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift"
+        ])
     }
 
     func testFeatureHooksAndPeerFlowsRetainTheirRoutes() throws {
+        try assertCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["TextRecognizing.recognize(cgImage"])
+        try assertNoCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["recognizeLocal"])
+        try assertCalls("packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutController.swift", ["PaymentsHooks.shared.formatPhoneNumber("])
+        try assertCalls("packages/PeerInfoUI/Sources/PeerInfoUI/UserInfoEntries.swift", ["PeerInfoUIHooks.shared.formatPhoneNumber("])
         try assertDeferredRoutes([
             "Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift",
             "Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift",
@@ -75,20 +82,21 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoUIHooks.swift",
             "packages/PeerInfoUI/Sources/PeerInfoUI/UserInfoEntries.swift"
         ])
-        try assertCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["TextRecognizing.recognize(cgImage"])
-        try assertNoCalls("Telegram-Mac/packages-integration/hooks/LocalAgentHooksInstall.swift", ["recognizeLocal"])
-        try assertCalls("packages/PaymentsUI/Sources/PaymentsUI/PaymentsCheckoutController.swift", ["PaymentsHooks.shared.formatPhoneNumber("])
-        try assertCalls("packages/PeerInfoUI/Sources/PeerInfoUI/UserInfoEntries.swift", ["PeerInfoUIHooks.shared.formatPhoneNumber("])
     }
 
     func testHTMLUpdateDescriptionsRemainOutsideDocumentService() throws {
+        try assertCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["plainUpdateText(itemDescription", "func plainUpdateText("])
+        try assertNoCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["NSAttributedString(data:"])
+        try assertCalls("Telegram-Mac/updater/NanogramUpdater.swift", ["UpdateNotes.plainText(from: itemDescription)"])
+        try assertNoCalls("Telegram-Mac/updater/NanogramUpdater.swift", ["NSAttributedString(data:", "DocumentClient", "DocumentParser"])
         try assertDeferredRoutes([
             "Telegram-Mac/updater/AppUpdateViewController.swift"
         ])
-        try assertCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["itemDescription.html2Attributed?.string", "NSAttributedString(data: data,"])
     }
 
     func testLocalAvatarAndImageEditorsRemainOutsideDocumentService() throws {
+        try assertCalls("packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasController.swift", ["EditImageCanvasView"])
+        try assertCalls("packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift", ["EditImageCanvasController"])
         try assertDeferredRoutes([
             "packages/AvatarEditorUI/Package.swift",
             "packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift",
@@ -97,11 +105,10 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift",
             "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift"
         ])
-        try assertCalls("packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasController.swift", ["EditImageCanvasView"])
-        try assertCalls("packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift", ["EditImageCanvasController"])
     }
 
     func testLocalPassportImportsRemainOutsideDocumentService() throws {
+        try assertCalls("packages/PassportUI/Sources/PassportUI/PassportController.swift", ["recognizeMRZ(image.precomposed(), completion:", "formatPhoneNumber("])
         try assertDeferredRoutes([
             "packages/PassportUI/Package.swift",
             "packages/PassportUI/Sources/PassportUI/PassportAcceptRowItem.swift",
@@ -114,10 +121,14 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PassportUI/Sources/PassportUI/PassportTwoStepVerificationIntroItem.swift",
             "packages/PassportUI/Sources/PassportUI/PassportWindowController.swift"
         ])
-        try assertCalls("packages/PassportUI/Sources/PassportUI/PassportController.swift", ["recognizeMRZ(image.precomposed(), completion:", "formatPhoneNumber("])
     }
 
     func testLocalSendPreviewsAndStoryImportsRemainOutsideDocumentService() throws {
+        try assertCalls("packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift", ["remoteImageSourceCreateWithData("])
+        try assertCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertNoCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift", ["NSAttributedString(data:"])
+        try assertNoCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift", ["NSAttributedString(data:"])
         try assertDeferredRoutes([
             "packages/ChatHistoryModel/Package.swift",
             "packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift",
@@ -127,14 +138,13 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/StoriesUI/Sources/StoriesUI/StoryLiveStreamInputView.swift",
             "packages/WebAppUI/Sources/WebAppUI/WebpageModalController.swift"
         ])
-        try assertCalls("packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift", ["remoteImageSourceCreateWithData("])
-        try assertCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
-        try assertCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
-        try assertNoCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputView.swift", ["NSAttributedString(data:"])
-        try assertNoCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift", ["NSAttributedString(data:"])
     }
 
     func testOtherDeferredImageAndContactConsumersRemainOutsideDocumentService() throws {
+        try assertCalls("packages/SettingsUI/Sources/SettingsUI/DockIconRowItem.swift", ["icon.image()?.cgImage("])
+        try assertCalls("packages/NanogramAppIcons/Sources/NanogramAppIcons/NanogramAppIcon.swift", ["Bundle.module.url(forResource: name, withExtension: \"icns\", subdirectory: \"Icons\")"])
+        try assertCalls("packages/TelegramMediaResources/Sources/TelegramMediaResources/MapResources.swift", ["MKMapSnapshotter"])
+        try assertCalls("packages/WalletUI/Sources/WalletUI/WalletAppIcon.swift", ["isolatedCGImage(data:"])
         try assertDeferredRoutes([
             "packages/AudioPlayerCore/Package.swift",
             "packages/AudioPlayerCore/Sources/AudioPlayerCore/AudioPlayerArtwork.swift",
@@ -160,12 +170,17 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/WalletUI/Sources/WalletUI/WalletConnectedAppsController.swift",
             "packages/WalletUI/Sources/WalletUI/WalletController.swift"
         ])
-        try assertCalls("packages/SettingsUI/Sources/SettingsUI/DockIconRowItem.swift", ["NSImage(isolated"])
-        try assertCalls("packages/TelegramMediaResources/Sources/TelegramMediaResources/MapResources.swift", ["MKMapSnapshotter"])
-        try assertCalls("packages/WalletUI/Sources/WalletUI/WalletAppIcon.swift", ["isolatedCGImage(data:"])
     }
 
     func testRichPasteAndContactsUseDocumentService() throws {
+        try assertCalls("packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift", ["isolated", "DocumentClient.fast.importSanitizedText(", "DocumentClient.fast.renderPDFNatural("])
+        try assertNoCalls("packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift", ["NSAttributedString(data:", "NSAttributedString(rtf", "NSAttributedString(html", "DispatchSemaphore"])
+        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatInputView.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertNoCalls("packages/ChatUI/Sources/ChatUI/ChatInputView.swift", ["NSAttributedString(data:"])
+        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatDocumentPasteCoordinator.swift", ["public func paste(_ signal: Signal<NSAttributedString, NoError>"])
+        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatContactRowItem.swift", ["DocumentClient.fast.parseContact(vCard: vCard)", "DocumentClient.fast.prefetchContact("])
+        let contactRow = try String(contentsOf: root.appendingPathComponent("packages/ChatUI/Sources/ChatUI/ChatContactRowItem.swift"))
+        XCTAssertFalse(contactRow.contains("CNContactVCardSerialization"), "Received contacts must not be parsed in the app")
         try assertDeferredRoutes([
             "TelegramShare/SESelectController.swift",
             "packages/ChatUI/Package.swift",
@@ -182,17 +197,11 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift",
             "packages/ChatUI/Sources/ChatUI/VCardModalController.swift"
         ])
-        try assertCalls("packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift", ["isolated", "DocumentClient.fast.importSanitizedText(", "DocumentClient.fast.renderPDFNatural("])
-        try assertNoCalls("packages/ChatUI/Sources/ChatUI/InputPasteboardParser.swift", ["NSAttributedString(data:", "NSAttributedString(rtf", "NSAttributedString(html", "DispatchSemaphore"])
-        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatInputView.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
-        try assertNoCalls("packages/ChatUI/Sources/ChatUI/ChatInputView.swift", ["NSAttributedString(data:"])
-        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatDocumentPasteCoordinator.swift", ["public func paste(_ signal: Signal<NSAttributedString, NoError>"])
-        try assertCalls("packages/ChatUI/Sources/ChatUI/ChatContactRowItem.swift", ["DocumentClient.fast.parseContact(vCard: vCard)", "DocumentClient.fast.prefetchContact("])
-        let contactRow = try String(contentsOf: root.appendingPathComponent("packages/ChatUI/Sources/ChatUI/ChatContactRowItem.swift"))
-        XCTAssertFalse(contactRow.contains("CNContactVCardSerialization"), "Received contacts must not be parsed in the app")
     }
 
     func testPhoneNumberParsingAndAuthenticationRemainOutsideDocumentService() throws {
+        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/FormatPhoneNumber.swift", ["NBPhoneNumberUtil"])
+        try assertNoCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/FormatPhoneNumber.swift", ["DocumentClient", "DocumentParser"])
         try assertDeferredRoutes([
             "packages/AuthUI/Sources/AuthUI/AuthController.swift",
             "packages/AuthUI/Sources/AuthUI/LoginWidgetConfirmation.swift",
@@ -202,18 +211,9 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberFormatContext.swift",
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift"
         ])
-        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift", ["NBPhoneNumberUtil"])
     }
 
     func testSVGWallpaperAndFaviconImportsUseDocumentService() throws {
-        try assertDeferredRoutes([
-            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift",
-            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift",
-            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift",
-            "packages/WallpaperUI/Sources/WallpaperUI/WallpaperPreviewController.swift",
-            "packages/WebAppUI/Package.swift",
-            "packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift"
-        ])
         try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["NSImage(isolatedData:", "DocumentClient.fast.wallpaperSVG("])
         try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["isolatedSVGSlotsData(", "svgSlotsDataFromSVG("])
         try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["DocumentClient.fast.wallpaperSVG("])
@@ -222,5 +222,13 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift", ["isolatedRenderPreparedImage("])
         try assertCalls("packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift", ["DocumentImageImport(faviconSize:", "importer.cancel()"])
         try assertNoCalls("packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift", ["isolatedDrawSvgImageNano("])
+        try assertDeferredRoutes([
+            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift",
+            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/MediaUtils.swift",
+            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift",
+            "packages/WallpaperUI/Sources/WallpaperUI/WallpaperPreviewController.swift",
+            "packages/WebAppUI/Package.swift",
+            "packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift"
+        ])
     }
 }

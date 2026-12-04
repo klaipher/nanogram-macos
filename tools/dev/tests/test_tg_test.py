@@ -60,6 +60,10 @@ class TgTestRoutingTests(unittest.TestCase):
         self.scratch = scratch
         for name, kwargs in packages:
             self.make_package(name, **kwargs)
+        native = getattr(self, 'native', None)
+        if native:
+            os.makedirs(os.path.dirname(os.path.join(scratch, native)))
+            open(os.path.join(scratch, native), 'w').close()
         os.makedirs(os.path.join(scratch, 'tools', 'dev', 'lint'))
         shutil.copy(os.path.join(ROOT, 'tools', 'dev', 'tg'), os.path.join(scratch, 'tools', 'dev', 'tg'))
         with open(os.path.join(scratch, 'tools', 'dev', 'lint', 'tglint.py'), 'w') as handle:
@@ -108,6 +112,14 @@ class TgTestRoutingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('tests failed: Native', result.stderr)
         self.assertIn('swift test', calls)
+
+    def test_swift_test_links_the_native_libraries_the_xcode_build_links(self):
+        self.native = os.path.join('core-xprojects', 'libopus', 'build', 'libopus', 'lib', 'libopus.a')
+        result, calls = self.run_with([('Plain', {})])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        swift_call = next(line for line in calls.splitlines() if line.startswith('swift test'))
+        self.assertIn('-Xlinker ' + os.path.join(self.scratch, self.native), swift_call)
+        self.assertIn('-Xlinker -lbz2 -Xlinker -liconv', swift_call)
 
     def test_failing_swift_test_fails_the_run(self):
         result, _ = self.run_with([('Failing', {})])
