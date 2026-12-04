@@ -4,6 +4,24 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.3.0 (202612041828) — 2026-12-04
+
+Source: `nanogram/sync-13.5` @ 627692ef (reaches `nanogram/integration` through the pre-push gate after the release) ·
+core, tgcalls, webrtc and widget pins as in 202612041219.
+Artifacts: `Nanogram-13.3.0-202612041828.dmg` (Developer ID, notarized and stapled, app submission c764035e, dmg
+submission b0202b67; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612041828-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed no); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612041828 (Latest; the latest/download appcast
+serves 202612041828).
+Changes since 202612041219 (91e3ab8a): `git log 91e3ab8a..627692ef` (4 commits): the News fix and the package-test
+gate work below (tests and tooling only).
+Public notes (short): News now shows up (the News tab, Add to News in channels and the For You feed for every account
+Telegram has opened News to); everything else in 13.3.0 as before.
+Verification: NewsUI and LocalAgent package tests (NewsFeedConfigurationTests 7, LocalAgent 889 with 17 skipped, no
+failures); Release archive, buildcheck and direct edition checks, notarization; `spctl` accepted the dmg and the app.
+Not verified on a running app. Found after this build by an audit of the merge (fixes in Unreleased once made): the
+updater can leave a downloaded update waiting until the user quits (the app did not quit after Update on this Mac).
+
 - **News shows on the Mac again (2026-12-04, fix to 13.3.0 202612041219)**. Telegram for macOS 13.3.0 shows News
   only for Telegram's dev accounts or when the app config's `news_feed_enabled` is true; Telegram-iOS 13.5, our core,
   and the server moved to `news_feed` (`enabled`: every account, `premium`: Telegram Premium accounts, `disabled` or
