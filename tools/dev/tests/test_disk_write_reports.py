@@ -27,9 +27,15 @@ class DiskWriteReportsWiringTests(unittest.TestCase):
         self.assertEqual(re.search(r'diskWriteLedgerFileName = "([^"]+)"', export).group(1), "disk-writes.json")
 
     def test_runtime_package_depends_on_the_core_accounting_module(self):
+        # DiskWriteAccounting is inside SharedCore (through Postbox) since the 13.3 merge; NanogramRuntime reaches it
+        # through SharedCore, because a direct dependency made Xcode build it as a framework of its own.
         manifest = read("packages/NanogramRuntime/Package.swift")
-        self.assertIn('path: "../../submodules/telegram-ios/submodules/DiskWriteAccounting"', manifest)
-        self.assertEqual(manifest.count('.product(name: "DiskWriteAccounting"'), 2)
+        self.assertIn('.package(name: "SharedCore", path: "../SharedCore")', manifest)
+        self.assertEqual(manifest.count('.product(name: "SharedCore", package: "SharedCore"'), 2)
+        self.assertNotIn('package: "DiskWriteAccounting"', manifest)
+        shared = read("submodules/telegram-ios/submodules/Postbox/Package.swift")
+        self.assertIn('.product(name: "DiskWriteAccounting", package: "DiskWriteAccounting"', shared)
+        self.assertIn("import DiskWriteAccounting", read("packages/NanogramRuntime/Sources/NanogramRuntime/DiskWriteReports.swift"))
 
     def test_app_delegate_starts_and_reports_on_focus_changes(self):
         delegate = read("Telegram-Mac/app/AppDelegate.swift")
