@@ -4,7 +4,80 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- **Build fixes found by the first combined build (2026-12-04)**:
+- **Widgets on Telegram's macOS 13.3.0 libraries, through our forks (2026-12-04; c65ee2b0, a1582a41; local, not pushed,
+  not built)**. Owner decision of 2026-12-04: Telegram's macOS versions of twidget and widget-sandbox are merged into
+  our `nanogram` fork branches, keeping the fork changes, and iOS, Mac and Android move to the merged commits.
+  - Pins (c65ee2b0): `third-party/twidget` a23d9781 -> 8a76284b (klaipher/twidget `merge/telegram-macos-133`: merge
+    f24c32ff of Telegram's 4e91abb4, the twidget telegram-macos 13.3.0 pins), `third-party/widget-sandbox` a779a510 ->
+    204de742 (klaipher/widget-sandbox `merge/telegram-macos-133`: merge 3f32d2c2 of Telegram's 914a5012), whose nested
+    QuickJS moves 5c5b5d89 -> 2e9ba705 (klaipher/quickjs `merge/telegram-macos-133`: merge 16e009ca of
+    TelegramMessenger/quickjs fbc91d85, 49 engine fixes). `submodules/nova` stays a0d05eaa, the commit 13.3.0 pins: every
+    `nova_*` function `WidgetSandboxNova` calls is declared in its `nova_engine.h`. None of these fork commits is on
+    GitHub yet. Push order: klaipher/quickjs `nanogram` <- 2e9ba705, klaipher/widget-sandbox `nanogram` <- 204de742,
+    klaipher/twidget `nanogram` <- 8a76284b, then nanogram-deps `shared-libraries.json`, then iOS, Mac and Android on the
+    same day. Until then `check_shared --side mac` reports the twidget and widget-sandbox pins as errors (expected).
+  - What the Mac gets: the API the 13.3 merge's widget code was written against. From widget-sandbox: the
+    `WidgetSandboxNova`, `WidgetSandboxResources`, `WidgetSandboxQuickJS` and `CQuickJSBox` products. The
+    `WidgetSandbox` library no longer contains a JS engine. Also `MainTimeMeter`, `WidgetNativeWatchdog` and
+    `QuickJSBackend.useNovaEverywhere`. From twidget: `WidgetAgentControl`, `WidgetGeometry`, `WidgetMenuClick`,
+    `LHImages iconPNGDataURL`, and the renderer's surface, safe-area and viewport-height messages. The widget-sandbox
+    Swift sources are Telegram's 914a5012 byte for byte, and twidget's TwidgetRenderer sources are 4e91abb's. The
+    fork's LiteHTML headers add only iOS-guarded API and `LHDocument(html:css:viewportSize:)`. litehtml parses with
+    html5ever (binary target `LiteHTMLParser`, `litehtml/html5`) and is compiled with Telegram's hardening flags
+    (`-ftrivial-auto-var-init=zero`, `-fstack-protector-strong`, typed memory operations, libc++ fast hardening).
+    The app no longer compiles QuickJS: only TwidgetLab links `WidgetSandboxQuickJS`.
+  - litehtml parser: the guard added in d3d20740 is gone, because the pinned twidget has `litehtml/html5` again.
+    `tg frameworks` (a1582a41, `tools/dev/nanogram/frameworks.py`) now runs `core-xprojects/litehtml-parser/build.sh`
+    when it skips `configure_frameworks.sh` (every unit current or restored). The parser is not a cache unit, so
+    before this change a checkout with current libraries never got `LiteHTMLParser.xcframework`, and SwiftPM refuses to
+    load twidget without it. Tests: `test_frameworks` `test_litehtml_parser_runs_when_configure_does_not`,
+    `test_configure_builds_the_litehtml_parser_itself`.
+  - Checks (no app build):
+    - `swift package dump-package` of all 298 manifests in the tree: no package declares a target twice, and none of
+      the widget targets' names (including `LiteHTMLParser`, `NovaEngineFFI`, `CQuickJSBox`) appears in a second
+      package.
+    - Every one of the 1,962 `.product(...)` references resolves to a declared product. So do the 187 product
+      dependencies in `Telegram.xcodeproj` (the only miss is Telegram-iOS's watch-app `TDShim`, which the Mac does
+      not use).
+    - `swift package show-dependencies` loads the graphs of twidget, widget-sandbox, HTMLBubbles, WidgetEngineXPC,
+      WidgetRenderXPC, WidgetService, WalletUI, TwidgetLab and WidgetResizeRealLab. ChatUI, ChatListUI and
+      PeerInfoUI did not finish loading in the SwiftPM CLI after 30 CPU-minutes each, so for them only the static
+      product check above applies. Every graph also shows two existing warnings: tgcalls excludes `legacy/` files
+      that da3494d0 no longer has, and SSignalKit is reached through two paths (identity conflict).
+    - `swiftc` (arm64, macOS 15) type-checks, with emitted modules, WidgetSandboxProtocol, WidgetSandbox,
+      WidgetSandboxResources, WidgetSandboxNova, WidgetSandboxQuickJS, TwidgetRenderer, TwidgetIcons, HTMLSandbox,
+      HTMLScript, Twidget3D, Twidget3DSandbox, WidgetEngineXPC, WidgetEngineServer, WidgetRenderXPC,
+      WidgetRenderServer and WidgetServiceServer. TwidgetLab type-checks too; its only errors are
+      `CGWindowListCreateImage`, which is unavailable at macOS 15, while its package targets 10.15.
+    - `clang -fsyntax-only` with the hardening flags passes for the 66 litehtml sources, the LiteHTML Apple layer
+      (`-fobjc-arc`) and `html5/compat`.
+    - `core-xprojects/litehtml-parser/build.sh` builds `LiteHTMLParser.xcframework` (macos-arm64_x86_64, 6.3 MB) with
+      the toolchain in mtproto-engine's `rust-toolchain.toml` (1.96.1), offline from the vendored crates, in 11 s.
+    - `python3 -m unittest tests.test_frameworks tests.test_fwcache`: 65 tests OK.
+    - `test_versions` `test_widget_stack_is_the_klaipher_forks_shared_with_ios` now fails, as intended until the core
+      catches up. It compares these pins with the core's `third-party/{twidget,widget-sandbox}`, which are still
+      a23d9781 and a779a510, and passes again once iOS moves to the same commits and `tg core-bump` brings that core
+      here. `test_webrtc_is_the_one_klaipher_fork_pin_shared_with_ios` already failed before this change.
+  - The combined build must confirm:
+    1. `tg frameworks` leaves `LiteHTMLParser.xcframework` in `third-party/twidget/litehtml/html5`, built by
+       `configure_frameworks.sh` or by the new runner step. `NovaEngineFFI.xcframework` stays current, since nova did not
+       move, and the outputs check passes.
+    2. Xcode resolves the workspace's packages against twidget 8a76284b and widget-sandbox 204de742: no missing binary
+       artifact, no duplicate target. It also accepts the new `unsafeFlags` of the local twidget package.
+    3. `TwidgetLitehtml` (litehtml plus `html5/compat`) and `LiteHTML` compile under the app's Debug and Release
+       settings with the hardening flags.
+    4. The app and the widget XPC services link `libnova_embed_ffi.a` (arm64) and `liblh_html5.a` (universal; its
+       arm64 slice is used) next to `libnanogram_rust.a`. Both new archives define `rust_eh_personality` as weak and
+       `libnanogram_rust.a` as strong, so the link must show no duplicate symbols.
+    5. With message widgets switched on (Developer), a widget renders. It must run on Nova
+       (`QuickJSBackend.isNovaAvailable`), the trusted validator must run too, and the WidgetService XPC must start.
+       Judge it from recorded frames.
+    6. The package tests that link `WidgetSandboxNova` pass: HTMLBubblesTests, WidgetEngineXPCTests,
+       WidgetRenderXPCTests and WidgetServiceTests. Check the warnings baseline for new widget-library warnings, for
+       example SwiftPM naming the QuickJS fork's `CHANGELOG.md` and `NANOGRAM-CHANGES.md` in `CQuickJS` (only where
+       `WidgetSandboxQuickJS` is built).
+
+- **Build fixes found by the first combined build (2026-12-04, d3d20740)**:
   - Nova: `core-xprojects/nova-engine/nova-engine/build.sh` makes `NovaEngineFFI.xcframework` again from the arm64
     slice of the universal archive nova-safe's script builds (`xcodebuild -create-xcframework`, same headers,
     `manifest.sha256` hashed again), because every native library of the Mac is arm64 only. `scripts/framework-inputs.sh`
