@@ -9,7 +9,7 @@ Nanogram for macOS releases, newest first.
   call video and Opus audio in its helper; Nanogram shipped the helper but never linked its client, so every call
   decoded in the app. Now remote VP8/VP9 video decodes in the helper by default (H.264/H.265 fall through to
   VideoToolbox, as upstream), and remote Opus audio stays in the app by default until stage 2 (Open below).
-  - tgcalls 118958d5 -> 7087cac1 (klaipher/tgcalls `nanogram`; iOS and Android pin the same commit and compile what
+  - tgcalls 118958d5 -> 7087cac1, core de312503f -> abfb887bf (nanogram-deps a894722, the manifest with the new tgcalls) (klaipher/tgcalls `nanogram`; iOS and Android pin the same commit and compile what
     they did before): the Mac-only wrap hooks, a port of upstream 6301cf7. `DarwinInterface::makeVideoDecoderFactory`
     wraps its factory with `calls::video::wrapFactory` when `calls::video::enabled()`; the 1:1 and group engines wrap
     their audio decoder factory with `calls::audio::wrapFactory(factory, calls::audio::enabled())` and install the
