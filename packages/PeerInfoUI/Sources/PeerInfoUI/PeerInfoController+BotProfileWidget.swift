@@ -13,13 +13,24 @@ import LockdownMode
 import ChatUI
 import HTMLBubbles
 
+private final class BotProfileWidgetSwitchHandler: @unchecked Sendable {
+    let handle: () -> Void
+
+    init(_ handle: @escaping () -> Void) {
+        self.handle = handle
+    }
+}
+
 extension PeerInfoController {
     func observeBotProfileWidgetSwitch() {
-        let observer = NotificationCenter.default.addObserver(forName: MessageWidgetsSwitch.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        let handler = BotProfileWidgetSwitchHandler { [weak self] in
             guard let self, self.peer.isBot else {
                 return
             }
             self._userArguments?.updateInfoState { $0 }
+        }
+        let observer = NotificationCenter.default.addObserver(forName: MessageWidgetsSwitch.didChangeNotification, object: nil, queue: .main) { _ in
+            handler.handle()
         }
         botProfileWidgetSwitchDisposable.set(ActionDisposable {
             NotificationCenter.default.removeObserver(observer)

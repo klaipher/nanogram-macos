@@ -852,6 +852,10 @@ private func chatListPageTableState(_ tableView: TableView) -> (geometry: ChatLi
 private var chatListLaunchTimelineRowsReported = false
 #endif
 
+private struct ChatListVisibleCounterThreads: @unchecked Sendable {
+    let threads: [MessageCounterThread]
+}
+
 public class ChatListController<Context: AccountContextProtocol> : PeersListController<Context>, ChatListControllerKind {
     
     private let folderUpdatesDisposable = MetaDisposable()
@@ -2279,14 +2283,18 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     }
 
     private func updateVisibleMessageCounters() {
-        var threads: [MessageCounterThread] = []
-        genericView.tableView.enumerateVisibleItems(with: { item in
-            if let item = item as? ChatListRowItem, let thread = item.messageCounterThread {
-                threads.append(thread)
-            }
-            return true
-        })
-        visibleMessageCounters.update(threads: threads)
+        let view = genericView
+        let threads = MainActor.assumeIsolated { () -> ChatListVisibleCounterThreads in
+            var threads: [MessageCounterThread] = []
+            view.tableView.enumerateVisibleItems(with: { item in
+                if let item = item as? ChatListRowItem, let thread = item.messageCounterThread {
+                    threads.append(thread)
+                }
+                return true
+            })
+            return ChatListVisibleCounterThreads(threads: threads)
+        }
+        visibleMessageCounters.update(threads: threads.threads)
     }
 
 //    override func getLeftBarViewOnce() -> BarView {

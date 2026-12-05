@@ -736,6 +736,10 @@ public final class NewsView: View {
     }
 }
 
+private struct NewsMainActorValue<Value>: @unchecked Sendable {
+    let value: Value
+}
+
 public final class NewsController<Context: AccountContextProtocol>: TelegramGenericViewController<NewsView, Context> {
     private let forYouTransitionDisposable = MetaDisposable()
     private let addedTransitionDisposable = MetaDisposable()
@@ -967,7 +971,10 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             forYouWantsTop = true
             feed.showTop()
         } else {
-            forYouList.tableView.scroll(to: .upOffset(true, 0))
+            let tableView = forYouList.tableView
+            MainActor.assumeIsolated {
+                tableView.scroll(to: .upOffset(true, 0))
+            }
         }
     }
 
@@ -987,19 +994,24 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
             return
         }
         let tableView = forYouList.tableView
-        let topInset = tableView.contentInsets.top
-        let viewport = NSMakeRect(0, tableView.documentOffset.y + topInset, tableView.frame.width, tableView.frame.height - topInset)
-        var rows: [(index: Int, frame: CGRect)] = []
-        tableView.enumerateVisibleItems(with: { item in
-            if item is NewsPostRowItem {
-                rows.append((index: item.index, frame: tableView.rectOf(item: item)))
+        let topmost = MainActor.assumeIsolated { () -> NewsMainActorValue<MessageId>? in
+            let topInset = tableView.contentInsets.top
+            let viewport = NSMakeRect(0, tableView.documentOffset.y + topInset, tableView.frame.width, tableView.frame.height - topInset)
+            var rows: [(index: Int, frame: CGRect)] = []
+            tableView.enumerateVisibleItems(with: { item in
+                if item is NewsPostRowItem {
+                    rows.append((index: item.index, frame: tableView.rectOf(item: item)))
+                }
+                return true
+            })
+            guard let index = newsTopmostVisibleRowIndex(rows: rows, viewport: viewport), let item = tableView.optionalItem(at: index) as? NewsPostRowItem else {
+                return nil
             }
-            return true
-        })
-        guard let index = newsTopmostVisibleRowIndex(rows: rows, viewport: viewport), let item = tableView.optionalItem(at: index) as? NewsPostRowItem else {
+            return NewsMainActorValue(value: item.post.messageId)
+        }
+        guard let messageId = topmost?.value else {
             return
         }
-        let messageId = item.post.messageId
         if messageId != forYouReadingPosition {
             forYouReadingPosition = messageId
             feed.setReadingPosition(messageId)
@@ -1158,7 +1170,10 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
         self.addedReadTracking?.update(table: tracksFeed && tab == .added ? self.addedList.tableView : nil, activity: activity)
         self.search?.updateReadTracking(active: self.isShown, activity: activity)
         let window = self.context.window
-        let addedIsRead = newsAddedIsBeingRead(isShown: self.isShown, isSearchActive: self.search != nil, isAddedSelected: tab == .added, applicationIsActive: NSApp.isActive, windowIsKey: window.isKeyWindow, windowIsVisible: window.occlusionState.contains(.visible))
+        let focus = MainActor.assumeIsolated {
+            (applicationIsActive: NSApp.isActive, windowIsKey: window.isKeyWindow, windowIsVisible: window.occlusionState.contains(.visible))
+        }
+        let addedIsRead = newsAddedIsBeingRead(isShown: self.isShown, isSearchActive: self.search != nil, isAddedSelected: tab == .added, applicationIsActive: focus.applicationIsActive, windowIsKey: focus.windowIsKey, windowIsVisible: focus.windowIsVisible)
         if self.addedReadFlush.update(isBeingRead: addedIsRead) {
             self.addedFeed?.flushRead()
         }
@@ -1744,8 +1759,11 @@ public final class NewsController<Context: AccountContextProtocol>: TelegramGene
                 self?.trackNewsReading()
             }
         }
-        self.readObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+        let flushAddedRead = NewsMainActorValue<() -> Void>(value: { [weak self] in
             self?.addedFeed?.flushRead()
+        })
+        self.readObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            flushAddedRead.value()
         })
 
         let context = self.context
