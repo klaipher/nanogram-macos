@@ -3,6 +3,7 @@
 #include "CallsAudioPlayout.hpp"
 #include "CallsRemoteVideo.hpp"
 #include "CallsHelperService.hpp"
+#include "../parity.hpp"
 #include "api/video/encoded_image.h"
 #include "api/video/video_frame_buffer.h"
 #include "rtc_base/logging.h"
@@ -112,9 +113,10 @@ static void decodeAudio(const std::string &label, int packetsCount) {
     auto transport = makeXpcTransport(1);
     auto start = now();
     while (!transport->ready() && now() - start < 3 * NSEC_PER_SEC) usleep(1000);
-    DecoderSession reference(1);
+    auto reference = webrtc::make_ref_counted<parity::ReferenceFactory>(nullptr)->Create(webrtc::CreateEnvironment(), parity::opusFormat(1), std::nullopt);
     int decoded = 0;
     int exact = 0;
+    std::vector<int16_t> expected(maximumSamples);
     for (auto &packet : packets) {
         Result result;
         auto deadline = now() + 2 * NSEC_PER_SEC;
@@ -123,14 +125,71 @@ static void decodeAudio(const std::string &label, int packetsCount) {
             result = transport->perform(Operation::decode, packet.data(), packet.size(), 0);
             if (!result.connected) usleep(2000);
         } while (!result.connected && now() < deadline);
-        auto expected = reference.perform(Operation::decode, packet.data(), packet.size(), 0);
+        webrtc::AudioDecoder::SpeechType speech = webrtc::AudioDecoder::kSpeech;
+        int count = reference ? reference->Decode(packet.data(), packet.size(), 48000, expected.size() * sizeof(int16_t), expected.data(), &speech) : -1;
         if (result.connected && result.count == 960) {
             decoded += 1;
-            if (std::equal(result.pcm.begin(), result.pcm.begin() + 960, expected.pcm.begin())) exact += 1;
+            if (count == 960 && std::equal(result.pcm.begin(), result.pcm.begin() + 960, expected.begin())) exact += 1;
         }
         usleep(20000);
     }
-    check(decoded == packetsCount && exact == packetsCount, label + ": helper decoded " + std::to_string(decoded) + "/" + std::to_string(packetsCount) + " Opus packets, " + std::to_string(exact) + " bit-exact with an in-process decoder");
+    check(decoded == packetsCount && exact == packetsCount, label + ": helper decoded " + std::to_string(decoded) + "/" + std::to_string(packetsCount) + " Opus packets, " + std::to_string(exact) + " bit-exact with the in-process Opus decoder");
+}
+
+static void parityLine(bool pass, const std::string &what, const std::string &detail) {
+    printf("%s parity %s: %s\n", pass ? "PASS" : "FAIL", what.c_str(), detail.c_str());
+    fflush(stdout);
+    if (!pass) failures += 1;
+}
+
+static void framesParity(const std::string &label, const parity::Options &options, bool deepPlc) {
+    auto report = parity::frames(options);
+    bool pass = report.ran && report.mismatches == 0 && report.plc >= 60 && report.decode > 200;
+    if (deepPlc) pass = pass && report.controlDiffers > 0 && report.plcAudible;
+    parityLine(pass, "frames " + label, report.ran ? parity::describeFrames(report) : report.failure);
+}
+
+static void neteqParity(const std::string &label, const parity::Options &options, size_t minConcealed = 31) {
+    auto report = parity::neteq(options);
+    parityLine(report.ran && report.mismatches == 0 && report.statisticsEqual && size_t(report.plc) >= minConcealed, "neteq " + label, report.ran ? parity::describeNetEq(report) : report.failure);
+}
+
+static void checkParity() {
+    parity::Options mono;
+    framesParity("mono 20 ms complexity:5", mono, true);
+    parity::Options stereo;
+    stereo.channels = 2;
+    stereo.packetMs = 60;
+    stereo.packets = 300;
+    stereo.seed = 11;
+    framesParity("stereo 60 ms complexity:5", stereo, true);
+    parity::Options rollback;
+    rollback.trials = "WebRTC-Audio-OpusGeneratePlc/Enabled/";
+    rollback.seed = 23;
+    framesParity("mono rollback (Enabled)", rollback, false);
+    parity::Options disabled;
+    disabled.trials = "WebRTC-Audio-OpusGeneratePlc/Disabled/";
+    disabled.controlTrials = disabled.trials;
+    disabled.seed = 5;
+    auto report = parity::frames(disabled);
+    parityLine(report.ran && report.mismatches == 0 && report.plcWithAudio == 0, "frames mono plc disabled", report.ran ? parity::describeFrames(report) : report.failure);
+    neteqParity("mono 20 ms complexity:5", mono);
+    auto weights = parity::weightsFromEnvironment();
+    auto support = parity::dredSupport(weights);
+    if (!support.available) {
+        printf("SKIP parity dred: %s\n", support.reason.c_str());
+        fflush(stdout);
+        return;
+    }
+    parity::Options dred;
+    dred.dred = true;
+    dred.weights = weights;
+    dred.trials = "WebRTC-Audio-OpusGeneratePlc/Enabled/";
+    dred.controlTrials = dred.trials;
+    dred.seed = 3;
+    auto dredReport = parity::frames(dred);
+    parityLine(dredReport.ran && dredReport.mismatches == 0 && dredReport.dred > 0, "frames mono dred", dredReport.ran ? parity::describeFrames(dredReport) : dredReport.failure);
+    neteqParity("mono dred", dred, 1);
 }
 
 static std::vector<std::pair<std::vector<uint8_t>, bool>> encodeVp8(int width, int height, int count) {
@@ -198,7 +257,7 @@ int main(int argc, char **argv) {
     auto service = calls::helper::serviceName();
     printf("service %s\n", service ? service : "none");
     fflush(stdout);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 90 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 240 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         printf("RESULT FAIL harness timed out\n");
         fflush(stdout);
         _exit(2);
@@ -213,6 +272,7 @@ int main(int argc, char **argv) {
         }
         checkStatus(firstStatus, "first connection");
         decodeAudio("after drop, audio with audio_hold", 75);
+        checkParity();
         decodeVideo("after drop, video");
         xpc_connection_cancel(first);
         usleep(300000);

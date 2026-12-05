@@ -111,7 +111,7 @@ private final class ShareExtensionContext {
 private enum ApiEnvironment {
     static var containerURL: URL?
     static let group = "org.telegram.synthetic-passcode-tests"
-    static let keychainScope: String? = nil
+    static let prefix = ""
 }
 private final class Logger {
     static let shared = Logger(rootPath: "", basePath: "")

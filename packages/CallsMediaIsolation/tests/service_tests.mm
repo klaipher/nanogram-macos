@@ -56,12 +56,12 @@ static void bareExecutableFallsBackToInProcessDecoding() {
 
 static void switchDefaults() {
     require(std::strcmp(videoSwitch.key, "CallsRemoteSoftwareVideo") == 0 && std::strcmp(audioSwitch.key, "CallsRemoteOpusAudio") == 0, "the user defaults keys the developer settings write");
-    require(videoSwitch.whenUnset && !audioSwitch.whenUnset, "unset: video isolated, audio in process");
+    require(videoSwitch.whenUnset && audioSwitch.whenUnset, "unset: video and audio isolated, as upstream");
     const char *service = "org.example.Nanogram.CallsMedia";
     require(enabled(videoSwitch, std::nullopt, service), "video defaults on");
-    require(!enabled(audioSwitch, std::nullopt, service), "audio defaults off");
-    require(!enabled(videoSwitch, false, service) && enabled(audioSwitch, true, service), "a stored value wins over the default");
-    require(enabled(videoSwitch, true, service) && !enabled(audioSwitch, false, service), "a stored value that matches the default");
+    require(enabled(audioSwitch, std::nullopt, service), "audio defaults on");
+    require(!enabled(videoSwitch, false, service) && !enabled(audioSwitch, false, service), "a stored false wins over the default");
+    require(enabled(videoSwitch, true, service) && enabled(audioSwitch, true, service), "a stored value that matches the default");
     for (const char *missing : {static_cast<const char *>(nullptr), ""}) {
         for (auto stored : {std::optional<bool>(), std::optional<bool>(true), std::optional<bool>(false)}) {
             require(!enabled(videoSwitch, stored, missing) && !enabled(audioSwitch, stored, missing), "no helper: off whatever is stored");
@@ -88,7 +88,7 @@ int main() {
         {"the helper id is read from the embedded CallsMediaHelper.xpc", resolvesTheEmbeddedHelperIdentifier},
         {"no embedded helper, no service name", unresolvableHelperHasNoName},
         {"without the helper both switches are off", bareExecutableFallsBackToInProcessDecoding},
-        {"video defaults on, audio defaults off", switchDefaults},
+        {"video and audio default on", switchDefaults},
         {"stored switch values", storedValuesAreReadLikeTheDeveloperSettings},
     };
     int failed = 0;

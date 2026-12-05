@@ -13,7 +13,7 @@ struct Switch {
 };
 
 constexpr Switch videoSwitch{"CallsRemoteSoftwareVideo", true};
-constexpr Switch audioSwitch{"CallsRemoteOpusAudio", false};
+constexpr Switch audioSwitch{"CallsRemoteOpusAudio", true};
 
 std::string serviceNameInApp(const std::string &appBundlePath);
 const char *serviceName();

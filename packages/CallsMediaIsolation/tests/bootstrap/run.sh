@@ -67,6 +67,16 @@ if /usr/bin/grep -q "is not running realtime" "$scratch/host.txt"; then
     printf 'FAIL the helper audio worker was not realtime under audio_hold\n'
     status=1
 fi
+for required in "PASS parity frames mono 20 ms complexity:5" "PASS parity frames stereo 60 ms complexity:5" "PASS parity neteq mono 20 ms complexity:5"; do
+    if ! /usr/bin/grep -q "^$required" "$scratch/host.txt"; then
+        printf 'FAIL the sandboxed helper did not show "%s"\n' "$required"
+        status=1
+    fi
+done
+if /usr/bin/grep -q "^FAIL parity" "$scratch/host.txt"; then
+    printf 'FAIL the sandboxed helper is not bit-exact with in-process decoding (see the FAIL parity lines)\n'
+    status=1
+fi
 /usr/bin/log show --info --start "$started" --predicate 'process == "CallsBootstrapLab" AND eventMessage CONTAINS "bootstrap"' --style compact 2>/dev/null | tee "$scratch/log.txt" || true
 if ! /usr/bin/grep -q "CallsMediaHelper: bootstrap dropped=1" "$scratch/log.txt"; then
     printf 'FAIL the helper did not log "bootstrap dropped=1"\n'

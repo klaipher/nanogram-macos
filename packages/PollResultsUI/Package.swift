@@ -30,7 +30,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
-        .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -44,7 +43,6 @@ let package = Package(
                 "PollResultsUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "rnoise", package: "rnoise"),
-                .product(name: "InputView", package: "InputView"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
             ],
             path: "Tests/PollResultsUITests"),

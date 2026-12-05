@@ -3,6 +3,7 @@ set -euo pipefail
 directory=$(cd "$(dirname "$0")" && pwd)
 package="$directory/.."
 root=$(cd "$package/../.." && pwd)
+python3 -I "$directory/forwarded_trials.py" "$root"
 output=$(mktemp -d "${TMPDIR:-/tmp}/calls-transport.XXXXXX")
 trap 'rm -rf "$output"' EXIT
 xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fobjc-arc \
@@ -30,6 +31,9 @@ if [[ -f "$webrtc" && -f "$opus" ]]; then
         -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \
         -framework CoreGraphics -framework ApplicationServices -framework IOKit -Wl,-dead_strip -o "$output/audio-tests"
     suites+=("$output/audio-tests")
+    if [[ -n "${OPUS_DNN_WEIGHTS:-}" ]]; then
+        echo "audio suite: DRED weights blob from OPUS_DNN_WEIGHTS=$OPUS_DNN_WEIGHTS"
+    fi
 else
     echo "SKIP audio suite: build WebRTC and libopus in core-xprojects first"
 fi
@@ -43,12 +47,15 @@ result = 0
 for suite in sys.argv[1:]:
     process = subprocess.Popen([suite], start_new_session=True)
     try:
-        status = process.wait(timeout=30)
+        status = process.wait(timeout=300)
     except subprocess.TimeoutExpired:
         os.killpg(process.pid, signal.SIGKILL)
         process.wait()
-        print(f"FAIL {os.path.basename(suite)} exceeded 30 seconds; process group terminated", file=sys.stderr)
+        print(f"FAIL {os.path.basename(suite)} exceeded 300 seconds; process group terminated", file=sys.stderr)
         status = 124
     result = result or status
 raise SystemExit(result)
 PY
+if [[ -n "${NETEQ_BASE_GIT:-}" ]]; then
+    "$directory/neteq_inert.sh" --base-git "$NETEQ_BASE_GIT" ${NETEQ_BASE:+--base "$NETEQ_BASE"}
+fi

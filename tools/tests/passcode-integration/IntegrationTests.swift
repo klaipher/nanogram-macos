@@ -50,8 +50,8 @@ struct Logger {
     static var messages: [String] = []
     func log(_ category: String, _ message: String) { Self.messages.append(category + ": " + message) }
 }
-enum ScopeMigration { case keychainLocked, failed, migrated, nothingToMigrate }
-func migrateWalletKeychainScope() -> ScopeMigration { .nothingToMigrate }
+@available(macOS 10.15, *)
+func migrateWalletKeychainScope(legacyItemsBelongToThisApp: Bool, environment: PasscodeEnvironment = .shared) -> PasscodeKeychainScope.Migration { .nothingToMigrate }
 func resetWalletLocalSecrets() throws {
     IntegrationEnvironment.resetCount += 1
     try IntegrationEnvironment.store.resetCredential(removingProtectedData: {})
@@ -101,7 +101,14 @@ enum ValueBoxDatabaseKeyState: Equatable {
     case unreadable
     case unavailable(Int32)
 }
-public struct AppConfiguration {}
+public enum JSON {
+    case bool(Bool)
+    case dictionary([String: JSON])
+}
+public struct AppConfiguration {
+    public var data: JSON?
+    public static var defaultValue: AppConfiguration { AppConfiguration(data: nil) }
+}
 func walletIsAvailable(appConfiguration: AppConfiguration) -> Bool { false }
 
 enum IntegrationEntitlements {
@@ -2141,6 +2148,40 @@ final class LocalWipeTests: XCTestCase {
         XCTAssertNotEqual(newKey, oldKey)
         XCTAssertNotEqual(fresh.key, original.key)
         XCTAssertEqual(shared.inserts.count, 2)
+    }
+
+    func testTheAppsReadOnlyDeviceKeyProviderOpensAnOldDeviceBoundProfileAndLeavesTheFreshProfileWithoutAKey() throws {
+        let setup = try repositorySource("Telegram-Mac/account/AccountManagerSetup.swift")
+        let configure = try offset(of: "func configureDatabaseDeviceKey() {", in: setup)
+        let configureEnd = try offset(of: "\n}\n", in: setup, after: configure)
+        let appProvider = String(setup[configure ..< configureEnd])
+        XCTAssertTrue(appProvider.contains("AppEncryptionParameters.setDeviceKeyProvider({ rootPath, _ in\n        return readDatabaseDeviceKey(rootPath: rootPath, create: false)\n    }, owner: false)"), appProvider)
+
+        let deviceKeys = IntegrationDeviceKeys.self
+        deviceKeys.install()
+        let shared = deviceKeys.keychain
+        let deleteShared: (String) -> Bool = { deleteDatabaseDeviceKey(rootPath: $0, environment: deviceKeys.environment, keychain: shared.keychain, delete: shared.delete) }
+        let root = makeRoot()
+        let original = try XCTUnwrap(AppEncryptionParameters(path: root).decrypt())
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: root + "/.tempkeyEncrypted.v2")).prefix(8), Data("TGKEY003".utf8))
+        XCTAssertEqual(shared.inserts.count, 1)
+
+        AppEncryptionParameters.setDeviceKeyProvider({ rootPath, _ in
+            return readDatabaseDeviceKey(rootPath: rootPath, create: false, environment: deviceKeys.environment, keychain: shared.keychain)
+        }, owner: false)
+        XCTAssertEqual(AppEncryptionParameters(path: root).decrypt()?.key, original.key)
+        try write("account-1/postbox/db/db_sqlite", in: root)
+        XCTAssertTrue(writeLocalWipeMarker(rootPath: root))
+        XCTAssertTrue(shredLocalDatabaseKey(rootPath: root, deleteDeviceKey: deleteShared))
+        XCTAssertEqual(performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteShared), .wiped(deviceKeyDeleted: true))
+
+        let fresh = try XCTUnwrap(AppEncryptionParameters(path: root).decrypt())
+        XCTAssertNotEqual(fresh.key, original.key)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: root + "/.tempkeyEncrypted.v2")).prefix(8), Data("TGKEY002".utf8))
+        XCTAssertNil(shared.value(service: databaseDeviceKeyService, account: "profile.beta", group: group))
+        XCTAssertNil(shared.value(service: databaseDeviceKeyService, account: "profile.beta", store: .file))
+        XCTAssertEqual(shared.inserts.count, 1)
+        XCTAssertEqual(AppEncryptionParameters(path: root).decrypt()?.key, fresh.key)
     }
 
     private func assertMarkerBeforeShredWithoutFallback(_ body: String, file: StaticString = #filePath, line: UInt = #line) throws {

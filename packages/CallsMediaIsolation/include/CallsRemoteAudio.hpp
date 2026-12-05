@@ -3,33 +3,63 @@
 #include "api/audio_codecs/audio_decoder_factory.h"
 #include "api/audio/audio_mixer.h"
 #include "api/scoped_refptr.h"
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 #if CALLS_REMOTE_AUDIO_LAB
 #include <xpc/xpc.h>
 #endif
 
 namespace calls::audio {
 
-constexpr uint64_t audioWireVersion = 2;
+constexpr uint64_t audioWireVersion = 3;
 constexpr size_t maximumPacketBytes = 65536;
 constexpr size_t maximumFrames = 5760;
 constexpr size_t maximumSamples = maximumFrames * 2;
 constexpr uint64_t stallLimitNs = 2000000000;
-
-enum class Operation : uint64_t { inspect = 1, decode, fec, plc, reset };
-
-constexpr int pendingErrorCode = -10001;
-constexpr int unavailableErrorCode = -10002;
-static_assert(pendingErrorCode != unavailableErrorCode && pendingErrorCode < -2 && unavailableErrorCode < -2);
+constexpr size_t dredPieceSamples = 480;
+constexpr size_t maximumDredSamples = 49920;
+constexpr size_t maximumDredPieces = maximumDredSamples / dredPieceSamples;
+constexpr size_t maximumDnnWeightsBytes = 8 * 1024 * 1024;
+constexpr size_t maximumTrialValueBytes = 1024;
 
 constexpr const char *generatePlcTrial = "WebRTC-Audio-OpusGeneratePlc";
-constexpr const char *previousDurationTrial = "WebRTC-Audio-OpusPlcUsePrevDecodedSamples";
+constexpr const char *dredTrial = "WebRTC-Audio-OpusDred";
+constexpr const char *stereoByDefaultTrial = "WebRTC-Audio-OpusDecodeStereoByDefault";
+constexpr std::array<const char *, 2> forwardedDecoderTrials{generatePlcTrial, dredTrial};
 
-struct DecoderTrials {
-    bool generatePlc = false;
-    bool previousDuration = false;
+enum class Operation : uint64_t { inspect = 1, decode, fec, plc, reset, dredParse, dredDecode };
+
+inline bool validRequest(uint64_t operation, uint64_t requested) {
+    if (operation < uint64_t(Operation::inspect) || operation > uint64_t(Operation::dredDecode)) return false;
+    if (operation == uint64_t(Operation::dredParse)) return requested <= maximumDredSamples;
+    if (operation == uint64_t(Operation::dredDecode)) return requested <= UINT32_MAX;
+    return requested <= maximumFrames;
+}
+
+inline bool forwardedDecoderTrial(const std::string &key) {
+    return std::any_of(forwardedDecoderTrials.begin(), forwardedDecoderTrials.end(), [&key](const char *name) { return key == name; });
+}
+
+inline bool validTrialValue(const std::string &value) {
+    return value.size() <= maximumTrialValueBytes && std::all_of(value.begin(), value.end(), [](char c) { return c >= 0x20 && c < 0x7f; });
+}
+
+inline bool trialValueEnabled(const std::string &value) { return value.compare(0, 7, "Enabled") == 0; }
+
+struct DecoderOptions {
+    std::map<std::string, std::string> trials;
+    std::shared_ptr<const std::vector<uint8_t>> dnnWeights;
+    bool enabled(const char *key) const {
+        auto found = trials.find(key);
+        return found != trials.end() && trialValueEnabled(found->second);
+    }
 };
 
 struct Result {
@@ -50,6 +80,7 @@ class Transport {
 public:
     virtual ~Transport() = default;
     virtual bool ready() { return perform(Operation::inspect, nullptr, 0, 0).connected; }
+    virtual bool bootstrapped() { return true; }
     virtual Result perform(Operation operation, const uint8_t *bytes, size_t size, size_t requested) = 0;
 };
 
@@ -57,9 +88,9 @@ using TransportFactory = std::function<std::unique_ptr<Transport>()>;
 void quarantine(const std::array<unsigned char, 32> &value);
 bool enabled();
 webrtc::scoped_refptr<webrtc::AudioMixer> makeMixer();
-std::unique_ptr<Transport> makeXpcTransport(int channels, DecoderTrials trials = {});
-std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory = {}, DecoderTrials trials = {});
-webrtc::scoped_refptr<webrtc::AudioDecoderFactory> wrapFactory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory, bool enable);
+std::unique_ptr<Transport> makeXpcTransport(int channels, const DecoderOptions &options = {});
+std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory = {}, DecoderOptions options = {});
+webrtc::scoped_refptr<webrtc::AudioDecoderFactory> wrapFactory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory, bool enable, std::shared_ptr<const std::vector<uint8_t>> dnnWeights = nullptr);
 #if CALLS_REMOTE_AUDIO_LAB
 void setLabFault(int fault);
 void setLabEndpoint(xpc_endpoint_t endpoint);
@@ -70,6 +101,10 @@ bool labRealtimeWorkers();
 uint64_t labLatePending();
 void resetLabRealtimeWorkers();
 bool labPlayoutRealtime();
+uint64_t labDredRebuilt();
+uint64_t labDredDecoded();
+uint64_t labDredStale();
+uint64_t labConnectionFailures();
 #endif
 
 }

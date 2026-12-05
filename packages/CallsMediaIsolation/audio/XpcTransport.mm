@@ -7,7 +7,9 @@
 #include <CommonCrypto/CommonDigest.h>
 #include <mutex>
 #include <algorithm>
+#include <map>
 #include <optional>
+#include <string>
 #import <Foundation/Foundation.h>
 
 namespace calls::audio {
@@ -20,6 +22,8 @@ static std::atomic<int> startedFault{0};
 static std::atomic<bool> realtimeWorkers{true};
 static std::atomic<uint64_t> latePending{0};
 static xpc_endpoint_t labEndpoint;
+static std::atomic<uint64_t> connectionFailures{0};
+uint64_t labConnectionFailures() { return connectionFailures.load(); }
 void setLabFault(int fault) { labFault.store(fault); }
 void setLabEndpoint(xpc_endpoint_t endpoint) { labEndpoint = endpoint; }
 uint64_t labHelperPid() { return helperPid.load(); }
@@ -48,6 +52,9 @@ struct Connection {
         if (pcm && submittedPayload && pcm->faulted.load(std::memory_order_acquire) == submittedSequence) quarantine(*submittedPayload);
         failed.store(true);
         response.signal();
+#if CALLS_REMOTE_AUDIO_LAB
+        connectionFailures.fetch_add(1);
+#endif
     }
     void submitted(uint64_t sequence, const std::optional<std::array<unsigned char, 32>> &payload) {
         std::lock_guard<std::mutex> lock(attributionMutex);
@@ -72,9 +79,13 @@ struct Connection {
 
 class XpcTransport final : public Transport {
 public:
-    XpcTransport(int channels, DecoderTrials trials) : connection_(std::make_shared<Connection>()) {
-        bool generatePlc = trials.generatePlc;
-        bool previousDuration = trials.previousDuration;
+    XpcTransport(int channels, const DecoderOptions &options) : connection_(std::make_shared<Connection>()) {
+        std::map<std::string, std::string> trials;
+        for (auto &entry : options.trials) {
+            if (forwardedDecoderTrial(entry.first) && validTrialValue(entry.second)) trials.emplace(entry.first, entry.second);
+        }
+        bool sendWeights = options.enabled(dredTrial) && options.dnnWeights && !options.dnnWeights->empty() && options.dnnWeights->size() <= maximumDnnWeightsBytes;
+        auto dnnWeights = sendWeights ? options.dnnWeights : nullptr;
         auto state = connection_;
         if (!state->value) {
             state->failed.store(true);
@@ -96,8 +107,10 @@ public:
             xpc_dictionary_set_bool(request, "mailbox", true);
             state->request.share(request, "request_signal");
             state->response.share(request, "response_signal");
-            xpc_dictionary_set_bool(request, "generate_plc", generatePlc);
-            xpc_dictionary_set_bool(request, "previous_duration", previousDuration);
+            auto trialValues = xpc_dictionary_create(nullptr, nullptr, 0);
+            for (auto &entry : trials) xpc_dictionary_set_string(trialValues, entry.first.c_str(), entry.second.c_str());
+            xpc_dictionary_set_value(request, "trials", trialValues);
+            if (dnnWeights) xpc_dictionary_set_data(request, "dnn_weights", dnnWeights->data(), dnnWeights->size());
             xpc_dictionary_set_value(request, "memory", state->mapping.share());
             xpc_connection_send_message_with_reply(state->value, request, state->queue, ^(xpc_object_t reply) {
                 bool valid = xpc_get_type(reply) == XPC_TYPE_DICTIONARY && xpc_dictionary_get_uint64(reply, "audio_version") == calls::audio::audioWireVersion && xpc_dictionary_get_bool(reply, "ready");
@@ -129,13 +142,14 @@ public:
         }
         xpc_connection_cancel(state->value);
     }
+    bool bootstrapped() override { return connection_->ready.load(std::memory_order_acquire); }
     bool ready() override {
         return connection_->ready.load(std::memory_order_acquire) || connection_->failed.load() || clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - connection_->created >= stallLimitNs;
     }
     Result perform(Operation operation, const uint8_t *bytes, size_t size, size_t requested) override {
         if ([NSThread isMainThread]) return {};
         auto deadline = operationDeadline();
-        bool wait = operation != Operation::inspect || currentPlayoutDeadline;
+        bool wait = (operation != Operation::inspect && operation != Operation::dredParse) || currentPlayoutDeadline;
         if (operation == Operation::reset) resetPending_ = true;
         if (resetPending_) {
             auto result = exchange(Operation::reset, nullptr, 0, 0, deadline, wait);
@@ -147,7 +161,7 @@ private:
     Result exchange(Operation operation, const uint8_t *bytes, size_t size, size_t requested, uint64_t deadline, bool wait) {
         Result result;
         if ([NSThread isMainThread]) return result;
-        if (size > maximumPacketBytes || (size && !bytes) || requested > maximumFrames) return result;
+        if (size > maximumPacketBytes || (size && !bytes) || !validRequest(uint64_t(operation), requested)) return result;
         auto state = connection_;
         if (state->failed.load()) {
             result.attributed = outstanding_ && state->mapping.get() && state->mapping.get()->faulted.load(std::memory_order_acquire) == sequence_;
@@ -186,7 +200,7 @@ private:
             result.pending = true;
             return result;
         }
-        submittedKey_ = lastStateKey_;
+        submittedKey_ = operation == Operation::dredDecode ? std::nullopt : lastStateKey_;
         if (size) {
             submittedKey_.emplace();
             CC_SHA256(bytes, CC_LONG(size), submittedKey_->data());
@@ -268,6 +282,6 @@ private:
     std::optional<std::array<unsigned char, 32>> lastStateKey_;
 };
 
-std::unique_ptr<Transport> makeXpcTransport(int channels, DecoderTrials trials) { return std::make_unique<XpcTransport>(channels, trials); }
+std::unique_ptr<Transport> makeXpcTransport(int channels, const DecoderOptions &options) { return std::make_unique<XpcTransport>(channels, options); }
 
 }

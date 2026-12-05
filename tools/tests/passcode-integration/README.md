@@ -91,3 +91,15 @@ channel only, App Store copies skipped).
 The AccountManager metadata container and native UI views are not instantiated;
 the resolver/prepare callbacks are the actual app source with lightweight metadata
 types. Full Xcode integration remains a separate check.
+
+Nanogram: the stubs follow the Nanogram core. `migrateWalletKeychainScope(legacyItemsBelongToThisApp:)`
+returns `PasscodeKeychainScope.Migration`, as the app's `PasscodeKeychainScope.migrateOnce` call expects (the
+shared environment has no keychain scope in these tests, so the stub is never called), and the Share fixture's
+`ApiEnvironment.prefix` is empty, so `channelScope(prefix:isAppStoreEdition:)` leaves it unscoped.
+PasscodeUI's `PasscodeWalletGateTests` runs in the IntegrationTests target against the copied
+`PasscodeCredentialHooks`, with TelegramCore's `AppConfiguration` and `JSON` reduced to the members it uses.
+The Mac creates no device key since 13.5 (`configureDatabaseDeviceKey` reads existing keys, no owner), so the
+tests above that create one build a profile like those of 13.3 test builds; `LocalWipeTests` also runs the
+read-only provider that `configureDatabaseDeviceKey` installs (and checks the app's source still installs
+exactly that one): such a profile still opens, and after Log Out and Erase the fresh profile gets a
+passcode-only envelope (`TGKEY002`) and no keychain item.

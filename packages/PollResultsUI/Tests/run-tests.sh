@@ -1,3 +1,17 @@
 #!/bin/bash
-echo "PollResultsUI tests skipped: swift test spends more than 30 minutes planning this package graph, and its Xcode scheme builds LeanRuntime as a separate PackageProduct framework without the Lean runtime symbols. Open item in CHANGELOG.md (2026-12-04)." >&2
-exit 0
+set -euo pipefail
+repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
+flags=(-lbz2 -liconv)
+for library in ${NANOGRAM_TEST_NATIVE_LIBRARIES:-}; do flags+=("$library"); done
+for directory in \
+    libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
+    libwebp/build/libwebp/lib Mozjpeg/build boringssl/build/boringssl/lib \
+    webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib tde2e/build/tde2e/lib
+do
+    for library in "$repo_root/core-xprojects/$directory"/*.a; do
+        [[ -f "$library" ]] || { echo "Missing native libraries: $directory" >&2; exit 1; }
+        flags+=("$library")
+    done
+done
+cd "$repo_root"
+exec xcodebuild test -workspace Telegram-Mac.xcworkspace -scheme PollResultsUITests -destination 'platform=macOS,arch=arm64' "OTHER_LDFLAGS=\$(inherited) ${flags[*]}" "$@"

@@ -1605,6 +1605,12 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             } else if let context = self.genericCallContext {
                 media = .call(context)
             } else {
+                let dredServerLoss = self.accountContext.appConfiguration.data?[GroupCallDredSettings.lossAppConfigurationKey]
+                let dredSettings = GroupCallDredSettings.resolve(
+                    lossValue: dredServerLoss,
+                    receiveKillswitchValue: self.accountContext.appConfiguration.data?[GroupCallDredSettings.receiveKillswitchAppConfigurationKey]
+                ).available(bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred)
+                Logger.shared.log("GroupCall", dredSettings.logLine(serverLoss: dredServerLoss, bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred))
                 let genericCallContext = OngoingGroupCallContext(inputDeviceId: devicesContext.currentMicroId ?? "", outputDeviceId: devicesContext.currentOutputId ?? "", audioSessionActive: .single(true), video: self.videoCapturer, requestMediaChannelDescriptions: { [weak self] ssrcs, completion in
                     let disposable = MetaDisposable()
                     Queue.mainQueue().async {
@@ -1623,7 +1629,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             strongSelf.requestCall(movingFromBroadcastToRtc: false)
                         }
                     }
-                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: true, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true)
+                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: true, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true, dredFixedPacketLossPercent: dredSettings.fixedPacketLossPercent, dredReceiveEnabled: dredSettings.receiveEnabled, opusDnnWeights: nil)
                 
                 
                 

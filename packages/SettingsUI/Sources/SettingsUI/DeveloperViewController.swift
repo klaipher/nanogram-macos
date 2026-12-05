@@ -87,7 +87,7 @@ private struct State: Equatable {
     public var logToFile: Bool = false
     public var legacyMenu: Bool = false
     public var remoteVideo: Bool = true
-    public var remoteAudio: Bool = false
+    public var remoteAudio: Bool = true
     public var compactMemory: Bool = true
     public var debugWebApp: Bool = false
     public var useNetworkFramework: Bool = false
@@ -291,7 +291,7 @@ public func DeveloperViewController(context: any AccountContextProtocol) -> Inpu
         logToFile: false,
         legacyMenu: System.legacyMenu,
         remoteVideo: UserDefaults.standard.object(forKey: "CallsRemoteSoftwareVideo") as? Bool ?? true,
-        remoteAudio: UserDefaults.standard.object(forKey: "CallsRemoteOpusAudio") as? Bool ?? false,
+        remoteAudio: UserDefaults.standard.object(forKey: "CallsRemoteOpusAudio") as? Bool ?? true,
         compactMemory: UserDefaults.standard.object(forKey: "CompactMemoryAllocator") as? Bool ?? true,
         debugWebApp: FastSettings.debugWebApp,
         useNetworkFramework: DeveloperNetworkSwitches(settings: nil).networkFrameworkTransport,

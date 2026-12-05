@@ -85,7 +85,9 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
         shutil.copy2(root / 'packages/PasscodeUI/Sources/PasscodeUI' / name, package / 'PasscodeSources' / name)
     for path in (root / 'packages/PasscodeUI/Tests/PasscodeUITests').glob('*.swift'):
         shutil.copy2(path, package / 'PasscodeTests' / path.name)
-    (package / 'PasscodeTests' / 'PasscodeWalletGateTests.swift').unlink(missing_ok=True)
+    gate = package / 'PasscodeTests' / 'PasscodeWalletGateTests.swift'
+    (package / 'Tests' / gate.name).write_text(gate.read_text().replace('import TelegramCore\n', ''))
+    gate.unlink()
     shutil.copy2(root / 'packages/PasscodeUI/Tests/PasscodeUITests/RecoveryClock.swift', package / 'Tests/RecoveryClock.swift')
     for name in ['PasscodeVerification.swift', 'PasscodeVerificationTests.swift']:
         (package / 'Tests' / name).unlink(missing_ok=True)

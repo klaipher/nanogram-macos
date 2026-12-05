@@ -8,12 +8,27 @@
 #include <thread>
 #include <pthread.h>
 #include <signal.h>
+#include <string.h>
+#include <algorithm>
+#include <map>
 #include <mutex>
+#include <string>
 
 namespace calls::audio {
 
 #if CALLS_REMOTE_AUDIO_LAB
 inline std::atomic<bool> labTimeshareWorkers{false};
+inline std::mutex labHandshakeMutex;
+inline std::map<std::string, std::string> labHandshakeValues;
+inline uint64_t labHandshakeWeightsBytes = 0;
+inline std::map<std::string, std::string> labHandshakeTrials() {
+    std::lock_guard<std::mutex> lock(labHandshakeMutex);
+    return labHandshakeValues;
+}
+inline uint64_t labHandshakeWeights() {
+    std::lock_guard<std::mutex> lock(labHandshakeMutex);
+    return labHandshakeWeightsBytes;
+}
 #endif
 
 class NativeFaultScope : public calls::NativeFaultScope {
@@ -23,6 +38,34 @@ public:
         pcm->faulted.store(pcm->started.load(std::memory_order_relaxed), std::memory_order_release);
     }) {}
 };
+
+inline std::shared_ptr<const std::vector<uint8_t>> sharedDnnWeights(const uint8_t *bytes, size_t size) {
+    static std::mutex mutex;
+    static std::weak_ptr<const std::vector<uint8_t>> cached;
+    if (!bytes || !size || size > maximumDnnWeightsBytes) return nullptr;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (auto current = cached.lock()) {
+        if (current->size() == size && std::equal(current->begin(), current->end(), bytes)) return current;
+    }
+    auto value = std::make_shared<const std::vector<uint8_t>>(bytes, bytes + size);
+    cached = value;
+    return value;
+}
+
+inline std::map<std::string, std::string> forwardedTrials(xpc_object_t request) {
+    std::map<std::string, std::string> values;
+    auto trials = xpc_dictionary_get_value(request, "trials");
+    if (!trials || xpc_get_type(trials) != XPC_TYPE_DICTIONARY) return values;
+    for (auto key : forwardedDecoderTrials) {
+        auto value = xpc_dictionary_get_string(trials, key);
+        if (!value) continue;
+        auto length = strnlen(value, maximumTrialValueBytes + 1);
+        std::string text(value, length);
+        if (length > maximumTrialValueBytes || !validTrialValue(text)) continue;
+        values.emplace(key, std::move(text));
+    }
+    return values;
+}
 
 class ServiceSession {
 public:
@@ -65,7 +108,18 @@ public:
         if (!operation) {
             auto channels = xpc_dictionary_get_int64(request, "channels");
             if (decoder_ || (channels != 1 && channels != 2) || !mapping_.attach(xpc_dictionary_get_value(request, "memory"))) return true;
-            decoder_ = std::make_unique<DecoderSession>(int(channels), xpc_dictionary_get_bool(request, "generate_plc"), xpc_dictionary_get_bool(request, "previous_duration"));
+            auto trials = forwardedTrials(request);
+            size_t weightsSize = 0;
+            auto weights = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "dnn_weights", &weightsSize));
+            auto dnnWeights = weights ? sharedDnnWeights(weights, weightsSize) : nullptr;
+#if CALLS_REMOTE_AUDIO_LAB
+            {
+                std::lock_guard<std::mutex> lock(labHandshakeMutex);
+                labHandshakeValues = trials;
+                labHandshakeWeightsBytes = dnnWeights ? dnnWeights->size() : 0;
+            }
+#endif
+            decoder_ = std::make_unique<DecoderSession>(int(channels), trials, std::move(dnnWeights));
             if (xpc_dictionary_get_bool(request, "mailbox")) {
                 if (!request_.attach(request, "request_signal") || !response_.attach(request, "response_signal")) { decoder_.reset(); return true; }
                 worker_ = std::thread([this] { run(); });
@@ -80,7 +134,7 @@ public:
         auto bytes = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "bytes", &size));
         auto sequence = xpc_dictionary_get_uint64(request, "sequence");
         auto requested = xpc_dictionary_get_uint64(request, "requested");
-        if (!decoder_ || sequence != nextSequence_ || size > maximumPacketBytes || requested > maximumFrames || operation > uint64_t(Operation::reset)) return true;
+        if (!decoder_ || sequence != nextSequence_ || size > maximumPacketBytes || !validRequest(operation, requested)) return true;
         auto pcm = mapping_.get();
         pcm->started.store(sequence, std::memory_order_release);
         NativeFaultScope faultScope(pcm);
@@ -124,7 +178,7 @@ private:
             auto size = pcm->size.load();
             auto operation = pcm->operation.load();
             auto requested = pcm->requested.load();
-            if (size > maximumPacketBytes || operation < uint64_t(Operation::inspect) || operation > uint64_t(Operation::reset) || requested > maximumFrames) break;
+            if (size > maximumPacketBytes || !validRequest(operation, requested)) break;
             for (size_t i = 0; i < size; ++i) bytes[i] = pcm->bytes[i].load(std::memory_order_relaxed);
 #if CALLS_REMOTE_AUDIO_LAB
             auto stall = pcm->fault.load();

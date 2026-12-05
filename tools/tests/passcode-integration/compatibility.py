@@ -21,7 +21,7 @@ def check(root, package, environment):
     prelude = prelude.replace('import XCTest', 'import Foundation').replace('struct Logger {', 'final class Logger {')
     for declaration in ['final class IntegrationStorage:', 'enum IntegrationEnvironment {', 'func resetWalletLocalSecrets()', 'func setWalletBiometricsEnabled(']:
         prelude = prelude.replace(declaration, '@available(macOS 10.15, *)\n' + declaration)
-    prelude = prelude.replace('static var containerURL: URL?', 'static var containerURL: URL?; static let group = "synthetic"; static let keychainScope: String? = nil; static let version = "1"')
+    prelude = prelude.replace('static var containerURL: URL?', 'static var containerURL: URL?; static let group = "synthetic"; static let keychainScope: String? = nil; static let prefix = ""; static let version = "1"')
     prelude = prelude.replace('    static let shared = Logger()', '    static let shared = Logger()\n    init() {}\n    init(rootPath: String, basePath: String) {}\n    var logToConsole = false\n    var logToFile = true\n    static func setSharedLogger(_ logger: Logger) {}')
     (output / 'Prelude.swift').write_text(prelude)
     for name in ['AccountManagerSetup.swift', 'PasscodeUIHooksInstall.swift', 'PasscodeCredentialHooks.swift', 'LegacyPasscodeUnlock.swift', 'WalletProtection.swift']:

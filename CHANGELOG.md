@@ -4,6 +4,66 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Calls: remote Opus audio decodes in the sandboxed helper by default (stage 2 of call-media isolation)** (2026-12-05;
+  core 97b98c462, webrtc 948b3b61e, tgcalls da525a7, nanogram-deps d19e99a/65546a3; iOS and Android pins move the same day).
+  - Switches: `CallsRemoteOpusAudio` unset now means on, as upstream; it stays off when no helper is embedded. New
+    user-facing "Sandboxed call audio" switch in Nanogram ▸ Features ▸ Streams & Calls (`CallSystemDebugOptions.sandboxedAudio`,
+    stored under `CallsRemoteOpusAudio`). The Debug developer row reads `?? true`.
+  - The helper decodes exactly as the app would. Wire v3 sends the call's raw `WebRTC-Audio-OpusGeneratePlc` and
+    `WebRTC-Audio-OpusDred` values (an allow-list, at most 1,024 printable bytes each), so `complexity:5` deep PLC and the
+    `audio_neural_plc:false` rollback reach it; with the DRED trial it may also send DRED weights (at most 8 MiB; ours are
+    built into libopus). The helper builds `AudioDecoderOpusImpl(trials, channels, 48000, weights)`; the client picks the
+    channel count as the in-process factory does (`SdpToConfig`, `WebRTC-Audio-OpusDecodeStereoByDefault`).
+  - DRED runs in the helper with upstream's dredParse/dredDecode design, reach 49,920 samples (the fork decoder's); a
+    helper that fails twice while starting with DRED restarts without it.
+  - The proxy returns the real `AudioDecoder::kPayloadPending`/`kTemporarilyUnavailable` codes, which klaipher/webrtc's
+    NetEq now handles (port of Telegram's tg_owt macos-m159 02724cfc, ef87ba83, 4538dd6c, with three deviations that keep
+    in-process decoders unchanged). No helper round trip for PLC when the call has no PLC trial.
+  - Tests: `packages/CallsMediaIsolation/tests/run.sh` (now run by `tg test CallsMediaIsolation` through
+    `tests/run-tests.sh`): helper vs in-process bit-exact at complexity 5, frame by frame and through NetEq, with a
+    complexity-0 control; trial forwarding; channel rule; held packets; bursty arrivals; DRED. `tests/forwarded_trials.py`;
+    `tests/neteq_inert.sh` (old and new NetEq compiled from source, 7 scenarios identical); the bootstrap lab's parity
+    lines against the real sandboxed helper; `CallSandboxedAudioOptionTests`; `tools/dev/tests/test_calls_helper.py`
+    (stage-2 defaults, the audio switch) and `test_versions.py` (helper decoder construction).
+  - Closes the stage-1 open items (trial forwarding, NetEq pending handling, bit-exact check). Still open: real Mac calls
+    with loss and the CPU of app plus helper.
+  - Verified: `tg test CallsMediaIsolation` 70 checks pass (bit-exact helper vs in-process at complexity 5, mono, stereo
+    60 ms, PLC rollback, PLC off, NetEq, DRED); `tests/neteq_inert.sh` PASS (7 scenarios identical, old 648e2a558 vs new
+    948b3b61e); bootstrap lab against the real sandboxed helper RESULT PASS (NetEq with DRED: 9 concealed ticks of 3000
+    against 296 without DRED). Two lane-written thresholds were wrong and are fixed: a 40 ms gap is 20 ms of in-band FEC
+    plus 2 DRED pieces (not 3), and the lab's NetEq-with-DRED line needs some concealment, not over 30 ticks.
+- **Calls: Opus DRED in group calls and in 1:1 calls on 10.0.0/11.0.0, as Telegram for macOS 13.4.0, with the weights
+  compiled in (no download)** (same pins). libopus needs no Mac change: `core-xprojects/libopus/libopus/build.sh` sources
+  the shared options, which now have `OPUS_DRED=ON` and no `USE_WEIGHTS_FILE`, and the libopus stamp includes
+  `shared/opus`, so libopus, ffmpeg and webrtc rebuild. tgcalls `Package.swift` defines `TGCALLS_ENABLE_OPUS_DRED` and
+  adds `macos/shims` (forwarding `third_party/opus/src/include/*.h` to `<opus/...>`). The Mac bridge gains upstream
+  55fad0c0's DRED group initializer (without `useReferenceImpl`) and the 1:1 `customParameters:opusDnnWeights:` one. Core
+  `GroupCallContext.swift` (macOS): `supportsOpusDred = true`, and the three values reach `GroupInstanceCustomImpl`. Group
+  calls: new `GroupCallDredSettings` (13.4.0's keys `group_call_dred_loss` and `ios_killswitch_disable_group_call_dred_receive`,
+  default 25%, no weights loader); `PresentationGroupCall` logs `Opus DRED: send 25%, receive on (..., weights: built in)`
+  and passes loss and receive (screencast unchanged). 1:1 calls: new `CallDredSettings`; `PCallSession` passes only
+  `{"audio_dred":false}` when the server says false, else nil, through `OngoingCallContext(customParameters:)`. Costs as
+  iOS: about +0.56 MB of weights, about 78 KB more per Opus encoder, the DRED encoder 38 us per 20 ms on this Mac while
+  sending. Tests: `GroupCallDredSettingsTests`, `CallDredSettingsTests` (TelegramCallsCore).
+- **PollResultsUI package tests run again** (tests only). The 13.3.0 package-test entry said the PollResultsUITests scheme
+  built LeanRuntime as a separate framework "without its symbols". Corrected cause: Telegram's manifest linked `InputView`,
+  one of SharedCore's own parts, straight into the test bundle next to SharedCore (a dynamic library that already contains
+  InputView, LeanRuntime and LeanSyncCoreC). Xcode's build system then built InputView and everything under it as separate
+  frameworks (35 in the 2026-12-04 run), LeanRuntime included, which cannot link on its own: it calls 29 Lean
+  standard-library functions that live in LeanSyncCoreC (`runtime_lean_exports.txt`). The test target now depends on
+  SharedCore only, and `Tests/run-tests.sh` is the xcodebuild runner again instead of the skip. `tg test PollResultsUI`: TEST SUCCEEDED (the tests run for the first time on this machine).
+- **Passcode integration tests build and pass again on the Nanogram core** (tests only). `tools/tests/passcode-integration`
+  (from Telegram's 13.3.0 merge a222b652) no longer compiled: its stubs had upstream's API, while the app code they compile
+  calls the Nanogram core. `IntegrationTests.swift` stubs `migrateWalletKeychainScope(legacyItemsBelongToThisApp:environment:)
+  -> PasscodeKeychainScope.Migration`; the Share fixture's `ApiEnvironment` has an empty `prefix` (unscoped as before; the
+  `--typecheck-10-13` prelude too); `run.py` runs `PasscodeWalletGateTests` again, in the IntegrationTests target against
+  the copied `PasscodeCredentialHooks`. New `LocalWipeTests.testTheAppsReadOnlyDeviceKeyProviderOpensAnOldDeviceBoundProfileAndLeavesTheFreshProfileWithoutAKey`
+  pins the 13.5 decision (2e5e9969): a device-bound profile from a 13.3 test build still opens, and after Log Out and Erase
+  the fresh profile gets a `TGKEY002` envelope and no keychain item. No assertion removed or loosened. `run.py
+  --configuration debug --repeat 2`: 182 tests, 0 failures. Closes the open item of 13.3.0 (202612051356). Still open,
+  pre-existing: `--typecheck-10-13` stops at an AppDelegate anchor upstream's 13.3.0 already lacked. Not in the pre-push
+  gate (about 3-6 min per debug run).
+
 - **LocalAgent tests: the fake harness servers read the whole request** (tests only; no app change). The pre-push gate
   of 2026-12-05 failed `LocalAgentTurnsTests.testADroppedStreamReattachesAndPicksUpWhereItLeft`: the attach body read as
   nil while an iOS release build loaded the machine. `LocalAgentClient.request` writes the head and the body in two

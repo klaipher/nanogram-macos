@@ -200,9 +200,9 @@ class ClientServiceNameTests(unittest.TestCase):
 
 
 class SwitchDefaultsTests(unittest.TestCase):
-    """Stage 1: remote call video goes to the helper unless CallsRemoteSoftwareVideo is false; remote Opus audio stays in
-    the app unless CallsRemoteOpusAudio is true (the helper would drop our deep PLC). The client, the Nanogram Features
-    switch and the Debug developer rows read the same keys with the same unset values."""
+    """Stage 2 (2026-12-05): remote call video and remote Opus audio go to the helper unless CallsRemoteSoftwareVideo or
+    CallsRemoteOpusAudio is false (the helper now gets the call's decoder trials, so it keeps our deep PLC and DRED). The
+    client, the Nanogram Features switches and the Debug developer rows read the same keys with the same unset values."""
 
     VIDEO_KEY = "CallsRemoteSoftwareVideo"
     AUDIO_KEY = "CallsRemoteOpusAudio"
@@ -210,7 +210,7 @@ class SwitchDefaultsTests(unittest.TestCase):
     def test_client_defaults(self):
         texts = "\n".join(text for _, text in client_sources())
         self.assertRegex(texts, rf'"{self.VIDEO_KEY}"\s*,\s*true\b')
-        self.assertRegex(texts, rf'"{self.AUDIO_KEY}"\s*,\s*false\b')
+        self.assertRegex(texts, rf'"{self.AUDIO_KEY}"\s*,\s*true\b')
 
     def test_each_client_switch_reads_its_own_key(self):
         sources = dict(client_sources())
@@ -233,7 +233,16 @@ class SwitchDefaultsTests(unittest.TestCase):
     def test_developer_rows_show_the_same_defaults(self):
         source = (ROOT / "packages" / "SettingsUI" / "Sources" / "SettingsUI" / "DeveloperViewController.swift").read_text()
         self.assertIn(f'UserDefaults.standard.object(forKey: "{self.VIDEO_KEY}") as? Bool ?? true', source)
-        self.assertIn(f'UserDefaults.standard.object(forKey: "{self.AUDIO_KEY}") as? Bool ?? false', source)
+        self.assertIn(f'UserDefaults.standard.object(forKey: "{self.AUDIO_KEY}") as? Bool ?? true', source)
+
+    def test_features_switch_is_the_audio_key_on_by_default(self):
+        source = (ROOT / "packages" / "CallVideoLayer" / "Sources" / "CallSystemDebugOptions.swift").read_text()
+        self.assertIn(f'sandboxedAudioDefaultsKey = "{self.AUDIO_KEY}"', source)
+        option = re.search(r"static let sandboxedAudio = (.*)$", source, re.M)
+        self.assertIsNotNone(option)
+        self.assertIn("defaultValue: true)", option.group(1))
+        self.assertIn(".userFacing(", option.group(1))
+        self.assertIn(".storedUnder(CallSystemDebugOptions.sandboxedAudioDefaultsKey)", option.group(1))
 
 
 def built(edition):
