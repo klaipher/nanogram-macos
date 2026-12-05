@@ -4,8 +4,38 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- **Remote call video decodes in the sandboxed `CallsMediaHelper.xpc`, stage 1 of call-media isolation (branch
-  `nanogram/calls-iso`, this round; syntax-checked only, not built or run)**. Telegram for macOS 13.3.0 decodes remote
+## 13.3.0 (202612051356) — 2026-12-05
+
+Source: `nanogram/sync-13.5` @ 72785810 (reaches `nanogram/integration` through the pre-push gate after the release) ·
+core abfb887bf (nanogram-deps a894722), tgcalls 7087cac1, webrtc 648e2a55.
+Artifacts: `Nanogram-13.3.0-202612051356.dmg` (Developer ID, notarized and stapled, app submission b6ccedfa, dmg
+submission 6d71a389; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612051356-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed no); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612051356 (Latest; the latest/download appcast
+serves 202612051356).
+Changes since 202612042034 (6fbf5f52): `git log 6fbf5f52..72785810`: the warnings-gate fix (8bce5396), call video
+isolation and the MAS wallet gate (b5fe7ce3), the tgcalls pin (7c807027), the core pin (72785810), and the records.
+Public notes (short): call video from the other side is handled in a separate protected process, with a switch in
+Nanogram Features ▸ Streams & Calls; call sound quality on poor connections unchanged.
+Verification: Debug direct build; the client is linked (the app binary holds the helper lookup and the reply queue
+labels) and `CallsMediaHelper.xpc` carries `org.klaipher.Nanogram.CallsMedia`; `packages/CallsMediaIsolation/tests/run.sh`
+45 PASS; the bootstrap lab (`tests/bootstrap/run.sh`: a host app with the sandboxed helper, ad-hoc signed with our
+entitlements) resolved the embedded helper at run time and decoded 12/12 VP8 frames into IOSurfaces and Opus packets
+bit-exact with in-process decoding, before and after the bootstrap drop; `test_calls_helper` and `test_editions` (75
+tests OK); `tg warnings` (none above the baseline); package tests CallVideoLayer, NanogramDebug, PasscodeUI, StarsUI,
+SettingsUI passed, PeerInfoUI's new `PeerInfoWalletGateTests` passed and only its window-server tests (music lighting,
+gift glass) failed with the screen locked; iOS (37 tgcalls tests) and Android (`ng check`) gates passed with the new
+tgcalls; Release archive, buildcheck and direct edition checks, notarization; `spctl` accepted the app. Not verified in
+a real call. Open: `tools/tests/passcode-integration` still fails to compile on 13.3.0-merge drift unrelated to this
+round (`AccountManagerSetup` `ScopeMigration`, `ShareFixtureApiEnvironment.prefix`); it is not part of the gate.
+
+- **Warnings gate (8bce5396)**: the audit fixes' new main-actor reads (chat-list visible counters, News reading
+  position, scroll-to-top, the Added read check) run inside `MainActor.assumeIsolated`, as `chatListDidScroll` already
+  does, and the willTerminate and message-widget observers call a handler in an unchecked-Sendable box instead of
+  capturing the generic controller in a `@Sendable` closure. Same behaviour; ChatListUI (+3), NewsUI (+14) and
+  PeerInfoUI (+2) back to their baselines, which had stopped the push of 202612042034's source.
+- **Remote call video decodes in the sandboxed `CallsMediaHelper.xpc`, stage 1 of call-media isolation (b5fe7ce3,
+  7c807027, 72785810)**. Telegram for macOS 13.3.0 decodes remote
   call video and Opus audio in its helper; Nanogram shipped the helper but never linked its client, so every call
   decoded in the app. Now remote VP8/VP9 video decodes in the helper by default (H.264/H.265 fall through to
   VideoToolbox, as upstream), and remote Opus audio stays in the app by default until stage 2 (Open below).
@@ -72,8 +102,7 @@ Nanogram for macOS releases, newest first.
   "Sandboxed call video" row. Not verified: run time, and the memory layout of the WebRTC types passed between the
   client (4 defines) and tgcalls (about 30).
 
-- **Mac App Store edition: no wallet UI left in profiles, Stars/TON or passcode settings (this round; syntax-checked
-  only, not built or run)**. Three package screens still read the server's `wallet_available` directly, so the `mas`
+- **Mac App Store edition: no wallet UI left in profiles, Stars/TON or passcode settings (b5fe7ce3)**. Three package screens still read the server's `wallet_available` directly, so the `mas`
   edition (App Review 3.1.5) showed wallet UI there: the profile "Send Money" button (`PeerInfoHeadItem.swift`), TON
   withdrawal to the wallet (`Star_ListScreen.swift`) and the "Lock Wallet" passcode section
   (`PasscodeSettingsViewController.swift`). SwiftPM packages cannot see `NANOGRAM_MAS`, so PeerInfoUI, StarsUI and
@@ -86,7 +115,7 @@ Nanogram for macOS releases, newest first.
   that is already on still switches off with the passcode (`disablePasscode`), and the disable screen shows the wallet
   warning while it is on. Tests: `test_editions.py` `MasWalletGateTests` (the scan has no file allow-list and catches
   any `"wallet_available"` literal in the app and packages; new `test_package_wallet_hooks_ask_the_app_gate`; 54 tests
-  OK), `PasscodeWalletGateTests`, `PeerInfoWalletGateTests` (not run). Closes the MAS `wallet_available` open item of
+  OK), `PasscodeWalletGateTests`, `PeerInfoWalletGateTests` (both pass). Closes the MAS `wallet_available` open item of
   13.3.0 (202612042034). The `tools/tests/passcode-integration` runner compiles `PasscodeUIHooksInstall.swift` and
   `PasscodeCredentialHooks.swift` against its own stubs: its `IntegrationTests.swift` now stubs `public struct
   AppConfiguration {}` and `walletIsAvailable(appConfiguration:)`, and `run.py` leaves `PasscodeWalletGateTests.swift`
