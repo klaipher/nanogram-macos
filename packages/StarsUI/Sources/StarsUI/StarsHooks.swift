@@ -62,6 +62,7 @@ public struct StarsHooks {
     public var canMakeOnchainGiftOffer: ((any AccountContextProtocol, StarGift.UniqueGift) -> Bool)?
     public var marketplaceGramBalance: ((any AccountContextProtocol) -> Signal<Int64, NoError>?)?
     public var openMarketplaceWallet: ((any AccountContextProtocol, Window) -> Void)?
+    public var walletIsAvailable: (AppConfiguration) -> Bool = { _ in false }
     public var onchainGiftOfferBalance: ((any AccountContextProtocol) -> Signal<Int64?, NoError>)?
     public var depositForOnchainGiftOffer: ((any AccountContextProtocol, Window, Int64) -> Void)?
     public var sendOnchainGiftOffer: ((any AccountContextProtocol, Window, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?) -> Void)?

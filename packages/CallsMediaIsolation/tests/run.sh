@@ -11,7 +11,10 @@ xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fobjc-arc \
     -framework Foundation -framework IOSurface -framework CoreVideo \
     -o "$output/transport-tests"
 xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror "$directory/reconnect_tests.cpp" -o "$output/reconnect-tests"
-suites=("$output/transport-tests" "$output/reconnect-tests")
+xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fobjc-arc \
+    -I"$directory/../include" "$directory/service_tests.mm" "$directory/../src/CallsHelperService.mm" \
+    -framework Foundation -o "$output/service-tests"
+suites=("$output/transport-tests" "$output/reconnect-tests" "$output/service-tests")
 webrtc="$root/core-xprojects/webrtc/build/webrtc/libmac_framework_objc_static.a"
 opus="$root/core-xprojects/libopus/build/libopus/lib/libopus.a"
 if [[ -f "$webrtc" && -f "$opus" ]]; then
@@ -21,7 +24,7 @@ if [[ -f "$webrtc" && -f "$opus" ]]; then
     xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
         -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$output/neteq_impl.o"
     xcrun clang++ -std=c++20 -O2 -fobjc-arc -Wno-deprecated-builtins "${defines[@]}" -DCALLS_REMOTE_AUDIO_LAB=1 "${headers[@]}" \
-        "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
+        "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" "$package/src/CallsHelperService.mm" \
         "$output/neteq_impl.o" "$webrtc" "$opus" \
         -framework Foundation -framework AppKit -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework VideoToolbox \
         -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \

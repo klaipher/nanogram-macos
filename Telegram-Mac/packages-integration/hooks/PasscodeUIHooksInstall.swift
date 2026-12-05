@@ -1,5 +1,6 @@
 import Cocoa
 import SwiftSignalKit
+import TelegramCore
 import PasscodeUI
 import PasscodeCore
 import WalletContext
@@ -277,5 +278,6 @@ func installPasscodeUIHooks() {
             try setWalletBiometricsEnabled(enabled, session: session, context: laContext)
         }
     }
+    hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)
     PasscodeCredentialHooks.install(hooks)
 }

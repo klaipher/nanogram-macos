@@ -4,6 +4,94 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Remote call video decodes in the sandboxed `CallsMediaHelper.xpc`, stage 1 of call-media isolation (branch
+  `nanogram/calls-iso`, this round; syntax-checked only, not built or run)**. Telegram for macOS 13.3.0 decodes remote
+  call video and Opus audio in its helper; Nanogram shipped the helper but never linked its client, so every call
+  decoded in the app. Now remote VP8/VP9 video decodes in the helper by default (H.264/H.265 fall through to
+  VideoToolbox, as upstream), and remote Opus audio stays in the app by default until stage 2 (Open below).
+  - tgcalls 118958d5 -> 7087cac1 (klaipher/tgcalls `nanogram`; iOS and Android pin the same commit and compile what
+    they did before): the Mac-only wrap hooks, a port of upstream 6301cf7. `DarwinInterface::makeVideoDecoderFactory`
+    wraps its factory with `calls::video::wrapFactory` when `calls::video::enabled()`; the 1:1 and group engines wrap
+    their audio decoder factory with `calls::audio::wrapFactory(factory, calls::audio::enabled())` and install the
+    isolation mixer only when audio isolation is on. Every hunk sits behind `#if defined(WEBRTC_MAC) &&
+    __has_include("CallsRemote{Audio,Video}.hpp")`, headers only this repository's `packages/CallsMediaIsolation`
+    provides; the Mac-only `Package.swift` depends on `../../packages/CallsMediaIsolation` (product
+    `CallsRemoteVideoClient`). Details in the fork's records ("macOS call-media isolation hooks").
+  - Client on WebRTC M159 (`packages/CallsMediaIsolation`; ffa97c93 had ported only the helper):
+    `AudioDecoderFactory::Create(env, format, id)` replaces `MakeAudioDecoder` (`audio/Proxy.mm`);
+    `VideoDecoderFactory::Create(env, format)`, the 3-parameter `QueryCodecSupport` and a `Decode(image, renderTimeMs)`
+    override (`remote/Proxy.mm`, which drops the `ShouldParseReceiveQp` override M159 no longer has);
+    `webrtc::Buffer`/`BufferT`, `std::span`, `webrtc::make_ref_counted`, `std::optional`, `VideoFrame::rtp_timestamp()`
+    and `set_rtp_timestamp` (`audio/Proxy.mm`, `audio/Mixer.mm`, `remote/`). The Opus PLC trials come from the decoder's
+    Environment (`env.field_trials()`) through `DecoderTrials` (`include/CallsRemoteAudio.hpp`) instead of the removed
+    global `system_wrappers/include/field_trial.h` (`audio/XpcTransport.mm`).
+  - Helper name: the client no longer connects to Telegram's hard-coded `org.telegram.calls.RemoteVideo`. It reads the
+    `CFBundleIdentifier` of the embedded `Contents/XPCServices/CallsMediaHelper.xpc` once at run time
+    (`include/CallsHelperService.hpp`, `src/CallsHelperService.mm`; ours is `org.klaipher.Nanogram.CallsMedia`), the
+    way `MediaDecodeClient` finds its service. The cached name is deliberately never freed, so a WebRTC thread still
+    running at exit never reads a destroyed string. Without a name neither transport opens a connection (audio marks
+    itself failed, video reports a connection failure).
+  - Switches (`calls::helper::enabled`): `CallsRemoteSoftwareVideo` unset = on; `CallsRemoteOpusAudio` unset = off, so
+    Opus keeps Nanogram's deep PLC (`WebRTC-Audio-OpusGeneratePlc` `complexity:5`; the helper's decoder gets a bare
+    `Enabled`) and our NetEq, which lacks upstream's pending-payload patch. Both read off when the helper is not
+    embedded, so calls decode in the app. tgcalls reads them when an engine builds its factories: a change applies to
+    the next call.
+  - NetEq stand-in codes: `kPayloadPending` and `kTemporarilyUnavailable` do not exist in our NetEq, so
+    `Proxy::ErrorCode` returns local stand-ins (`pendingErrorCode`/`unavailableErrorCode` in
+    `include/CallsRemoteAudio.hpp`); they matter only when audio isolation is on.
+  - App: Nanogram ▸ Features ▸ Streams & Calls has a new "Sandboxed call video" switch (on by default, applies to the
+    next call), stored directly in the `CallsRemoteSoftwareVideo` user default the client reads (Reset to Defaults
+    removes it): `CallSystemDebugOptions.sandboxedVideo` and a new `NanogramDebugOption.storedUnder(_:)`/`defaultsKey`,
+    with which `NanogramDebugSettings.storageKey` uses a raw key instead of `nanogram.debug.<id>`. The DEBUG developer
+    row "Sandbox Call Audio (next call)" shows off when unset (`DeveloperViewController.swift`).
+  - Docs: `docs/security/calls-isolation.md` (service id, switches, "Nanogram stage 1", the VP8 QP header parse that
+    stays in the app, the current lab tests); `docs/STATE_MACHINES.md` "Sandboxed call media" (service id, defaults,
+    QP parse, the engines that wrap the factory: InstanceV2Impl, InstanceV2ReferenceImpl, GroupInstanceCustomImpl).
+  Tests: CMI `tests/run.sh` runs four suites: the new `service_tests.mm` (service-name resolution, switch defaults,
+  stored values), the audio suite on M159 (the proxy reports the stand-in pending code; with our NetEq a missed decode
+  fails one tick without a decoder reset; audio is off when unset, with and without a helper), and the bootstrap lab,
+  which embeds its probe as `CallsMediaHelper.xpc` and checks the resolved name. New
+  `tools/dev/tests/test_calls_helper.py`: the helper is embedded in both editions and no edition excludes it (by name
+  or pattern) or overrides its id or entitlements in any configuration; its id is `NANOGRAM_BUNDLE_ID_CallsMediaHelper`
+  under org.klaipher.Nanogram; it is app-sandbox only with the hardened runtime; the client names no
+  `org.telegram.calls.RemoteVideo`; each client switch reads its own key; the defaults agree across the client,
+  Features and the developer rows. Swift: `CallSandboxedVideoOptionTests`, `NanogramDebugSettingsTests`
+  (`storedUnder`). Checked: `clang++ -fsyntax-only` of every client, helper and test source against the M159 headers
+  (also tgcalls' `DarwinInterface.mm` and `InstanceV2Impl.cpp` against the new headers), `swiftc -parse`,
+  `test_calls_helper.py` (21 tests); nothing built, linked or run.
+  Closes, for video, the "remote call media is still decoded in the app process" open item of 13.3.0 (202612042034).
+  Open: stage 2 (audio isolation on by default) needs the call's full `WebRTC-Audio-OpusGeneratePlc` value forwarded
+  to the helper (handshake field, `audioWireVersion` bump), NetEq pending-payload handling in klaipher/webrtc (one
+  source, three pins), a bit-exact check of decode and PLC at `complexity:5` (helper against in-process) and real calls
+  with loss (9.0.0, 10/11, group). Also open: when the helper is embedded but cannot launch, VP8/VP9 video stays dark
+  and retries (250-1000 ms backoff, `remote/Proxy.mm`), as upstream; the app still parses the QP from VP8 frame
+  headers (`vp8::GetQp` in `VideoReceiveStream2::OnEncodedFrame`) until klaipher/webrtc gets a hook like tg_owt's
+  `ShouldParseReceiveQp`; a renderer holding more than 6 frames of one stream would starve the helper's surface pool
+  (`remote/SurfacePool.hpp`, not verified); a string value (`defaults write … CallsRemoteSoftwareVideo NO` without
+  `-bool`) turns the client off while the switch shows on; `shared/feature-parity.md` (nanogram-deps) needs a
+  "Sandboxed call video" row. Not verified: run time, and the memory layout of the WebRTC types passed between the
+  client (4 defines) and tgcalls (about 30).
+
+- **Mac App Store edition: no wallet UI left in profiles, Stars/TON or passcode settings (this round; syntax-checked
+  only, not built or run)**. Three package screens still read the server's `wallet_available` directly, so the `mas`
+  edition (App Review 3.1.5) showed wallet UI there: the profile "Send Money" button (`PeerInfoHeadItem.swift`), TON
+  withdrawal to the wallet (`Star_ListScreen.swift`) and the "Lock Wallet" passcode section
+  (`PasscodeSettingsViewController.swift`). SwiftPM packages cannot see `NANOGRAM_MAS`, so PeerInfoUI, StarsUI and
+  PasscodeUI each get a `walletIsAvailable: (AppConfiguration) -> Bool` hook (`PeerInfoUIHooks`, `StarsHooks`,
+  `PasscodeCredentialHooks`) that defaults to false, so it fails closed. The app sets it to
+  `walletIsAvailable(appConfiguration:)` (`editionOffersWallet && WalletConfiguration…isAvailable`) in
+  `Telegram-Mac/packages-integration/hooks/{PeerInfoUI,Stars,PasscodeUI}HooksInstall.swift`. Send Money asks the hook,
+  not `hasWallet`: the direct edition creates no wallet context for support and external windows, and would lose the
+  button there. The direct edition is unchanged (same key, cast and default as before). In `mas`, wallet protection
+  that is already on still switches off with the passcode (`disablePasscode`), and the disable screen shows the wallet
+  warning while it is on. Tests: `test_editions.py` `MasWalletGateTests` (the scan has no file allow-list and catches
+  any `"wallet_available"` literal in the app and packages; new `test_package_wallet_hooks_ask_the_app_gate`; 54 tests
+  OK), `PasscodeWalletGateTests`, `PeerInfoWalletGateTests` (not run). Closes the MAS `wallet_available` open item of
+  13.3.0 (202612042034). The `tools/tests/passcode-integration` runner compiles `PasscodeUIHooksInstall.swift` and
+  `PasscodeCredentialHooks.swift` against its own stubs: its `IntegrationTests.swift` now stubs `public struct
+  AppConfiguration {}` and `walletIsAvailable(appConfiguration:)`, and `run.py` leaves `PasscodeWalletGateTests.swift`
+  out of its smaller PasscodeUITests copy.
+
 ## 13.3.0 (202612042034) — 2026-12-04
 
 Source: `nanogram/sync-13.5` @ 6fbf5f52 (reaches `nanogram/integration` through the pre-push gate after the release) ·

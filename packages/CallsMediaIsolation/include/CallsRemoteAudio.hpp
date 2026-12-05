@@ -20,6 +20,18 @@ constexpr uint64_t stallLimitNs = 2000000000;
 
 enum class Operation : uint64_t { inspect = 1, decode, fec, plc, reset };
 
+constexpr int pendingErrorCode = -10001;
+constexpr int unavailableErrorCode = -10002;
+static_assert(pendingErrorCode != unavailableErrorCode && pendingErrorCode < -2 && unavailableErrorCode < -2);
+
+constexpr const char *generatePlcTrial = "WebRTC-Audio-OpusGeneratePlc";
+constexpr const char *previousDurationTrial = "WebRTC-Audio-OpusPlcUsePrevDecodedSamples";
+
+struct DecoderTrials {
+    bool generatePlc = false;
+    bool previousDuration = false;
+};
+
 struct Result {
     bool connected = false;
     bool pending = false;
@@ -45,8 +57,8 @@ using TransportFactory = std::function<std::unique_ptr<Transport>()>;
 void quarantine(const std::array<unsigned char, 32> &value);
 bool enabled();
 webrtc::scoped_refptr<webrtc::AudioMixer> makeMixer();
-std::unique_ptr<Transport> makeXpcTransport(int channels);
-std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory = {});
+std::unique_ptr<Transport> makeXpcTransport(int channels, DecoderTrials trials = {});
+std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory = {}, DecoderTrials trials = {});
 webrtc::scoped_refptr<webrtc::AudioDecoderFactory> wrapFactory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory, bool enable);
 #if CALLS_REMOTE_AUDIO_LAB
 void setLabFault(int fault);

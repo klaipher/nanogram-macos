@@ -3,12 +3,14 @@
 #include "CallsRemoteAudio.hpp"
 #include "CallsAudioPlayout.hpp"
 #include "CallsRemoteVideo.hpp"
+#include "CallsHelperService.hpp"
 #include "api/audio/audio_frame.h"
 #include "api/audio/audio_mixer.h"
+#include "api/environment/environment_factory.h"
 #include "api/make_ref_counted.h"
+#include "api/neteq/default_neteq_factory.h"
 #include "api/neteq/neteq.h"
 #include "api/rtp_headers.h"
-#include "modules/audio_coding/neteq/default_neteq_factory.h"
 #include "system_wrappers/include/clock.h"
 #include <opus.h>
 #include <algorithm>
@@ -16,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <span>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -148,14 +151,14 @@ struct StallRun {
     int decodedTicks = 0;
     bool held() {
         auto error = decoder->ErrorCode();
-        return error == webrtc::AudioDecoder::kPayloadPending || error == webrtc::AudioDecoder::kTemporarilyUnavailable;
+        return error == pendingErrorCode || error == unavailableErrorCode;
     }
     Tick tick(size_t index, int stallMs) {
         PlayoutScope scope;
-        auto frames = decoder->ParsePayload(rtc::Buffer(packets[index].data(), packets[index].size()), uint32_t(index * 960));
+        auto frames = decoder->ParsePayload(webrtc::Buffer(packets[index].data(), packets[index].size()), uint32_t(index * 960));
         if (frames.empty()) return held() ? Tick::pending : Tick::failed;
         if (stallMs) setLabFault(1000 + stallMs);
-        auto decoded = frames.back().frame->Decode(rtc::ArrayView<int16_t>(pcm, 5760));
+        auto decoded = frames.back().frame->Decode(std::span<int16_t>(pcm, 5760));
         if (stallMs) reference.perform(Operation::decode, packets[index].data(), packets[index].size(), 0);
         if (!decoded) return held() ? Tick::pending : Tick::failed;
         if (decoded->speech_type == webrtc::AudioDecoder::kComfortNoise || decoded->num_decoded_samples != 960) return Tick::failed;
@@ -346,19 +349,19 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
     auto poll = [&] {
         ++packet[1];
         for (auto &decoder : decoders) {
-            auto frames = decoder->ParsePayload(rtc::Buffer(packet, sizeof(packet)), 0);
+            auto frames = decoder->ParsePayload(webrtc::Buffer(packet, sizeof(packet)), 0);
             require(frames.empty(), "a dead helper parses nothing");
             auto error = decoder->ErrorCode();
-            if (error == webrtc::AudioDecoder::kPayloadPending || error == webrtc::AudioDecoder::kTemporarilyUnavailable) ++held;
+            if (error == pendingErrorCode || error == unavailableErrorCode) ++held;
             else ++dropped;
         }
         usleep(10000);
     };
     while (now() - start < 900 * NSEC_PER_MSEC) poll();
     auto state = reconnectGate().snapshot();
-    std::printf("    dead helper, 11 decoders, first 0.9 s: %d transports, %d connections reached the helper, gate failures %d, NetEq holds %d of %d packets\n", created.load(), deadAccepted.load(), state.failures, held, held + dropped);
+    std::printf("    dead helper, 11 decoders, first 0.9 s: %d transports, %d connections reached the helper, gate failures %d, proxy reports pending or unavailable for %d of %d packets\n", created.load(), deadAccepted.load(), state.failures, held, held + dropped);
     require(state.failures >= 3 && state.exits == state.failures && !state.open, "invalidated connections back off without opening the breaker yet");
-    require(held > dropped * 10, "packets are held while the gate is backing off");
+    require(held > dropped * 10, "the proxy reports the stand-in pending or unavailable code while the gate is backing off");
     while (!reconnectGate().snapshot().open && now() - start < 5 * NSEC_PER_SEC) poll();
     state = reconnectGate().snapshot();
     auto openedAfter = (now() - start) / 1e9;
@@ -376,12 +379,12 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
     start = now();
     while (frames.empty()) {
         require(now() - start < 2 * NSEC_PER_SEC, "a new call connects at once");
-        frames = decoder->ParsePayload(rtc::Buffer(packets[0].data(), packets[0].size()), 0);
+        frames = decoder->ParsePayload(webrtc::Buffer(packets[0].data(), packets[0].size()), 0);
         usleep(1000);
     }
     int16_t pcm[5760];
     PlayoutScope scope;
-    auto decoded = frames.back().frame->Decode(rtc::ArrayView<int16_t>(pcm, 5760));
+    auto decoded = frames.back().frame->Decode(std::span<int16_t>(pcm, 5760));
     require(decoded && decoded->num_decoded_samples == 960, "decode after the gate reset");
 }
 
@@ -389,6 +392,7 @@ struct Script {
     std::atomic<int> resets{0};
     std::atomic<int> decodes{0};
     std::atomic<int> pendingAt{-1};
+    std::atomic<webrtc::AudioDecoder *> decoder{nullptr};
 };
 
 class ScriptedTransport final : public Transport {
@@ -426,20 +430,32 @@ public:
     explicit ScriptedFactory(std::shared_ptr<Script> script) : script_(std::move(script)) {}
     std::vector<webrtc::AudioCodecSpec> GetSupportedDecoders() override { return {{webrtc::SdpAudioFormat("opus", 48000, 2), webrtc::AudioCodecInfo(48000, 1, 32000)}}; }
     bool IsSupportedDecoder(const webrtc::SdpAudioFormat &) override { return true; }
-    std::unique_ptr<webrtc::AudioDecoder> MakeAudioDecoder(const webrtc::SdpAudioFormat &, absl::optional<webrtc::AudioCodecPairId>) override {
+    using webrtc::AudioDecoderFactory::Create;
+    std::unique_ptr<webrtc::AudioDecoder> Create(const webrtc::Environment &, const webrtc::SdpAudioFormat &) override {
         auto script = script_;
-        return makeProxy(1, [script] { return std::make_unique<ScriptedTransport>(script); });
+        auto decoder = makeProxy(1, [script] { return std::make_unique<ScriptedTransport>(script); });
+        script_->decoder.store(decoder.get());
+        return decoder;
     }
 private:
     std::shared_ptr<Script> script_;
 };
+
+static void offByDefaultKeepsTheCallFactory() {
+    require(!calls::helper::enabled(calls::helper::audioSwitch, std::nullopt, "org.example.Nanogram.CallsMedia"), "remote Opus stays in process when the switch is unset, even with the helper embedded");
+    require(calls::helper::enabled(calls::helper::audioSwitch, true, "org.example.Nanogram.CallsMedia"), "the stored switch turns audio isolation on");
+    require(!calls::audio::enabled(), "remote Opus stays in process: the switch is unset and no helper is embedded");
+    webrtc::scoped_refptr<webrtc::AudioDecoderFactory> inner = webrtc::make_ref_counted<ScriptedFactory>(std::make_shared<Script>());
+    require(wrapFactory(inner, false).get() == inner.get(), "off: the call keeps its own decoder factory");
+    require(wrapFactory(inner, true).get() != inner.get(), "on: the factory is wrapped");
+}
 
 static void missedDecodeDoesNotResetDecoder() {
     auto script = std::make_shared<Script>();
     webrtc::SimulatedClock clock(0);
     webrtc::NetEq::Config config;
     config.sample_rate_hz = 48000;
-    auto neteq = webrtc::DefaultNetEqFactory().CreateNetEq(config, rtc::make_ref_counted<ScriptedFactory>(script), &clock);
+    auto neteq = webrtc::DefaultNetEqFactory().Create(webrtc::CreateEnvironment(&clock), config, webrtc::make_ref_counted<ScriptedFactory>(script));
     require(neteq->RegisterPayloadType(111, webrtc::SdpAudioFormat("opus", 48000, 2)), "register opus");
     webrtc::RTPHeader header;
     header.payloadType = 111;
@@ -449,11 +465,14 @@ static void missedDecodeDoesNotResetDecoder() {
     bool muted = false;
     int resetsBefore = -1;
     int decodesBefore = 0;
+    int failedTicks = 0;
+    int failedTick = -1;
+    int missedCode = 0;
     for (int tick = 0; tick < 120; ++tick) {
         if (tick % 2 == 0) {
             header.sequenceNumber = uint16_t(tick / 2);
             header.timestamp = uint32_t(tick / 2 * 960);
-            require(neteq->InsertPacket(header, rtc::ArrayView<const uint8_t>(payload, sizeof(payload))) == 0, "insert");
+            require(neteq->InsertPacket(header, std::span<const uint8_t>(payload, sizeof(payload))) == 0, "insert");
         }
         if (tick == 60) {
             resetsBefore = script->resets.load();
@@ -461,12 +480,19 @@ static void missedDecodeDoesNotResetDecoder() {
             script->pendingAt.store(decodesBefore);
         }
         clock.AdvanceTimeMilliseconds(10);
-        require(neteq->GetAudio(&frame, &muted) == 0, "get audio");
+        if (neteq->GetAudio(&frame, &muted) != 0) {
+            ++failedTicks;
+            failedTick = tick;
+            auto decoder = script->decoder.load();
+            missedCode = decoder ? decoder->ErrorCode() : 0;
+        }
     }
     auto resetsAfter = script->resets.load();
     auto decodesAfter = script->decodes.load();
-    std::printf("    NetEq miss after playout started: decoder resets %d -> %d, decodes after the miss %d, last frame muted %d\n", resetsBefore, resetsAfter, decodesAfter - decodesBefore, muted);
+    std::printf("    NetEq miss after playout started: failed ticks %d (tick %d, decoder code %d), decoder resets %d -> %d, decodes after the miss %d, last frame muted %d\n", failedTicks, failedTick, missedCode, resetsBefore, resetsAfter, decodesAfter - decodesBefore, muted);
     require(decodesBefore > 20, "playout started before the miss");
+    require(failedTicks == 1 && failedTick >= 60 && failedTick < 64, "without NetEq pending handling the missed decode fails only its own tick");
+    require(missedCode == pendingErrorCode, "the proxy reports the stand-in pending code for the missed decode");
     require(resetsAfter == resetsBefore, "a missed decode no longer resets the decoder");
     require(decodesAfter - decodesBefore >= 20, "decoding continues after the miss");
     require(!muted, "audio keeps playing");
@@ -558,8 +584,9 @@ int main() {
         tests.push_back({"slow helper keeps its connection through 300 and 600 ms stalls", [live] { slowHelperKeepsConnection(live); }});
         tests.push_back({"repeated 250 ms stalls never open the breaker", [live] { repeatedStallsNeverOpenBreaker(live); }});
         tests.push_back({"invalidated connection recovers after a short backoff", [live] { invalidatedConnectionRecoversQuickly(live); }});
-        tests.push_back({"dead helper backs off and holds packets", [dead, live] { deadHelperBacksOff(dead, live); }});
-        tests.push_back({"NetEq missed decode keeps decoder state", missedDecodeDoesNotResetDecoder});
+        tests.push_back({"dead helper backs off and reports its packets pending", [dead, live] { deadHelperBacksOff(dead, live); }});
+        tests.push_back({"audio isolation is off by default and leaves the factory alone", offByDefaultKeepsTheCallFactory});
+        tests.push_back({"NetEq missed decode keeps decoder state and fails one tick", missedDecodeDoesNotResetDecoder});
         tests.push_back({"mixer fans out once per tick and survives churn", mixerFansOutOncePerTick});
         tests.push_back({"video deadline scales with pixel count", videoDeadlineScalesWithPixels});
     }

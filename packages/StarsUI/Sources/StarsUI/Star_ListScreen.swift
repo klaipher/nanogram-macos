@@ -1441,7 +1441,7 @@ public func Star_ListScreen(context: (any AccountContextProtocol), currency: Cur
     } else {
         isPersonalTon = false
     }
-    let walletWithdrawalAvailable = isPersonalTon && context.appConfiguration.getBoolValue("wallet_available", orElse: false)
+    let walletWithdrawalAvailable = isPersonalTon && StarsHooks.shared.walletIsAvailable(context.appConfiguration)
     let initialState = State(currency: currency, options: nil, transactions: nil, canMakePayment: canMakePayment, subscriptions: [], walletWithdrawalAvailable: walletWithdrawalAvailable)
     
     

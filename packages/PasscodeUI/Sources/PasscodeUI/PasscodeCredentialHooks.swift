@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import BuildConfig
+import TelegramCore
 
 public enum PasscodeCredentialSyncError: Error, Equatable {
     case invalidCode
@@ -43,6 +44,7 @@ public struct PasscodeCredentialHooks {
     public var walletProtection: () -> Signal<PasscodeWalletProtection?, NoError> = { .single(nil) }
     public var setWalletProtection: (Bool, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.failure(.failed)) }
     public var setWalletBiometrics: (Bool, String, @escaping PasscodeCredentialSyncCompletion) -> Void = { _, _, completion in completion(.failure(.failed)) }
+    public var walletIsAvailable: (AppConfiguration) -> Bool = { _ in false }
 
     public init() {
     }

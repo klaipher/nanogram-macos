@@ -24,7 +24,6 @@ inline int decodeTimeoutFor(uint64_t width, uint64_t height) {
     auto scaled = uint64_t(decodeTimeoutMs) * width * height / decodeTimeoutPixels;
     return int(std::min<uint64_t>(std::max<uint64_t>(scaled, decodeTimeoutMs), maximumDecodeTimeoutMs));
 }
-constexpr const char *serviceName = "org.telegram.calls.RemoteVideo";
 
 struct DecodeResult {
     int32_t status = -1;

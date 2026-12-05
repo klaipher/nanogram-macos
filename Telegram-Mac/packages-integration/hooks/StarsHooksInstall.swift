@@ -268,6 +268,7 @@ func installStarsUIHooks() {
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true
     #endif
+    hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)
     installStarsHooks(hooks)
 }
 

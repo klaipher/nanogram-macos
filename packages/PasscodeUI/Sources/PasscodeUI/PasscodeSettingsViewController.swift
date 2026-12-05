@@ -320,7 +320,7 @@ open class PasscodeSettingsViewController<Context: AccountContextProtocol>: Tabl
         let previous:Atomic<[AppearanceWrapperEntry<PasscodeEntry>]> = Atomic(value: [])
 
         let walletProtection = PasscodeCredentialHooks.shared.walletProtection()
-        let walletAvailable = context.appConfiguration.getBoolValue("wallet_available", orElse: false)
+        let walletAvailable = PasscodeCredentialHooks.shared.walletIsAvailable(context.appConfiguration)
 
         genericView.merge(with: combineLatest(queue: prepareQueue, context.sharedContext.accountManager.accessChallengeData(), passcodeSettingsView(context.sharedContext.accountManager), appearanceSignal, additionalSettings(accountManager: context.sharedContext.accountManager), walletProtection) |> map { passcode, passcodeSettings, appearance, additional, walletProtection in
             let entries = passcodeSettinsEntry(passcode.data, passcodeSettings: passcodeSettings, additional, walletProtection: walletProtection, walletAvailable: walletAvailable).map{AppearanceWrapperEntry(entry: $0, appearance: appearance)}

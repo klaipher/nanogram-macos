@@ -1,12 +1,13 @@
 #include "CallsRemoteAudio.hpp"
 #include "Wire.hpp"
 #include "CallsAudioPlayout.hpp"
-#include "system_wrappers/include/field_trial.h"
+#include "CallsHelperService.hpp"
 #include "rtc_base/logging.h"
 #include <mach/mach_vm.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <mutex>
 #include <algorithm>
+#include <optional>
 #import <Foundation/Foundation.h>
 
 namespace calls::audio {
@@ -30,7 +31,7 @@ void resetLabRealtimeWorkers() { realtimeWorkers.store(true); }
 #endif
 
 struct Connection {
-    xpc_connection_t value;
+    xpc_connection_t value = nullptr;
     dispatch_queue_t queue;
     Mapping mapping;
     Signal request;
@@ -40,7 +41,7 @@ struct Connection {
     std::atomic<bool> failed{false};
     std::mutex attributionMutex;
     uint64_t submittedSequence = 0;
-    absl::optional<std::array<unsigned char, 32>> submittedPayload;
+    std::optional<std::array<unsigned char, 32>> submittedPayload;
     void fail() {
         std::lock_guard<std::mutex> lock(attributionMutex);
         auto pcm = mapping.get();
@@ -48,7 +49,7 @@ struct Connection {
         failed.store(true);
         response.signal();
     }
-    void submitted(uint64_t sequence, const absl::optional<std::array<unsigned char, 32>> &payload) {
+    void submitted(uint64_t sequence, const std::optional<std::array<unsigned char, 32>> &payload) {
         std::lock_guard<std::mutex> lock(attributionMutex);
         submittedSequence = sequence;
         submittedPayload = payload;
@@ -63,17 +64,22 @@ struct Connection {
             return;
         }
 #endif
-        value = xpc_connection_create("org.telegram.calls.RemoteVideo", queue);
+        auto service = calls::helper::serviceName();
+        if (service) value = xpc_connection_create(service, queue);
     }
-    ~Connection() { xpc_connection_cancel(value); }
+    ~Connection() { if (value) xpc_connection_cancel(value); }
 };
 
 class XpcTransport final : public Transport {
 public:
-    explicit XpcTransport(int channels) : connection_(std::make_shared<Connection>()) {
-        bool generatePlc = webrtc::field_trial::IsEnabled("WebRTC-Audio-OpusGeneratePlc");
-        bool previousDuration = webrtc::field_trial::IsEnabled("WebRTC-Audio-OpusPlcUsePrevDecodedSamples");
+    XpcTransport(int channels, DecoderTrials trials) : connection_(std::make_shared<Connection>()) {
+        bool generatePlc = trials.generatePlc;
+        bool previousDuration = trials.previousDuration;
         auto state = connection_;
+        if (!state->value) {
+            state->failed.store(true);
+            return;
+        }
         std::weak_ptr<Connection> weak = state;
         xpc_connection_set_event_handler(state->value, ^(xpc_object_t event) {
             if (xpc_get_type(event) == XPC_TYPE_ERROR) {
@@ -109,6 +115,7 @@ public:
     }
     ~XpcTransport() override {
         auto state = connection_;
+        if (!state->value) return;
         if (state->ready.load(std::memory_order_acquire)) {
             int expected = 1;
             state->mapping.get()->state.compare_exchange_strong(expected, 4);
@@ -257,10 +264,10 @@ private:
     bool resetPending_ = false;
     bool reportedTimeshare_ = false;
     uint64_t submittedAt_ = 0;
-    absl::optional<std::array<unsigned char, 32>> submittedKey_;
-    absl::optional<std::array<unsigned char, 32>> lastStateKey_;
+    std::optional<std::array<unsigned char, 32>> submittedKey_;
+    std::optional<std::array<unsigned char, 32>> lastStateKey_;
 };
 
-std::unique_ptr<Transport> makeXpcTransport(int channels) { return std::make_unique<XpcTransport>(channels); }
+std::unique_ptr<Transport> makeXpcTransport(int channels, DecoderTrials trials) { return std::make_unique<XpcTransport>(channels, trials); }
 
 }

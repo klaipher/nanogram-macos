@@ -62,6 +62,7 @@ public struct PeerInfoUIHooks {
     public let showInlineAudioPlayer: (APController, any AccountContextProtocol, TableView?, TableView?) -> Void
     public let showProfileMusicPlayerList: (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State, ProfileSavedMusicContext) -> Void
     public var profileMusicPlayback: (any AccountContextProtocol, PeerId) -> Signal<MediaPlayer?, NoError> = { _, _ in .single(nil) }
+    public var walletIsAvailable: (AppConfiguration) -> Bool = { _ in false }
     public let activeProfileMusic: (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?
     public let executeNftLink: (String, String, any AccountContextProtocol) -> Void
     public let navigateToChat: (NavigationViewController?, any AccountContextProtocol, ChatLocation, ChatMode, ChatFocusTarget?, Atomic<ChatLocationContextHolder?>?) -> Void

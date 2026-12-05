@@ -23,9 +23,10 @@ public struct NanogramDebugOption: Equatable, Sendable {
     public let userDetail: String?
     public let requiresRelaunch: Bool
     public let isUserFacing: Bool
+    public let defaultsKey: String?
     public let kind: Kind
 
-    public init(id: String, section: String, title: String, detail: String? = nil, requiresRelaunch: Bool = false, isUserFacing: Bool = false, userDetail: String? = nil, kind: Kind) {
+    public init(id: String, section: String, title: String, detail: String? = nil, requiresRelaunch: Bool = false, isUserFacing: Bool = false, userDetail: String? = nil, defaultsKey: String? = nil, kind: Kind) {
         self.id = id
         self.section = section
         self.title = title
@@ -33,12 +34,17 @@ public struct NanogramDebugOption: Equatable, Sendable {
         self.userDetail = userDetail
         self.requiresRelaunch = requiresRelaunch
         self.isUserFacing = isUserFacing
+        self.defaultsKey = defaultsKey
         self.kind = kind
     }
 
     /// `userDetail` is the plain wording for Nanogram Features; the technical `detail` stays on the Developer screen.
     public func userFacing(_ userDetail: String? = nil) -> NanogramDebugOption {
-        return NanogramDebugOption(id: self.id, section: self.section, title: self.title, detail: self.detail, requiresRelaunch: self.requiresRelaunch, isUserFacing: true, userDetail: userDetail, kind: self.kind)
+        return NanogramDebugOption(id: self.id, section: self.section, title: self.title, detail: self.detail, requiresRelaunch: self.requiresRelaunch, isUserFacing: true, userDetail: userDetail, defaultsKey: self.defaultsKey, kind: self.kind)
+    }
+
+    public func storedUnder(_ defaultsKey: String) -> NanogramDebugOption {
+        return NanogramDebugOption(id: self.id, section: self.section, title: self.title, detail: self.detail, requiresRelaunch: self.requiresRelaunch, isUserFacing: self.isUserFacing, userDetail: self.userDetail, defaultsKey: defaultsKey, kind: self.kind)
     }
 
     public var userFootnote: String? {
@@ -92,6 +98,7 @@ public final class NanogramDebugSettings: @unchecked Sendable {
     private let keyPrefix: String
     private let lock = NSLock()
     private var registered: [NanogramDebugOption] = []
+    private var defaultsKeys: [String: String] = [:]
     private var observers: [Int: (id: String?, handler: (NanogramDebugSettings) -> Void)] = [:]
     private var nextObserverId = 0
 
@@ -101,7 +108,10 @@ public final class NanogramDebugSettings: @unchecked Sendable {
     }
 
     public func storageKey(_ id: String) -> String {
-        return self.keyPrefix + id
+        self.lock.lock()
+        let defaultsKey = self.defaultsKeys[id]
+        self.lock.unlock()
+        return defaultsKey ?? self.keyPrefix + id
     }
 
     public func register(_ option: NanogramDebugOption) {
@@ -111,6 +121,7 @@ public final class NanogramDebugSettings: @unchecked Sendable {
         } else {
             self.registered.append(option)
         }
+        self.defaultsKeys[option.id] = option.defaultsKey
         self.lock.unlock()
     }
 

@@ -1,4 +1,5 @@
 #include "CallsRemoteVideo.hpp"
+#include "CallsHelperService.hpp"
 #include "CallsMediaTransport.hpp"
 #include "common_video/include/video_frame_buffer.h"
 #include "modules/video_coding/include/video_error_codes.h"
@@ -7,6 +8,7 @@
 #include "CallsFaultMarker.hpp"
 #import <Foundation/Foundation.h>
 #include <atomic>
+#include <optional>
 #include <CommonCrypto/CommonDigest.h>
 #if DEBUG
 #include "rtc_base/logging.h"
@@ -32,14 +34,16 @@ void setLabFault(int fault) { labFault.store(fault); }
 #endif
 
 struct Connection {
-    xpc_connection_t value;
+    xpc_connection_t value = nullptr;
     dispatch_queue_t queue = dispatch_queue_create("org.telegram.calls.remote-video.reply", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     Connection() {
-        value = xpc_connection_create(serviceName, queue);
+        auto service = calls::helper::serviceName();
+        if (!service) return;
+        value = xpc_connection_create(service, queue);
         xpc_connection_set_event_handler(value, ^(xpc_object_t) {});
         xpc_connection_resume(value);
     }
-    ~Connection() { xpc_connection_cancel(value); }
+    ~Connection() { if (value) xpc_connection_cancel(value); }
 };
 
 struct Reply {
@@ -65,7 +69,7 @@ struct SurfaceLease {
 class XpcTransport final : public DecoderTransport {
 public:
     ~XpcTransport() override {
-        if (!connection_) return;
+        if (!connection_ || !connection_->value) return;
         if (timedOut_) {
             auto connection = connection_;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), connection->queue, ^{ xpc_connection_cancel(connection->value); });
@@ -79,6 +83,7 @@ public:
         }
         auto deadline = dispatch_time(DISPATCH_TIME_NOW, int64_t(decodeTimeoutFor(width_, height_)) * NSEC_PER_MSEC);
         if (!connection_) connection_ = std::make_shared<Connection>();
+        if (!connection_->value) return {};
         auto marker = std::make_shared<calls::FaultMarker>();
         if (!marker->create()) return {};
         auto request = xpc_dictionary_create(nullptr, nullptr, 0);
@@ -161,9 +166,9 @@ public:
         if (IOSurfaceLock(surface, kIOSurfaceLockReadOnly | kIOSurfaceLockAvoidSync, nullptr) != kIOReturnSuccess) return {};
         lease->locked = true;
         auto buffer = webrtc::WrapI420Buffer(int(width), int(height), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 0)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 0)), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 1)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 1)), static_cast<const uint8_t *>(IOSurfaceGetBaseAddressOfPlane(surface, 2)), int(IOSurfaceGetBytesPerRowOfPlane(surface, 2)), [lease] {});
-        absl::optional<webrtc::ColorSpace> color;
+        std::optional<webrtc::ColorSpace> color;
         if (!getColor(reply, color)) return {};
-        result.frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_timestamp_rtp(image.RtpTimestamp()).set_timestamp_us(xpc_dictionary_get_int64(reply, "time_us")).set_color_space(color).build();
+        result.frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_rtp_timestamp(image.RtpTimestamp()).set_timestamp_us(xpc_dictionary_get_int64(reply, "time_us")).set_color_space(color).build();
         auto qp = xpc_dictionary_get_int64(reply, "qp");
         if (qp >= 0 && qp <= 255) result.qp = uint8_t(qp);
         return result;

@@ -1,20 +1,21 @@
 #include "CallsRemoteAudio.hpp"
+#include "CallsHelperService.hpp"
 #include "Reconnect.hpp"
+#include "api/environment/environment.h"
+#include "api/field_trials_view.h"
 #include "api/make_ref_counted.h"
 #include "rtc_base/logging.h"
 #include <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #include <algorithm>
+#include <optional>
 #include <set>
+#include <span>
 #include <mutex>
 
 namespace calls::audio {
 
-bool enabled() {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"CallsRemoteOpusAudio"];
-    if ([value isKindOfClass:[NSNumber class]] || [value isKindOfClass:[NSString class]]) return [value boolValue];
-    return true;
-}
+bool enabled() { return helper::enabled(helper::audioSwitch); }
 
 using Digest = std::array<unsigned char, CC_SHA256_DIGEST_LENGTH>;
 static std::mutex failedMutex;
@@ -45,8 +46,8 @@ static uint64_t uptime() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
 class Proxy final : public webrtc::AudioDecoder {
 public:
-    Proxy(int channels, TransportFactory factory) : channels_(channels), factory_(std::move(factory)) {
-        if (!factory_) factory_ = [channels] { return makeXpcTransport(channels); };
+    Proxy(int channels, TransportFactory factory, DecoderTrials trials) : channels_(channels), factory_(std::move(factory)) {
+        if (!factory_) factory_ = [channels, trials] { return makeXpcTransport(channels, trials); };
         reconnectGate().attach();
         launch(uptime());
     }
@@ -54,21 +55,21 @@ public:
         transport_.reset();
         reconnectGate().detach(this);
     }
-    std::vector<ParseResult> ParsePayload(rtc::Buffer &&payload, uint32_t timestamp) override {
+    std::vector<ParseResult> ParsePayload(webrtc::Buffer &&payload, uint32_t timestamp) override {
         auto metadata = inspect(payload.data(), payload.size());
         operationPending_ = metadata.pending;
         std::vector<ParseResult> frames;
         if (!metadata.connected || metadata.duration <= 0 || metadata.duration > int(maximumFrames)) return frames;
         if (metadata.fec && metadata.redundantDuration > 0 && metadata.redundantDuration <= int(maximumFrames)) {
-            frames.emplace_back(timestamp - metadata.redundantDuration, 1, std::make_unique<Frame>(this, rtc::Buffer(payload.data(), payload.size()), metadata.redundantDuration, true));
+            frames.emplace_back(timestamp - metadata.redundantDuration, 1, std::make_unique<Frame>(this, webrtc::Buffer(payload.data(), payload.size()), metadata.redundantDuration, true));
         }
         frames.emplace_back(timestamp, 0, std::make_unique<Frame>(this, std::move(payload), metadata.duration, false));
         return frames;
     }
     int ErrorCode() override {
-        if (operationPending_) return kPayloadPending;
-        if (transport_) return transport_->ready() ? 0 : kTemporarilyUnavailable;
-        return reconnectGate().peek(this, uptime()) == ReconnectGate::Admission::wait ? kTemporarilyUnavailable : 0;
+        if (operationPending_) return pendingErrorCode;
+        if (transport_) return transport_->ready() ? 0 : unavailableErrorCode;
+        return reconnectGate().peek(this, uptime()) == ReconnectGate::Admission::wait ? unavailableErrorCode : 0;
     }
     void Reset() override {
         cacheBytes_.clear();
@@ -89,7 +90,7 @@ public:
     bool PacketHasFec(const uint8_t *bytes, size_t size) const override { return inspect(bytes, size).fec; }
     int SampleRateHz() const override { return 48000; }
     size_t Channels() const override { return channels_; }
-    void GeneratePlc(size_t requested, rtc::BufferT<int16_t> *pcm) override {
+    void GeneratePlc(size_t requested, webrtc::BufferT<int16_t> *pcm) override {
         auto result = perform(Operation::plc, nullptr, 0, requested);
         if (result.connected && result.count > 0 && size_t(result.count) >= requested * channels_ && result.count <= int(maximumFrames) * channels_ && result.count % channels_ == 0) pcm->AppendData(result.pcm.data(), size_t(result.count));
     }
@@ -103,26 +104,26 @@ protected:
 private:
     class Frame final : public EncodedAudioFrame {
     public:
-        Frame(Proxy *owner, rtc::Buffer bytes, int duration, bool fec) : owner_(owner), bytes_(std::move(bytes)), duration_(duration), fec_(fec) {}
+        Frame(Proxy *owner, webrtc::Buffer bytes, int duration, bool fec) : owner_(owner), bytes_(std::move(bytes)), duration_(duration), fec_(fec) {}
         size_t Duration() const override { return duration_; }
         bool IsDtxPacket() const override { return bytes_.size() <= 2; }
-        absl::optional<DecodeResult> Decode(rtc::ArrayView<int16_t> pcm) const override {
-            if (pcm.size() < duration_ * owner_->Channels()) return absl::nullopt;
+        std::optional<DecodeResult> Decode(std::span<int16_t> pcm) const override {
+            if (pcm.size() < duration_ * owner_->Channels()) return std::nullopt;
             auto result = owner_->perform(fec_ ? Operation::fec : Operation::decode, bytes_.data(), bytes_.size(), 0);
             owner_->operationPending_ = result.pending;
-            if (result.pending) return absl::nullopt;
+            if (result.pending) return std::nullopt;
             if (!result.connected) {
                 auto count = duration_ * owner_->Channels();
                 owner_->conceal(pcm.data(), count);
                 return DecodeResult{count, kComfortNoise};
             }
-            if (result.count < 0 || size_t(result.count) > duration_ * owner_->Channels() || result.count % owner_->Channels() != 0) return absl::nullopt;
+            if (result.count < 0 || size_t(result.count) > duration_ * owner_->Channels() || result.count % owner_->Channels() != 0) return std::nullopt;
             std::copy_n(result.pcm.data(), result.count, pcm.data());
             return DecodeResult{size_t(result.count), result.speech};
         }
     private:
         Proxy *owner_;
-        rtc::Buffer bytes_;
+        webrtc::Buffer bytes_;
         size_t duration_;
         bool fec_;
     };
@@ -233,13 +234,13 @@ private:
     mutable std::vector<uint8_t> cacheBytes_;
     mutable Result cache_;
     mutable int legacyDuration_ = -1;
-    absl::optional<int> pendingEmptyDuration_;
-    mutable absl::optional<Digest> lastDecodedKey_;
+    std::optional<int> pendingEmptyDuration_;
+    mutable std::optional<Digest> lastDecodedKey_;
 };
 
-std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory) {
+std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory, DecoderTrials trials) {
     if (channels != 1 && channels != 2) return nullptr;
-    return std::make_unique<Proxy>(channels, std::move(factory));
+    return std::make_unique<Proxy>(channels, std::move(factory), trials);
 }
 
 class Factory : public webrtc::AudioDecoderFactory {
@@ -247,11 +248,13 @@ public:
     explicit Factory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory) : factory_(std::move(factory)) {}
     std::vector<webrtc::AudioCodecSpec> GetSupportedDecoders() override { return factory_->GetSupportedDecoders(); }
     bool IsSupportedDecoder(const webrtc::SdpAudioFormat &format) override { return factory_->IsSupportedDecoder(format); }
-    std::unique_ptr<webrtc::AudioDecoder> MakeAudioDecoder(const webrtc::SdpAudioFormat &format, absl::optional<webrtc::AudioCodecPairId> id) override {
-        if (strcasecmp(format.name.c_str(), "opus") != 0) return factory_->MakeAudioDecoder(format, id);
+    using webrtc::AudioDecoderFactory::Create;
+    std::unique_ptr<webrtc::AudioDecoder> Create(const webrtc::Environment &env, const webrtc::SdpAudioFormat &format, std::optional<webrtc::AudioCodecPairId> id) override {
+        if (strcasecmp(format.name.c_str(), "opus") != 0) return factory_->Create(env, format, id);
         if (!factory_->IsSupportedDecoder(format)) return nullptr;
         auto stereo = format.parameters.find("stereo");
-        return makeProxy(stereo != format.parameters.end() && stereo->second == "1" ? 2 : 1);
+        DecoderTrials trials{env.field_trials().IsEnabled(generatePlcTrial), env.field_trials().IsEnabled(previousDurationTrial)};
+        return makeProxy(stereo != format.parameters.end() && stereo->second == "1" ? 2 : 1, {}, trials);
     }
 private:
     webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory_;
@@ -259,7 +262,7 @@ private:
 
 webrtc::scoped_refptr<webrtc::AudioDecoderFactory> wrapFactory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory, bool enable) {
     if (!enable) return factory;
-    return rtc::make_ref_counted<Factory>(std::move(factory));
+    return webrtc::make_ref_counted<Factory>(std::move(factory));
 }
 
 }

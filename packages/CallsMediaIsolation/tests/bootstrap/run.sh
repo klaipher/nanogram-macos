@@ -16,13 +16,7 @@ for library in "$webrtc" "$opus" "$vpx" "$dav1d"; do
     [[ -f "$library" ]] || { echo "SKIP: build $library in core-xprojects first"; exit 0; }
 done
 owt="$root/core-xprojects/webrtc/build/src"
-rm -rf "$scratch/client"
-mkdir -p "$scratch/client/include"
-cp "$package"/include/*.hpp "$scratch/client/include/"
-cp "$package/audio/XpcTransport.mm" "$scratch/client/AudioXpcTransport.mm"
-/usr/bin/sed -i '' "s/org\.telegram\.calls\.RemoteVideo/$label/" "$scratch/client/include/CallsRemoteVideo.hpp" "$scratch/client/AudioXpcTransport.mm"
-/usr/bin/grep -q "$label" "$scratch/client/include/CallsRemoteVideo.hpp" && /usr/bin/grep -q "$label" "$scratch/client/AudioXpcTransport.mm" || { echo "FAIL could not point the client at the lab service name"; exit 1; }
-headers=(-I"$scratch/client/include" -I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus" -I"$root/core-xprojects/libvpx/build/libvpx/include")
+headers=(-I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus" -I"$root/core-xprojects/libvpx/build/libvpx/include")
 defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1 -DRTC_ENABLE_VP9=1 -DDEBUG=1)
 frameworks=(-framework Foundation -framework CoreVideo -framework IOSurface -framework Security -framework CoreMedia -framework VideoToolbox)
 flags=(-std=c++20 -O2 -fobjc-arc -w -mmacosx-version-min=10.13)
@@ -32,14 +26,14 @@ xcrun clang++ "${flags[@]}" "${defines[@]}" -DCALLS_REMOTE_VIDEO_SERVICE=1 "${he
 xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
     -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$scratch/objects/neteq_impl.o"
 xcrun clang++ "${flags[@]}" "${defines[@]}" "${headers[@]}" \
-    "$directory/host.mm" "$package/audio/Proxy.mm" "$scratch/client/AudioXpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
-    "$package/remote/Proxy.mm" "$package/remote/XpcTransport.mm" "$package/src/CallsMediaTransport.mm" \
+    "$directory/host.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
+    "$package/remote/Proxy.mm" "$package/remote/XpcTransport.mm" "$package/src/CallsMediaTransport.mm" "$package/src/CallsHelperService.mm" \
     "$scratch/objects/neteq_impl.o" "$webrtc" "$vpx" "$opus" \
     -framework Foundation -framework AppKit -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework VideoToolbox \
     -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \
     -framework CoreGraphics -framework ApplicationServices -framework IOKit -Wl,-dead_strip -o "$scratch/CallsBootstrapHost"
 app="$scratch/CallsBootstrapLab.app"
-service="$app/Contents/XPCServices/CallsBootstrapLab.xpc"
+service="$app/Contents/XPCServices/CallsMediaHelper.xpc"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$service/Contents/MacOS"
 cp "$scratch/CallsBootstrapHost" "$app/Contents/MacOS/CallsBootstrapHost"
@@ -61,6 +55,10 @@ started="$(date '+%Y-%m-%d %H:%M:%S')"
 status=0
 "$app/Contents/MacOS/CallsBootstrapHost" > "$scratch/host.txt" 2>&1 || status=$?
 cat "$scratch/host.txt"
+if ! /usr/bin/grep -qx "service $label" "$scratch/host.txt"; then
+    printf 'FAIL the client did not resolve the embedded CallsMediaHelper.xpc to %s\n' "$label"
+    status=1
+fi
 if [[ "$(/usr/bin/grep -c "bootstrap dropped 1" "$scratch/host.txt" || true)" -lt 2 ]]; then
     printf 'FAIL the DEBUG client did not log the bootstrap_dropped reply field\n'
     status=1

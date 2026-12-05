@@ -101,6 +101,44 @@ final class NanogramDebugSettingsTests: XCTestCase {
         XCTAssertTrue(settings.bool("user"))
     }
 
+    func testOptionStoredUnderItsOwnKeyUsesOnlyThatKey() {
+        let settings = NanogramDebugSettings(defaults: defaults)
+        settings.register(NanogramDebugOption.toggle(id: "calls.shared", section: "Calls", title: "Shared", defaultValue: true).userFacing().storedUnder("SharedNativeKey"))
+        XCTAssertEqual(settings.storageKey("calls.shared"), "SharedNativeKey")
+        XCTAssertTrue(settings.bool("calls.shared"))
+        XCTAssertFalse(settings.isOverridden("calls.shared"))
+        defaults.set(false, forKey: "SharedNativeKey")
+        XCTAssertFalse(settings.bool("calls.shared"))
+        XCTAssertTrue(settings.isOverridden("calls.shared"))
+        settings.set("calls.shared", bool: true)
+        XCTAssertEqual(defaults.object(forKey: "SharedNativeKey") as? Bool, true)
+        XCTAssertNil(defaults.object(forKey: "nanogram.debug.calls.shared"))
+        settings.resetUserFacing()
+        XCTAssertNil(defaults.object(forKey: "SharedNativeKey"))
+        XCTAssertTrue(settings.bool("calls.shared"))
+    }
+
+    func testOptionsWithoutOwnKeyKeepThePrefixedKey() {
+        let settings = NanogramDebugSettings(defaults: defaults)
+        settings.register(.toggle(id: "plain", section: "S", title: "Plain", defaultValue: false))
+        settings.register(NanogramDebugOption.toggle(id: "own", section: "S", title: "Own", defaultValue: false).storedUnder("OwnKey"))
+        XCTAssertEqual(settings.storageKey("plain"), "nanogram.debug.plain")
+        XCTAssertEqual(settings.storageKey("unregistered"), "nanogram.debug.unregistered")
+        settings.register(.toggle(id: "own", section: "S", title: "Own", defaultValue: false))
+        XCTAssertEqual(settings.storageKey("own"), "nanogram.debug.own")
+    }
+
+    func testStorageKeyAndUserFacingModifiersKeepEachOther() {
+        let base = NanogramDebugOption.toggle(id: "x", section: "S", title: "X", defaultValue: false)
+        let keyFirst = base.storedUnder("K").userFacing("Plain words.")
+        let userFacingFirst = base.userFacing("Plain words.").storedUnder("K")
+        XCTAssertEqual(keyFirst, userFacingFirst)
+        XCTAssertEqual(keyFirst.defaultsKey, "K")
+        XCTAssertTrue(keyFirst.isUserFacing)
+        XCTAssertEqual(keyFirst.userDetail, "Plain words.")
+        XCTAssertNil(base.defaultsKey)
+    }
+
     func testResetAllLeavesUserFacingOptionsAlone() {
         let settings = NanogramDebugSettings(defaults: defaults)
         settings.register(.toggle(id: "dev", section: "Video", title: "Dev", defaultValue: false))

@@ -227,5 +227,6 @@ func installPeerInfoUIHooks() {
             return controller.playbackPlayer
         }
     }
+    hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)
     PeerInfoUIHooks.install(hooks)
 }

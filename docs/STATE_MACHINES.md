@@ -639,7 +639,7 @@ Evidence:
 
 ## Sandboxed call media (CallsMediaHelper)
 
-Remote call media is decoded in `CallsMediaHelper.xpc` (`org.telegram.calls.RemoteVideo`, app sandbox only). Two persistent preferences select it: `CallsRemoteSoftwareVideo` and `CallsRemoteOpusAudio`. Both read true when unset; Debug developer settings store an explicit value, and each call factory samples it when the call starts. When OFF, the original factories are returned and nothing is allocated. RTP/SRTP processing stays in the app. H.264/H.265 keep the system VideoToolbox decoder, which runs in Apple's `VTDecoderXPCService`.
+Remote call media is decoded in `CallsMediaHelper.xpc` (Nanogram: `org.klaipher.Nanogram.CallsMedia` from `NANOGRAM_BUNDLE_ID_CallsMediaHelper`; app sandbox only). The client reads that id from the embedded bundle at run time (`calls::helper::serviceName()`). Two persistent preferences select it, and each call factory samples its key when the call starts: `CallsRemoteSoftwareVideo` reads true when unset (Nanogram ▸ Features ▸ Streams & Calls ▸ "Sandboxed call video" stores it; Debug developer settings can too); `CallsRemoteOpusAudio` reads false when unset in Nanogram stage 1 (only the Debug developer row sets it; upstream defaults it on). Both read false when the running app has no embedded helper with a bundle id. When OFF, the original factories are returned and nothing is allocated. Why audio is off: [calls-isolation.md](security/calls-isolation.md#nanogram-stage-1-video-on-audio-off). RTP/SRTP processing stays in the app. H.264/H.265 keep the system VideoToolbox decoder, which runs in Apple's `VTDecoderXPCService`.
 
 Bootstrap drop: before `xpc_main` the helper creates and frees a small IOSurface and logs once at info level. `accept()` then runs `calls_media_bootstrap_drop()` (`service/CallsBootstrapDrop.hpp`) once, before it resumes the first peer connection, so no request is handled while the bootstrap port is still held. The drop clears `TASK_BOOTSTRAP_PORT`, sets `bootstrap_port` to null, releases every user reference to that name (including libxpc's), clears registered ports that still hold it, and logs `CallsMediaHelper: bootstrap dropped=1`. From then on `bootstrap_look_up` and `xpc_connection_create_mach_service` fail with EPIPE (pasteboard, LaunchServices, WindowServer, Dock, tccd, CARenderServer). New peers still arrive on the listener's receive right. The audio worker, `audio_hold`, the watchdog, IOSurfaces and the shared mappings don't use the bootstrap port. Every reply carries `bootstrap_dropped`; Debug app builds log it with `RTC_LOG` once per audio handshake and once per video transport. The lab harness is `tests/bootstrap/run.sh`.
 
@@ -662,11 +662,11 @@ The Darwin decoder factory wraps VP8, VP9 and AV1 in `remote/Proxy.mm`.
 | Helper | Video decode still running after 200 ms | Mark the payload faulted so the client quarantines it, and leave the decode to finish on its session's queue. The helper keeps running. |
 | Helper | Video decode still running after 2 s, audio operation stuck for 200 ms, or footprint above 512 MiB | Exit; clients return errors and require keyframes. |
 
-Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfaces per process, 4096 pixels per side and 3840×2160 in total. With the switch ON the app skips the VP8 compressed-header QP parse. One 20 ms watchdog timer in the helper checks every session and samples the footprint every 250 ms; it is suspended while there are no sessions.
+Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfaces per process, 4096 pixels per side and 3840×2160 in total. The app still reads the QP from each VP8 frame header for receive statistics (`vp8::GetQp` in `VideoReceiveStream2::OnEncodedFrame`, `submodules/webrtc`): upstream skips that parse with tg_owt's `ShouldParseReceiveQp` hook, which M159 and klaipher/webrtc do not have. One 20 ms watchdog timer in the helper checks every session and samples the footprint every 250 ms; it is suspended while there are no sessions.
 
 ### Remote Opus decoder
 
-`MediaManager`, `GroupInstanceCustomImpl` and the v2/reference instances wrap their `AudioDecoderFactory`; non-Opus formats keep the original decoder. A shared mixer reads each source's preferred sample rate inline and then collects all sources with one fan-out per 10 ms tick. Adding or removing a source starts or joins only that source's worker thread, outside the mixer lock.
+Off by default in Nanogram (`CallsRemoteOpusAudio` unset). The NetEq hold-and-conceal rows below (packets kept while starting or backing off, pending ticks) need upstream's tg_owt NetEq patch, which klaipher/webrtc does not have yet. The tgcalls engines wrap their `AudioDecoderFactory` (on the Mac: `InstanceV2Impl`, `InstanceV2ReferenceImpl` and `GroupInstanceCustomImpl`); non-Opus formats keep the original decoder. A shared mixer reads each source's preferred sample rate inline and then collects all sources with one fan-out per 10 ms tick. Adding or removing a source starts or joins only that source's worker thread, outside the mixer lock.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -690,7 +690,7 @@ Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfa
 | Submitted request | Attributed native fault | Quarantine only that payload for the rest of the process; unattributed exits quarantine nothing. |
 | Any | Decoder destroyed | Cancel queued work; keep attribution for up to 200 ms if native work is running. |
 
-Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer). Details: [calls-isolation.md](security/calls-isolation.md).
+Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, helper service name and switches, and audio with NetEq and the mixer). Details: [calls-isolation.md](security/calls-isolation.md).
 
 ## Media playback and recording
 

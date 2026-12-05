@@ -1,7 +1,10 @@
 #include "CallsRemoteVideo.hpp"
 #include "CallsFaultMarker.hpp"
+#include "CallsHelperService.hpp"
+#include "api/environment/environment.h"
 #include "modules/video_coding/include/video_error_codes.h"
 #include <chrono>
+#include <optional>
 #include <CommonCrypto/CommonDigest.h>
 #include <array>
 #include <set>
@@ -11,11 +14,7 @@
 
 namespace calls::video {
 
-bool enabled() {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"CallsRemoteSoftwareVideo"];
-    if ([value isKindOfClass:[NSNumber class]] || [value isKindOfClass:[NSString class]]) return [value boolValue];
-    return true;
-}
+bool enabled() { return helper::enabled(helper::videoSwitch); }
 
 bool validImage(const webrtc::EncodedImage &image) {
     auto data = image.GetEncodedData();
@@ -57,6 +56,7 @@ public:
         configured_ = true;
         return true;
     }
+    int32_t Decode(const webrtc::EncodedImage &image, int64_t renderTimeMs) override { return Decode(image, false, renderTimeMs); }
     int32_t Decode(const webrtc::EncodedImage &image, bool missingFrames, int64_t renderTimeMs) override {
         if (!configured_ || !callback_ || !validImage(image)) return WEBRTC_VIDEO_CODEC_ERROR;
         PayloadKey key{codec_, {}};
@@ -88,7 +88,7 @@ public:
             return result.status;
         }
         if (result.frame) {
-            if (result.frame->timestamp() != image.RtpTimestamp()) {
+            if (result.frame->rtp_timestamp() != image.RtpTimestamp()) {
                 return failed();
             }
             result.frame->set_rotation(image.rotation());
@@ -134,13 +134,12 @@ class Factory final : public webrtc::VideoDecoderFactory {
 public:
     explicit Factory(std::unique_ptr<webrtc::VideoDecoderFactory> factory) : factory_(std::move(factory)) {}
     std::vector<webrtc::SdpVideoFormat> GetSupportedFormats() const override { return factory_->GetSupportedFormats(); }
-    CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat &format, bool scaling) const override { return factory_->QueryCodecSupport(format, scaling); }
-    bool ShouldParseReceiveQp() const override { return false; }
-    std::unique_ptr<webrtc::VideoDecoder> CreateVideoDecoder(const webrtc::SdpVideoFormat &format) override {
+    CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat &format, bool scaling, std::optional<webrtc::Resolution> resolution) const override { return factory_->QueryCodecSupport(format, scaling, resolution); }
+    std::unique_ptr<webrtc::VideoDecoder> Create(const webrtc::Environment &env, const webrtc::SdpVideoFormat &format) override {
         if (strcasecmp(format.name.c_str(), "VP8") == 0) return makeProxy(webrtc::kVideoCodecVP8);
         if (strcasecmp(format.name.c_str(), "VP9") == 0) return makeProxy(webrtc::kVideoCodecVP9);
         if (strcasecmp(format.name.c_str(), "AV1") == 0) return makeProxy(webrtc::kVideoCodecAV1);
-        return factory_->CreateVideoDecoder(format);
+        return factory_->Create(env, format);
     }
 private:
     std::unique_ptr<webrtc::VideoDecoderFactory> factory_;

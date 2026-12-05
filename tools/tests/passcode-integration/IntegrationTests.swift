@@ -101,6 +101,8 @@ enum ValueBoxDatabaseKeyState: Equatable {
     case unreadable
     case unavailable(Int32)
 }
+public struct AppConfiguration {}
+func walletIsAvailable(appConfiguration: AppConfiguration) -> Bool { false }
 
 enum IntegrationEntitlements {
     static var values: [String: Any] = [:]

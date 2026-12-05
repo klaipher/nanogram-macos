@@ -133,7 +133,7 @@ private func actionItems<Context: AccountContextProtocol>(item: PeerInfoHeadItem
                     }))
                 }
             }
-            if #available(macOS 10.15, *), item.context.appConfiguration.getBoolValue("wallet_available", orElse: false), item.peerView.peerId.namespace == Namespaces.Peer.CloudUser,
+            if #available(macOS 10.15, *), PeerInfoUIHooks.shared.walletIsAvailable(item.context.appConfiguration), item.peerView.peerId.namespace == Namespaces.Peer.CloudUser,
                peer.id != item.context.peerId, !peer.isDeleted, peer.botInfo == nil, !peer.flags.contains(.isSupport) {
                 let context = item.context
                 items.append(ActionItem(text: strings().peerInfoHeadItemSendMoney, color: item.accentColor, image: theme.icons.profile_share, animation: .menu_gram, action: {

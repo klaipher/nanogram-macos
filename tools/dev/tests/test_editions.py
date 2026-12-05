@@ -263,12 +263,21 @@ class MasWalletGateTests(unittest.TestCase):
 
     PACKAGES = ROOT / "packages"
     CHAT_UI = PACKAGES / "ChatUI" / "Sources" / "ChatUI"
-    WALLET_FLAG = 'getBoolValue("wallet_available"'
+    WALLET_FLAG = '"wallet_available"'
     EDITION_GATES = ("chatWalletIsAvailable", "walletContext", "hasWallet")
-    OPEN_OUTSIDE_CHAT_UI = {
-        "packages/PasscodeUI/Sources/PasscodeUI/PasscodeSettingsViewController.swift",
-        "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift",
-        "packages/StarsUI/Sources/StarsUI/Star_ListScreen.swift",
+    WALLET_HOOK_INSTALL = "hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)"
+    WALLET_HOOK_DEFAULT = "public var walletIsAvailable: (AppConfiguration) -> Bool = { _ in false }"
+    WALLET_HOOK_INSTALLERS = ("PeerInfoUIHooksInstall.swift", "StarsHooksInstall.swift", "PasscodeUIHooksInstall.swift")
+    WALLET_HOOK_DECLARATIONS = ("PeerInfoUI/Sources/PeerInfoUI/PeerInfoUIHooks.swift",
+                                "StarsUI/Sources/StarsUI/StarsHooks.swift",
+                                "PasscodeUI/Sources/PasscodeUI/PasscodeCredentialHooks.swift")
+    WALLET_HOOK_SITES = {
+        "PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift":
+            "if #available(macOS 10.15, *), PeerInfoUIHooks.shared.walletIsAvailable(item.context.appConfiguration), ",
+        "StarsUI/Sources/StarsUI/Star_ListScreen.swift":
+            "let walletWithdrawalAvailable = isPersonalTon && StarsHooks.shared.walletIsAvailable(context.appConfiguration)",
+        "PasscodeUI/Sources/PasscodeUI/PasscodeSettingsViewController.swift":
+            "let walletAvailable = PasscodeCredentialHooks.shared.walletIsAvailable(context.appConfiguration)",
     }
 
     def ungated_wallet_flag_reads(self):
@@ -298,11 +307,21 @@ class MasWalletGateTests(unittest.TestCase):
         self.assertRegex(controller, r"if chatWalletIsAvailable\(context\) \{\s*menu\.addItem\(ContextMenuItem\(strings\(\)\.chatControllerSendMoney")
 
     def test_wallet_flag_is_read_only_behind_the_edition_gate(self):
-        """A direct wallet_available read shows wallet UI in MAS. The reads still open outside ChatUI are listed in
-        OPEN_OUTSIDE_CHAT_UI; each leaves the set once it asks the edition gate."""
-        offenders = self.ungated_wallet_flag_reads()
-        self.assertEqual({path for path in offenders if path.startswith("packages/ChatUI/")}, set())
-        self.assertEqual(offenders, self.OPEN_OUTSIDE_CHAT_UI)
+        """A direct wallet_available read shows wallet UI in MAS: every read in the app and the packages asks an
+        edition gate on the same line."""
+        self.assertEqual(self.ungated_wallet_flag_reads(), set())
+
+    def test_package_wallet_hooks_ask_the_app_gate(self):
+        """PeerInfoUI, StarsUI and PasscodeUI cannot see NANOGRAM_MAS (SwiftPM), so they ask a walletIsAvailable hook
+        that fails closed and that the app sets to walletIsAvailable(appConfiguration:). A dropped installer line
+        would hide Send Money, TON withdrawal to the wallet and Lock Wallet in the direct edition too."""
+        hooks = self.APP / "packages-integration" / "hooks"
+        for name in self.WALLET_HOOK_INSTALLERS:
+            self.assertIn(self.WALLET_HOOK_INSTALL, (hooks / name).read_text(), name)
+        for path in self.WALLET_HOOK_DECLARATIONS:
+            self.assertIn(self.WALLET_HOOK_DEFAULT, (self.PACKAGES / path).read_text(), path)
+        for path, call in self.WALLET_HOOK_SITES.items():
+            self.assertIn(call, (self.PACKAGES / path).read_text(), path)
 
 
 class ContainerMigrationTests(unittest.TestCase):
