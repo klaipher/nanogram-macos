@@ -4,6 +4,14 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **LocalAgent tests: the fake harness servers read the whole request** (tests only; no app change). The pre-push gate
+  of 2026-12-05 failed `LocalAgentTurnsTests.testADroppedStreamReattachesAndPicksUpWhereItLeft`: the attach body read as
+  nil while an iOS release build loaded the machine. `LocalAgentClient.request` writes the head and the body in two
+  `write` calls, and the fake servers in `LocalAgentTurnsTests`, `LocalAgentDeliveryTests` and `LocalAgentClientTests`
+  (from Telegram's 13.3.0 merge a222b652) took one `read`, so a late body chunk was lost. They now read up to the
+  request's `Content-Length` through the new `LocalAgentTestHTTPRequest.swift` (`readWholeHTTPRequest`), the way
+  `LocalAgentGroupsTests` and `AIAssistantTemporaryChatTests` already did. Assertions unchanged.
+
 ## 13.3.0 (202612051356) — 2026-12-05
 
 Source: `nanogram/sync-13.5` @ 72785810 (reaches `nanogram/integration` through the pre-push gate after the release) ·

@@ -84,10 +84,9 @@ private final class ScriptedAgentServer {
                     close(fd)
                     continue
                 }
-                var buffer = [UInt8](repeating: 0, count: 65536)
-                let count = read(fd, &buffer, buffer.count)
+                let request = readWholeHTTPRequest(fd)
                 lock.lock()
-                received.append(String(decoding: buffer.prefix(max(0, count)), as: UTF8.self))
+                received.append(request)
                 lock.unlock()
                 onRequest?(index)
                 let reply: String
