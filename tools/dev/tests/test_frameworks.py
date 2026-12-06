@@ -325,18 +325,29 @@ class NativeBuildFlagTests(unittest.TestCase):
     def script(self, path):
         return (config.ROOT / path).read_text()
 
-    def test_ffmpeg_builds_no_muxers_encoders_or_network(self):
+    def test_ffmpeg_builds_only_the_mp4_muxer_no_encoders_or_network(self):
         text = self.script("core-xprojects/ffmpeg/ffmpeg/build.sh")
         self.assertIn("ffmpeg-common-flags.sh", text)
         common = config.ROOT / "submodules/telegram-ios/submodules/ffmpeg/Sources/FFMpeg/ffmpeg-common-flags.sh"
         if not common.is_file():
             self.skipTest("the shared flag list comes with the telegram-ios submodule at the pin that adds it")
         text += common.read_text()
-        self.assertNotIn("--enable-muxer", text)
+        # FFMpegMP4StreamWriter (the streaming video edit writer) opens an "mp4" output context; nothing else muxes.
+        self.assertEqual(re.findall(r"--enable-muxer\S*", text), ["--enable-muxer=mp4"])
         self.assertNotIn("--enable-encoder", text)
         self.assertNotRegex(text, r"--enable-(demuxer|parser)=[^ ]*libopus")
         for flag in ("network", "securetransport", "bzlib", "iconv", "appkit", "avfoundation", "coreimage", "metal", "sdl2"):
             self.assertIn(f"--disable-{flag}", text)
+
+    def test_ffmpeg_mac_decoders_keep_upstreams_mpeg4_part2_mjpeg_and_prores(self):
+        # MediaDecodeFFmpeg.c decodes AV_CODEC_ID_MPEG4 (GIFs sent as MPEG-4 Part 2); upstream enables the four.
+        text = self.script("core-xprojects/ffmpeg/ffmpeg/build.sh")
+        flags = re.search(r'CONFIGURE_FLAGS="\$FFMPEG_COMMON_FLAGS(.*?)"', text, re.S).group(1)
+        decoders = [name for found in re.findall(r"--enable-decoder=(\S+)", flags) for name in found.split(",")]
+        for decoder in ("mpeg4", "mjpeg", "mjpegb", "prores"):
+            self.assertIn(decoder, decoders)
+        decode = self.script("packages/MediaDecodeXPC/Sources/MediaDecodeFFmpeg/MediaDecodeFFmpeg.c")
+        self.assertIn("AV_CODEC_ID_MPEG4", decode)
 
     def test_boringssl_cmake_builds_only_crypto_and_ssl_with_the_ios_options(self):
         text = self.script("core-xprojects/boringssl/BoringSSL/build.sh")

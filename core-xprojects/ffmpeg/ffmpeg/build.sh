@@ -50,12 +50,14 @@ LIB_NAMES="libavcodec libavformat libavutil libswresample"
 
 # The shared list (decoders, demuxers, parsers, disabled Apple frameworks) is the iOS repo's
 # ffmpeg-common-flags.sh, so the two apps cannot drift. What is added here is Mac only: AudioToolbox (the
-# alac/gsm decoders), the native AAC decoder and the VideoToolbox hwaccels; the Mac builds no muxers.
+# alac/gsm decoders), the native AAC decoder, upstream's MJPEG/ProRes/MPEG-4 Part 2 decoders (GIFs sent as
+# MPEG-4 Part 2), the VideoToolbox hwaccels and the one mp4 muxer that the streaming video edit writer needs.
 . "$SOURCE_DIR/ffmpeg-common-flags.sh"
 
 CONFIGURE_FLAGS="$FFMPEG_COMMON_FLAGS \
                  --enable-audiotoolbox \
-                 --enable-decoder=aac,alac_at,gsm_ms_at \
+                 --enable-decoder=aac,alac_at,gsm_ms_at,mjpeg,mjpegb,prores,mpeg4 \
+                 --enable-muxer=mp4 \
                  --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,av1_videotoolbox \
                  "
 
