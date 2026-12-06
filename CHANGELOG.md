@@ -4,6 +4,26 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.3.0 (202612060114) — 2026-12-06
+
+Source: `nanogram/integration` @ 2c20b95e · core 97b98c462 (nanogram-deps 65546a3), tgcalls da525a7, webrtc 948b3b61e.
+Artifacts: `Nanogram-13.3.0-202612060114.dmg` (Developer ID, notarized and stapled, app submission 1018d739, dmg
+submission e4118a11; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612060114-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed yes); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612060114 (Latest).
+Changes since 202612051356 (72785810): `git log 72785810..2c20b95e`: the LocalAgent test fix (37401b9f), then 2c20b95e:
+remote call audio in the sandboxed helper by default (stage 2), Opus DRED in group and 10/11 1:1 calls with built-in
+weights, PollResultsUI and passcode-integration tests running again; core 97b98c462, tgcalls da525a7, webrtc 948b3b61e
+(iOS 97b98c462 and Android 3728a8bd moved the same pins the same day).
+Public notes (short): call sound from the other side is also handled in a separate protected process, with a switch
+in Nanogram Features ▸ Streams & Calls; clearer voice on poor connections in group calls and calls.
+Verification: the pre-push gate of 2c20b95e (tests, parity, lint, clean Debug build with no warnings above the
+baseline, package tests in 931 s); `tg test CallsMediaIsolation` 70 checks; `tests/neteq_inert.sh` PASS; bootstrap lab
+against the real sandboxed helper RESULT PASS; TelegramCallsCore, CallVideoLayer, NanogramDebug, SettingsUI and
+PollResultsUI tests passed; passcode-integration debug --repeat 2, 182 tests; iOS DRED host tests and Android `ng check`
+(libopus with DRED, OpusDredTest 9/9) passed; Release archive, direct edition checks, notarization; `spctl` accepted the
+dmg. Not verified in a real call (group call and 1:1 on a lossy link, with and without "Sandboxed call audio").
+
 - **Calls: remote Opus audio decodes in the sandboxed helper by default (stage 2 of call-media isolation)** (2026-12-05;
   core 97b98c462, webrtc 948b3b61e, tgcalls da525a7, nanogram-deps d19e99a/65546a3; iOS and Android pins move the same day).
   - Switches: `CallsRemoteOpusAudio` unset now means on, as upstream; it stays off when no helper is embedded. New
