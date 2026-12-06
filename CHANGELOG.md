@@ -25,6 +25,29 @@ Nanogram for macOS releases, newest first.
   `prores` decoder (upstream 13.3 added them for this path), so a GIF stored as MPEG-4 Part 2 shows only its thumbnail;
   bringing them back needs the shared flag-parity allowance in nanogram-deps and all three pins.
 
+## 13.3.0 (202612061842) — 2026-12-06
+
+Source: `nanogram/integration` @ 9cbbc606 · core 97b98c462 (nanogram-deps 65546a3), tgcalls da525a7, webrtc 948b3b61e.
+Artifacts: `Nanogram-13.3.0-202612061842.dmg` (Developer ID, notarized and stapled, app submission 2b056a46, dmg
+submission e84f9457; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.3.0-202612061842-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed yes); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.3.0-202612061842 (Latest; the latest appcast serves
+202612061842).
+Changes since 202612060114 (2c20b95e): `git log 8fef26f3..9cbbc606`: GIF tiles back to upstream (VideoToolbox for every
+non-VP9 tile, a fresh display layer per tile, the key-window gate), `PlaybackVisibility` without the screen-sleep/lock
+flag, the shared display link rebuilt on activation and wake (see Unreleased above, now released). No core or native
+pin moved.
+Public notes (short): GIFs in the GIF panel, bot results and shared media keep playing instead of stopping after they
+show once; animations, GIFs and videos no longer stay frozen after the Mac wakes or the screen is unlocked.
+Verification: the pre-push gate of 9cbbc606 (tests, parity, lint, clean Debug build with no warnings above the
+baseline after the wake observers moved to a Sendable weak box, package tests in 444 s); `tg test TGUIKit` 1072 tests
+(PlaybackVisibilityTests, DisplayLinkRebuildTests, AnimatableContentHubTests updated to 7 observers),
+TelegramMedia and TelegramMediaUtils tests. Not verified on screen: the GIF panel's playback over several loops and a
+second opening is for the owner to check (no recorded frames; the Debug account and screen recording were not set up).
+Environment note: a fresh worktree's native libraries restored from the framework cache lack abseil's `*.inc`
+headers in `core-xprojects/webrtc/build/src` (so `swift test` of packages that build TgVoipWebrtc fails with
+`int128_have_intrinsic.inc` not found); copied from `submodules/webrtc` by hand here, the cache should keep them.
+
 ## 13.3.0 (202612060114) — 2026-12-06
 
 Source: `nanogram/integration` @ 2c20b95e · core 97b98c462 (nanogram-deps 65546a3), tgcalls da525a7, webrtc 948b3b61e.
