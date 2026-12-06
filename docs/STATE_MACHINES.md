@@ -662,7 +662,7 @@ The Darwin decoder factory wraps VP8, VP9 and AV1 in `remote/Proxy.mm`.
 | Helper | Video decode still running after 200 ms | Mark the payload faulted so the client quarantines it, and leave the decode to finish on its session's queue. The helper keeps running. |
 | Helper | Video decode still running after 2 s, audio operation stuck for 200 ms, or footprint above 512 MiB | Exit; clients return errors and require keyframes. |
 
-Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfaces per process, 4096 pixels per side and 3840×2160 in total. The app still reads the QP from each VP8 frame header for receive statistics (`vp8::GetQp` in `VideoReceiveStream2::OnEncodedFrame`, `submodules/webrtc`): upstream skips that parse with tg_owt's `ShouldParseReceiveQp` hook, which M159 and klaipher/webrtc do not have. One 20 ms watchdog timer in the helper checks every session and samples the footprint every 250 ms; it is suspended while there are no sessions.
+Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfaces per process, 4096 pixels per side and 3840×2160 in total. The app does not read the QP from remote VP8 frame headers: the wrapping decoder factory answers `ShouldParseReceiveQp()` with false, so `VideoReceiveStream2::OnEncodedFrame` (`submodules/webrtc`, klaipher/webrtc c83a2b94) skips `vp8::GetQp` and reports QP -1, as upstream's tg_owt does. One 20 ms watchdog timer in the helper checks every session and samples the footprint every 250 ms; it is suspended while there are no sessions.
 
 ### Remote Opus decoder
 

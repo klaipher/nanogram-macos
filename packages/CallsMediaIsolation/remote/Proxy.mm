@@ -135,6 +135,7 @@ public:
     explicit Factory(std::unique_ptr<webrtc::VideoDecoderFactory> factory) : factory_(std::move(factory)) {}
     std::vector<webrtc::SdpVideoFormat> GetSupportedFormats() const override { return factory_->GetSupportedFormats(); }
     CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat &format, bool scaling, std::optional<webrtc::Resolution> resolution) const override { return factory_->QueryCodecSupport(format, scaling, resolution); }
+    bool ShouldParseReceiveQp() const override { return false; }
     std::unique_ptr<webrtc::VideoDecoder> Create(const webrtc::Environment &env, const webrtc::SdpVideoFormat &format) override {
         if (strcasecmp(format.name.c_str(), "VP8") == 0) return makeProxy(webrtc::kVideoCodecVP8);
         if (strcasecmp(format.name.c_str(), "VP9") == 0) return makeProxy(webrtc::kVideoCodecVP9);

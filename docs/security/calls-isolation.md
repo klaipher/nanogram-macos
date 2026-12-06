@@ -11,7 +11,7 @@ Remote call media is decoded outside the Telegram process. The app embeds `Calls
 | Remote H.264 and H.265 video | VideoToolbox, which decodes in Apple's `VTDecoderXPCService` |
 | Our own camera, screen and microphone | In the app (encoding, not untrusted input) |
 | RTP/RTCP packets after SRTP decryption | In the app: `RtpTransport::DemuxPacket` in `submodules/webrtc` (klaipher/webrtc) |
-| QP of each remote VP8 frame (receive statistics) | In the app: `vp8::GetQp` reads the VP8 frame header in `VideoReceiveStream2::OnEncodedFrame`. Upstream skips this parse with tg_owt's `ShouldParseReceiveQp` hook, which M159 and klaipher/webrtc do not have. |
+| QP of each remote VP8 frame (receive statistics) | Not parsed while sandboxed video is on: the wrapping decoder factory (`remote/Proxy.mm`) answers `ShouldParseReceiveQp()` with false, so `VideoReceiveStream2::OnEncodedFrame` skips `vp8::GetQp` and reports QP -1, as upstream. The hook is klaipher/webrtc's port of tg_owt `macos-m159` 6b8027bb (c83a2b94). With sandboxed video off the app decodes VP8 itself and reads the QP as before. |
 
 ## Bootstrap drop
 
@@ -91,7 +91,6 @@ These are upstream's figures (Telegram for macOS 13.3, before our 20 ms Opus pac
 ## Open work
 
 - RTP/RTCP parsing is still in the app. Moving it means moving the whole receive pipeline after SRTP decryption into the helper.
-- The app still parses VP8 frame headers for QP. Skipping it needs a decoder-factory hook like tg_owt's `ShouldParseReceiveQp` (tg_owt `macos-m159` 6b8027bb) in klaipher/webrtc (one source, all three pins).
 - The VP8/VP9 path has been exercised in the lab but not yet in a live call.
 - Audio in the helper by default needs real Mac calls with loss (1:1 on 9.0.0, 1:1 on 10/11, a group call with DRED), in both editions, and a CPU measurement with our 20 ms packets (about 50 decodes and 50 inspections per second per remote stream).
 - Once the helper is embedded there is no in-app fallback after the breaker opens; the "Sandboxed call audio" switch is the way out.
