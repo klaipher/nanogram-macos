@@ -33,11 +33,11 @@ Nanogram for macOS releases, newest first.
   creates `FFMpegMP4StreamWriter`, which calls `avformat_alloc_output_context2(..., "mp4", ...)`; since R2-27
   (8559624b) removed every muxer that init returned nil, `setupVideoInput` failed with "Failed to create muxer" and
   `exportProgressively` fell back silently to the AVAssetWriter `reencode` path, without the progressive file growth.
-  Still no encoders, no other muxers and no network. `FF_VERSION` is unchanged here (it moves with the core bump). Tests:
-  `test_frameworks` `NativeBuildFlagTests` (exactly `--enable-muxer=mp4`; the decoder extras contain mpeg4, mjpeg,
-  mjpegb, prores). Needs, with the core bump: the nanogram-deps Mac allowance in `test_ffmpeg_flags_parity` and the Mac
-  `ffmpeg.flags` in `native-libs.json` (both shared tests fail until then), and a framework rebuild (`tg frameworks`),
-  since the configure flags changed.
+  Still no encoders, no other muxers and no network. `FF_VERSION` moves to 9.1 in d241c39e (see the dependency-round
+  entry below). Tests: `test_frameworks` `NativeBuildFlagTests` (exactly `--enable-muxer=mp4`; the decoder extras
+  contain mpeg4, mjpeg, mjpegb, prores). Needs, with the core bump: the nanogram-deps Mac allowance in
+  `test_ffmpeg_flags_parity` and the Mac `ffmpeg.flags` in `native-libs.json` (both shared tests fail until then), and a
+  framework rebuild (`tg frameworks`), since the configure flags changed.
 - **SVG parser: upstream nanosvg security fixes** (2026-12-06, branch `chore/deps-update`, d599cfd6). The Mac-only
   `packages/Svg/Sources/nanosvg.h` (memononen/nanosvg 3e2a632c of 2019 plus Telegram's patches; DocumentXPC and
   ImageDecodeXPC parse remote wallpaper patterns and favicons with it) gets nanosvg 419782d (CVE-2019-1000032: rgb() and
@@ -60,11 +60,11 @@ Nanogram for macOS releases, newest first.
   ones without force unwraps). Callers (ArchiveUtils `ArchiverContext`, NanogramLogExport) use only `Zip.zipFiles`, whose minizip calls
   keep their signatures. Test: `tools/dev/tests/test_minizip_copy.py`. Not built here: the combined build must confirm
   the package compiles and that the minizip warning count stays at or below its baseline of 1.
-- **Dependency round 2026-12-06: FFmpeg 9.1, call crash fixes, SQLCipher 4.21.0, Opus DRED hardening, newer codecs,
-  widgets and stickers** (2026-12-06, branch `chore/deps-update`; not built, pure-Python checks only; the round's
-  combined build verifies it). The forks were moved in round 1 (pushed `nanogram` branches of the klaipher forks); this
-  repository moves its own gitlinks now, and the libraries it builds from the core arrive with the core bump that
-  follows the iOS push (`tg core-bump`; `submodules/telegram-ios` is not moved here).
+- **Dependency round 2026-12-06: FFmpeg 9.1, call crash fixes, SQLCipher 4.21.0, Opus DRED hardening, newer codecs and
+  stickers** (2026-12-06, branch `chore/deps-update`; not built, pure-Python checks only; the round's combined build
+  verifies it). The forks were moved in round 1 (pushed `nanogram` branches of the klaipher forks); this repository
+  moves its own gitlinks now, and the libraries it builds from the core arrive with the core bump that follows the iOS
+  push (`tg core-bump`; `submodules/telegram-ios` is not moved here).
   - Mac pins (770c8900): `submodules/webrtc` 948b3b61 -> c83a2b94 (klaipher/webrtc `nanogram`): nested libsrtp v2.8.2
     (448c27f9) -> cisco v2.8.3 (64e5ecf1; #857: `srtp_unprotect_aead` refuses a cryptex packet while RFC 6904
     header-extension encryption is on, instead of walking header elements past the packet, an out-of-bounds read),
@@ -80,12 +80,12 @@ Nanogram for macOS releases, newest first.
     list with a mutex in 1:1 calls (port of 4d3f50e), and `api/scoped_refptr.h` includes (b676377, build only); f0b3358
     (group-call RTCP after teardown) was already in as upstream ffbf1c8. `third-party/twidget` 8a76284b -> 724c7f42:
     Telegram-Android 13.4.4's d6eabf2 (bot profile page: the host's `surface` and `deviceSafeArea`, device safe-area
-    insets, `--tg-viewport-height`) and 3b6c9b1 (a scripted layer keeps the overflow clip it moves under), and
-    21f54c1's image bounds (1024 URLs and 4 MiB of URL bytes per widget, was 4096 and 32 MiB). `submodules/tlottie`
-    92df98dc (v1.0.6) -> 59164037 (v1.0.7 plus upstream's Cargo.lock and AVX-kernel commits: x and y rotations of 3D
-    layers in perspective like rlottie, 6b9288a; more parser checks and lower render limits, decc484: repeater product
-    per group 4096 -> 256, render pixels 64 Mi -> 16 Mi; no C API change), kept equal to the core's pin (the build
-    compiles the core's copy).
+    insets, `--tg-viewport-height`) and 3b6c9b1 (a scripted layer keeps the overflow clip it moves under), and 21f54c1's
+    image bounds (1024 URLs and 4 MiB of URL bytes per widget, was 4096 and 32 MiB) (fork `core/` only; not compiled on
+    the Mac; parity pin). `submodules/tlottie` 92df98dc (v1.0.6) -> 59164037 (v1.0.7 (since 1.0.6: x and y rotations of
+    3D layers in perspective like rlottie, 6b9288a; more parser checks and lower render limits, decc484: repeater
+    product per group 4096 -> 256, render pixels 64 Mi -> 16 Mi) plus a6cfeca (missing AVX kernels, x86 only) and
+    5916403 (Cargo.lock); no C API change), kept equal to the core's pin (the build compiles the core's copy).
   - Sandboxed call video (5aaaee55): `packages/CallsMediaIsolation/remote/Proxy.mm`'s wrapping decoder factory
     overrides `ShouldParseReceiveQp()` with false again, as upstream 13.3.0 does (b5fe7ce3 had dropped it for M159,
     which lacked the hook). With sandboxed video on, `VideoReceiveStream2::OnEncodedFrame` no longer runs `vp8::GetQp`
@@ -111,13 +111,14 @@ Nanogram for macOS releases, newest first.
     on SQLite 3.54.1 (klaipher/sqlcipher-amalgamation fdc3aca9: exit no longer tears down codec state under open keyed
     connections, sqlcipher#637; `ROLLBACK TO` after a schema change no longer leaves pages that fail with
     `SQLITE_CORRUPT`, sqlcipher#635; a page-size mismatch with a plaintext header stops with an I/O error; the new
-    `SQLITE_EXTRA_INIT_MUTEXED` hook, which the core's `submodules/sqlcipher/Package.swift` should define next to
-    `SQLITE_EXTRA_INIT`); mtproto-engine 5a2d65fe -> abaf05e3 (Telegram-Android 13.4.4's 0ba93d87: a connect racer
-    that has not connected after 2 s while the primary has not either gives way to the next address instead of holding
-    the slot until the 12 s timeout; the additive `mt_set_init_connection_flags` is not called, ABI stays 5); tinyasr
-    654ded34 -> 95bf70ab (dkaraush 5144cc9: streaming words no longer hang after the second pass; library version 6),
-    which `scripts/build-on-device-speech.sh` compiles from the core for on-device speech. The WAMR 2.4.6 pin does not
-    reach the Mac (no Mac consumer).
+    `SQLITE_EXTRA_INIT_MUTEXED` hook, which the core defines next to `SQLITE_EXTRA_INIT` in
+    `submodules/sqlcipher/Package.swift` (iOS fc4d9d8df); the Mac compiles SQLCipher through that package
+    (`packages/SharedCore`) and gets it with the core bump); mtproto-engine 5a2d65fe -> abaf05e3 (Telegram-Android
+    13.4.4's 0ba93d87: a connect racer that has not connected after 2 s while the primary has not either gives way to
+    the next address instead of holding the slot until the 12 s timeout; the additive `mt_set_init_connection_flags` is
+    not called, ABI stays 5); tinyasr 654ded34 -> 95bf70ab (dkaraush 5144cc9: streaming words no longer hang after the
+    second pass; library version 6), which `scripts/build-on-device-speech.sh` compiles from the core for on-device
+    speech. The WAMR 2.4.6 pin does not reach the Mac (no Mac consumer).
   - Tests: `tools/dev/tests/test_versions.py` (ffmpeg-9.1 `FF_VERSION`, ffmpeg-9.0.2 absent, dav1d 6c7bee68/1.5.5,
     SQLCipher 4.21.0/fdc3aca9). Until the core bump these fail, as do the webrtc, tgcalls and twidget equality checks
     and `test_parity`'s identical `mac-core-paths.txt` (the iOS copy changes the same way). The combined build must
