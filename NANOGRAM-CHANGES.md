@@ -3,12 +3,26 @@
 Upstream: https://github.com/TelegramMessenger/telegram-macos (remote `telegram`), imported only as released code
 (a shipped build-number bump; there are no tags) on the branch `upstream`. Merged: 13.2 (ec221d85, 2026-11-11) and,
 on `nanogram/upstream-2026-11-26` only, release 13.3.0 (build 283603) up to 580fadbd (2026-11-30; it contains the
-earlier unreleased 38309ec9 merge). Ours: `nanogram/integration` (this branch: 832 commits ahead of `upstream` 580fadbd at
+earlier unreleased 38309ec9 merge). Merged 13.4.0 8e79bed4 (2026-12-07, see "Merge of Telegram for macOS 13.4.0" below). Ours: `nanogram/integration` (this branch: 832 commits ahead of `upstream` 580fadbd at
 2026-11-30, 977 files differ in `packages/`, `submodules/`, `Telegram-Mac/`). Overview: [NANOGRAM.md](NANOGRAM.md). Builds: [CHANGELOG.md](CHANGELOG.md).
 Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git diff upstream..HEAD --stat`: 2026-11-30.
 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
+
+### Merge of Telegram for macOS 13.4.0 (8e79bed4)
+- What: upstream's code is taken as shipped, and our changes are ported on top of it instead of replacing it. Owner rule 2026-12-07: always take upstream; keeping an older Nanogram replacement needs the owner's OK.
+- Loom: the UI engine (`packages/Loom`, `TelegramMessenger/Loom`, no LICENSE file of its own) and the `.loom` screens are taken as part of Telegram's GPL-2.0 release of 13.4.0 (owner decision 2026-12-07). Nanogram features of the legacy screens are carried into upstream's replacements (Loom documents, LoomLibrary files, remaining hosts); each drop of pure performance work whose legacy code is gone is listed in the merge report.
+- Localization: swiftgen's `strings()` is gone. `python3 -B tools/l10n gen` writes `Strings+<Target>.swift` (`L.<target>.<key>`) per target; our `strings().x` calls became `L.<target>.x`. `Telegram-Mac/en.lproj/Localizable.strings` stays UTF-16LE with the Nanogram keys merged in. Branding stays a run-time transform (`installLocalizationTransform`, `NanogramKit/BrandingStrings`); the bundled English table is transformed once and checked before the English fallback catalog (`resolveEnglish`), and `NANOGRAM_TEST_ENGLISH_CATALOG` still points the tests at a catalog.
+- tinyasr: library version 7 from the shared klaipher/tinyasr fork through the core (`submodules/telegram-ios/third-party/tinyasr`); upstream's own `submodules/tinyasr` gitlink is not added. `packages/TinyASR` and `core-xprojects/tinyasr/build.sh` point at the core's copy. tinylid follows upstream.
+- Live captions in calls: shipped as upstream has them (`CallCaptions`, `LiveCaptions`, `TinyASR` packages; own XPC service `LiveCaptionsService`), on-device, off by default (`callCaptions.enabled`). The tgcalls side is upstream's pin 55fad0c0 merged into klaipher/tgcalls (captions, reference group engine, ScreenCaptureKit, legacy broadcast removal acf64be), with our H28 ScreenCaptureKit fixes ported on top.
+- New XPC bundle ids (Nanogram prefix, `NANOGRAM_BUNDLE_ID_*` in `nanogram/Nanogram.xcconfig`): `AudioDecodeService`, `LiveCaptionsService`, `LoomAssetService`, `LoomCMSVerifier`, `LoomCompileService`.
+- Loom updates and plugins: Nanogram never downloads Loom screens or plugins at run time. `LOOM_PLUGIN_REPOSITORY_URL` and its key stay unset and any network path that fetches screens or plugins is gated off in both editions. Reported to the owner as a question where upstream added one.
+- AppStoreUpdateCheck (queries itunes.apple.com by bundle id) stays off in the direct (Sparkle) edition.
+- Opus DRED: the DRED weights are built into the shared klaipher/opus (OPUS_DRED=ON); upstream's weights download (`OpusDredWeightsLoader`, `GroupCallDredJoinGate`, `GroupCallDredWeightsSettling`) is replaced by the built-in weights, and the sandboxed decoder gets them from the same build. One source for all three apps.
+- Developer tooling: `tools/agent-harness` (Dictator, `TelegramMessenger/Dictator`) is taken as upstream has it and is not built into the app. Upstream's `.mcp.json` is NOT added: it changes which tools agent sessions in this repository load, so the owner decides (pending). Upstream's commit-author and 10.13-target rules in its AGENTS.md do not apply here (our target is 15.0 from `nanogram/Nanogram.xcconfig`).
+- Pins kept because ours are newer: `submodules/nova`, `third-party/twidget` (and `td` and the other shared libraries listed in `shared/shared-libraries.json`). `third-party/widget-sandbox` follows the klaipher fork merged with upstream's d010eb0c.
+- Sync: after a merge, run `python3 -B tools/l10n gen` and commit the output; `Localizable.strings` merges through `tools/dev/git/utf16-merge.sh` (stages :1/:2/:3), never with UTF-8 appended.
 
 ### Settings layer instead of project edits
 - What: our build settings are passed with `-xcconfig` (deployment target 15.0, arm64 only, release optimization,

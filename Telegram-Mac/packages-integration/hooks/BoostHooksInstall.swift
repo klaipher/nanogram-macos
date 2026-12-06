@@ -4,9 +4,10 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAnimations
-import GeneralRows
 import BoostUI
+import SelectPeersUI
 import TelegramMediaUtils
+import TelegramTheme
 
 extension PremiumConfiguration: BoostPremiumConfiguration {
 
@@ -19,25 +20,7 @@ extension BoostSubject {
 }
 
 func installBoostUIHooks() {
-    BoostHooks.install(BoostHooks(makeStickerHeaderItem: { initialSize, stableId, context, sticker, text, stickerSize in
-        return AnimatedStickerHeaderItem(initialSize, stableId: stableId, context: context as! AccountContext, sticker: sticker, text: text, stickerSize: stickerSize)
-    }, makeStarSceneRowItem: { initialSize, stableId in
-        return StarSceneRowItem(initialSize, stableId: stableId)
-    }, premiumConfiguration: { context in
-        return PremiumConfiguration.with(appConfiguration: context.appConfiguration)
-    }, openChat: { context, peerId in
-        guard let context = context as? AccountContext else {
-            return
-        }
-        confirmLockdownChatNavigation(context: context, peerId: peerId) {
-            context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
-        }
-    }, shareLink: { context, link, window in
-        guard let context = context as? AccountContext else {
-            return
-        }
-        showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: window)
-    }, generalPrepaidGiveawayIcon: { bgColor, count in
+    BoostHooks.install(BoostHooks(generalPrepaidGiveawayIcon: { bgColor, count in
         return generalPrepaidGiveawayIcon(bgColor, count: count)
     }, iconBoostLighting: {
         return NSImage(resource: .iconBoostLighting)
@@ -49,12 +32,18 @@ func installBoostUIHooks() {
         return NSImage(resource: .iconGiveawayRandom)
     }, iconGiveawayRandomResult: {
         return NSImage(resource: .iconGiveawayRandomResult)
-    }, openPeerInfo: { navigation, context, peerId in
-        guard let context = context as? AccountContext else {
-            return
+    }, selectGiveawayRecipients: { window, context, peerId, title, selected, chooseRandomly in
+        let behavior = SelectChannelMembersBehavior(peerId: peerId, peerChannelMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, limit: 10, settings: [.remote, .excludeBots])
+        if let chooseRandomly = chooseRandomly {
+            behavior.additionTopItem = .init(title: chooseRandomly.title, color: chooseRandomly.color, icon: chooseRandomly.icon, callback: {
+                chooseRandomly.action()
+                closeSelectModalPeers(in: window)
+            })
         }
-        PeerInfoController.push(navigation: navigation, context: context, peerId: peerId)
-    }, makeChatAdditionControllerWithFocus: { context, chatLocation, focusTarget in
-        return ChatAdditionController(context: context as! AccountContext, chatLocation: chatLocation, focusTarget: focusTarget)
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior, selectedPeerIds: selected)
+    }, selectGiveawayChannel: { window, context, isGroup, excludePeerIds, title in
+        let settings: SelectPeerSettings = isGroup ? [.channels, .groups] : [.channels]
+        let behavior = SelectChatsBehavior(settings: settings, excludePeerIds: excludePeerIds, limit: 1)
+        return selectModalPeers(window: window, context: context, title: title, behavior: behavior)
     }))
 }

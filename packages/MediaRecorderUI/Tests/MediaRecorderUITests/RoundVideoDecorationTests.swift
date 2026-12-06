@@ -1,27 +1,22 @@
 import AVFoundation
 import CoreGraphics
 import XCTest
-import TGVideoCameraMovie
 @testable import MediaRecorderUI
 
-private final class RecordingRenderer: NSObject, TGVideoCameraRenderer {
-    var outputFormatDescription: CMFormatDescription! { nil }
+private final class RecordingRenderer: VideoCameraGLRenderer {
+    var outputFormatDescription: CMFormatDescription? { nil }
     var orientation: AVCaptureVideoOrientation = .portrait
     var mirror: Bool = false
-    var opacity: CGFloat = 1
-    var hasPreviousPixelbuffer: Bool { false }
     var decorationFrame: Int = 0
     var outputSide: Int = 0
     private(set) var decorationCalls = 0
 
-    func setDecorationWatermark(_ watermark: CGImage!, planeFrames: CGImage!, planeFrameCount: Int) {
+    func setDecorationWatermark(_ watermark: CGImage, planeFrames: CGImage, planeFrameCount: Int) {
         decorationCalls += 1
     }
 
-    func prepareForInput(with inputFormatDescription: CMFormatDescription!, outputRetainedBufferCountHint: Int) -> Bool { true }
-    func reset() {}
-    func copyRenderedPixelBuffer(_ pixelBuffer: CVPixelBuffer!) -> Unmanaged<CVPixelBuffer>! { nil }
-    func setPreviousPixelBuffer(_ previousPixelBuffer: CVPixelBuffer!) {}
+    func prepareForInput(with inputFormatDescription: CMFormatDescription, outputRetainedBufferCountHint: Int) -> Bool { true }
+    func renderPixelBuffer(_ pixelBuffer: CVPixelBuffer) -> CVPixelBuffer? { nil }
 }
 
 private func solidImage(width: Int, height: Int) -> CGImage {

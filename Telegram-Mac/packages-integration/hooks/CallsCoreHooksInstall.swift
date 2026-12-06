@@ -5,24 +5,17 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramMediaUtils
+import TelegramVoip
 import TgVoipWebrtc
 import NanogramDebug
+import TelegramContext
+import AlertsUI
+import CallsUI
 import CallVideoLayer
 
 func installCallsCoreUIHooks() {
-    installCallsCoreHooks(.init(presentUpgradedConferenceCall: { sharedContext, conferenceCall, accountContext, window in
-        guard let sharedContext = sharedContext as? SharedAccountContext, let accountContext = accountContext as? AccountContext else {
-            return
-        }
-        let callContext = GroupCallContext(call: conferenceCall, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: window)
-        sharedContext.dropCrossCall()
-        sharedContext.peerCall?.contextObject = nil
-        sharedContext.peerCall?.onCompletion?()
-        applyGroupCallResult(sharedContext, callContext)
-    }, presentScreenCapturePicker: { devices, microIsOff, select in
-        return presentDesktopCapturerWindow(mode: .screencast, select: { source, value in
-            select(source, value)
-        }, devices: devices, microIsOff: microIsOff)
+    installCallsCoreHooks(.init(presentScreenCapturePicker: { devices, microIsOff, context, select in
+        presentDesktopCapturerWindow(mode: .screencast, select: select, devices: devices, microIsOff: microIsOff, context: context)
     }, showCall: { session in
         appDelegate?.sharedApplicationContextValue?.sharedContext.showCall(with: session)
         observeAIAssistantCall(session)
@@ -32,11 +25,6 @@ func installCallsCoreUIHooks() {
         return appDelegate?.accountContext(for: recordId)
     }, activeWindow: {
         return appDelegate?.activeContext(for: nil)?.window
-    }, cachedGroupCallContexts: { context in
-        guard let context = context as? AccountContext else {
-            preconditionFailure("cachedGroupCallContexts requires a concrete AccountContext")
-        }
-        return context.cachedGroupCallContexts
     }, devicesContext: { sharedContext in
         guard let sharedContext = sharedContext as? SharedAccountContext else {
             preconditionFailure("devicesContext requires a concrete SharedAccountContext")
@@ -51,6 +39,32 @@ func installCallsCoreUIHooks() {
             } else {
                 handler(false)
             }
+        })
+    }, isCallVideoOptimized: {
+        CallVideoTuning.isOptimized
+    }, makeMetalVideoSource: { stream in
+        MetalVideoMakeSource(videoStreamSignal: stream)
+    }, makeMetalVideoView: { source in
+        guard let videoSource = source as? VideoSource else {
+            return nil
+        }
+        let videoView = MetalVideoMakeView(videoSource: videoSource)
+        return PresentationCallVideoView(holder: videoView, view: videoView, setOnFirstFrameReceived: { [weak videoView] f in
+            videoView?.firstFrameRendered = {
+                f?(0)
+            }
+        }, getOrientation: {
+            .rotation0
+        }, getAspect: {
+            return 0
+        }, setVideoContentMode: { [weak videoView] gravity in
+            videoView?.setGravity(gravity)
+        }, setOnOrientationUpdated: { _ in
+        }, setOnIsMirroredUpdated: { _ in
+        }, setIsPaused: { [weak videoView] paused in
+            videoView?.isPaused = paused
+        }, renderToSize: { [weak videoView] size, animated in
+            videoView?.updateLayout(size: size, transition: animated ? .animated(duration: 0.3, curve: .easeOut) : .immediate)
         })
     }))
 }

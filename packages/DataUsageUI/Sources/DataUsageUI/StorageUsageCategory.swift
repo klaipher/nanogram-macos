@@ -5,16 +5,13 @@ import Localization
 import ColorPalette
 import TelegramTheme
 import InputDataUI
-import GeneralRows
 import TelegramContext
 import TelegramUtils
 import FoundationUtils
 import AlertsUI
 import InAppSettings
-import LocalAnimations
 import SwiftSignalKit
 import Postbox
-import AvatarUI
 
 public enum StorageUsageCategory: Int32 {
     case photos
@@ -52,23 +49,23 @@ public enum StorageUsageCategory: Int32 {
     public var title: String {
         switch self {
         case .photos:
-            return strings().storageUsageCategoryPhotos
+            return L.storageUsage.categoryPhotos
         case .videos:
-            return strings().storageUsageCategoryVideos
+            return L.storageUsage.categoryVideos
         case .files:
-            return strings().storageUsageCategoryFiles
+            return L.storageUsage.categoryFiles
         case .music:
-            return strings().storageUsageCategoryMusic
+            return L.storageUsage.categoryMusic
         case .other:
-            return strings().storageUsageCategoryOther
+            return L.storageUsage.categoryOther
         case .stickers:
-            return strings().storageUsageCategoryStickers
+            return L.storageUsage.categoryStickers
         case .avatars:
-            return strings().storageUsageCategoryAvatars
+            return L.storageUsage.categoryAvatars
         case .misc:
-            return strings().storageUsageCategoryMiscellaneous
+            return L.storageUsage.categoryMiscellaneous
         case .stories:
-            return strings().storageUsageCategoryStories
+            return L.storageUsage.categoryStories
         }
     }
     

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class LocalAgentTurnsTests: XCTestCase {
+final class LocalAgentTurnsTests: LocalAgentTestCase {
     func testTheStreamReportsItsTurnAndQueueAndCountsWhatItGot() {
         var events: [LocalAgentTurnEvent] = []
         var deltas: [String] = []
@@ -75,7 +75,7 @@ final class LocalAgentTurnsTests: XCTestCase {
                 let fd = accept(server, nil, nil)
                 var on: Int32 = 1
                 setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-                response.check(readWholeHTTPRequest(fd))
+                response.check(readMockHTTPRequest(from: fd))
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n"
                 let reply = head + response.body
                 _ = reply.withCString { write(fd, $0, strlen($0)) }

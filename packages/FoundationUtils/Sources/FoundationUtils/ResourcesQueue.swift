@@ -1,0 +1,17 @@
+import SwiftSignalKit
+
+public let resourcesQueue = Queue(name: "ResourcesQueue", qos: .utility)
+public let prepareQueue = Queue(name: "PrepareQueue", qos: .utility)
+nonisolated(unsafe) public let chatListPrepareQueue = Queue(name: "ChatListPrepareQueue", qos: .userInitiated)
+
+public func deliverOnPrepareQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    return signal |> deliverOn(prepareQueue)
+}
+
+public func deliverOnChatListPrepareQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    return signal |> deliverOn(chatListPrepareQueue)
+}
+
+public func deliverOnResourceQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    return signal |> deliverOn(resourcesQueue)
+}

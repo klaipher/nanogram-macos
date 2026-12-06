@@ -1,0 +1,43 @@
+title "Nanogram Features"
+meta ready = "data"
+meta priority = "medium"
+
+import nanogramOptions
+import ui
+
+state data = ["ready": false, "sections": [], "reset": false] from nanogramOptions.features()
+
+on picked(value) { nanogramOptions.choose(value) }
+
+SettingsScreen {
+    if data.ready {
+        for s in data.sections key s.title {
+            SectionGap()
+            Header(text: s.title)
+            Card {
+                for o, i in s.options key o.id {
+                    if i > 0 {
+                        RowSeparator()
+                    }
+                    if o.choice {
+                        Row(id: o.id) {
+                            RowTitle(text: o.title)
+                            Spacer()
+                            RowValue(text: o.value).lineLimit(1).padding(leading: 16)
+                            RowNext()
+                        }.onTap { ui.menu("picked", o.menu) }
+                    } else {
+                        SwitchRow(title: o.title, on: o.on, id: o.id).onTap { nanogramOptions.toggle(o.id) }
+                    }
+                }
+            }
+            if s.notes != "" {
+                Footer(text: s.notes)
+            }
+        }
+        if data.reset {
+            SectionGap()
+            Card { ActionRow(title: "Reset to Defaults", id: "reset", color: "red").onTap { nanogramOptions.reset("features") } }
+        }
+    }
+}

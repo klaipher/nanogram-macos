@@ -8,7 +8,6 @@ let strictConcurrencySettings: [SwiftSetting] = [
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),

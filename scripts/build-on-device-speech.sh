@@ -5,37 +5,13 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 build="${1:?pass a build output directory}"
 shift
 
-mkdir -p "$build/upstream"
-build="$(cd "$build" && pwd)"
-cp "$root/third-party/speech-native/Cargo.toml" "$build/"
-mkdir -p "$build/src"
-cp "$root/third-party/speech-native/src/lib.rs" "$build/src/"
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/homebrew/opt/rustup/bin:/usr/local/opt/rustup/bin:$HOME/.cargo/bin"
-
 toolchain_file="$root/submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml"
 toolchain="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$toolchain_file")"
 test -n "$toolchain"
-if command -v rustup >/dev/null 2>&1; then
-    rustup run "$toolchain" rustc --version >/dev/null 2>&1 || rustup toolchain install "$toolchain" --profile minimal
-fi
-export RUSTUP_TOOLCHAIN="$toolchain"
-
-link_source() {
-    local name="$1" source="$root/submodules/telegram-ios/third-party/$1/$1"
-    if [[ ! -f "$source/Cargo.toml" ]] || [[ ! -d "$source/src" ]]; then
-        echo "error: $source is empty; run tools/dev/tg submodules" >&2
-        exit 1
-    fi
-    rm -rf "$build/upstream/$name"
-    ln -s "$source" "$build/upstream/$name"
-}
 
 source_fingerprint() {
     (cd "$root/submodules/telegram-ios/third-party/$1/$1" && find Cargo.toml src include -type f 2>/dev/null | LC_ALL=C sort | xargs shasum -a 256)
 }
-
-link_source tinyasr
-link_source tinylid
 
 targets=()
 for arch in "$@"; do
@@ -51,6 +27,32 @@ fingerprint="$( (cat "$root/third-party/speech-native/Cargo.toml" "$root/third-p
 if [[ -f "$build/libtelegram_speech.a" ]] && [[ "$(cat "$build/stamp" 2>/dev/null)" = "$fingerprint" ]]; then
     exit 0
 fi
+
+mkdir -p "$build/upstream"
+build="$(cd "$build" && pwd)"
+cp "$root/third-party/speech-native/Cargo.toml" "$build/"
+mkdir -p "$build/src"
+cp "$root/third-party/speech-native/src/lib.rs" "$build/src/"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/homebrew/opt/rustup/bin:/usr/local/opt/rustup/bin:$HOME/.cargo/bin"
+
+if command -v rustup >/dev/null 2>&1; then
+    rustup run "$toolchain" rustc --version >/dev/null 2>&1 || rustup toolchain install "$toolchain" --profile minimal
+fi
+export RUSTUP_TOOLCHAIN="$toolchain"
+
+link_source() {
+    local name="$1" source="$root/submodules/telegram-ios/third-party/$1/$1"
+    if [[ ! -f "$source/Cargo.toml" ]] || [[ ! -d "$source/src" ]]; then
+        echo "error: $source is empty; run tools/dev/tg submodules" >&2
+        exit 1
+    fi
+    rm -rf "$build/upstream/$name"
+    ln -s "$source" "$build/upstream/$name"
+}
+
+link_source tinyasr
+link_source tinylid
+
 rm -f "$build/stamp"
 
 if command -v rustup >/dev/null 2>&1; then

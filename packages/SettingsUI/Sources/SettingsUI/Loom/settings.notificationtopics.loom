@@ -1,0 +1,35 @@
+title "Telegram.GeneralSettingsViewController"
+meta ready = "data"
+meta priority = "medium"
+
+import notificationTopics
+import ui
+
+state data = ["ready": false, "title": "", "exceptions": []] from notificationTopics.state()
+
+on removeAll() { notificationTopics.remove(map(data.exceptions, "id")) }
+on menu(id) { ui.menu("topicMenu", [["title": l10n("NotificationSettings.Exceptions.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+on topicMenu(id) { notificationTopics.remove([id]) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Header(text: l10n("NotificationSettings.Exceptions.Header"))
+        Card {
+            List(spacing: 0) {
+                for e, i in data.exceptions key e.id {
+                    if i > 0 {
+                        RowSeparator()
+                    }
+                    Row(id: e.id, height: 46) { RowTitleDesc(title: e.title, desc: e.status); Spacer() }.onMenu { emit("menu", e.id) }
+                }
+            }
+        }
+        if count(data.exceptions) > 0 {
+            SectionGap()
+            Card {
+                ActionRow(title: l10n("NotificationSettings.Exceptions.DeleteAll"), id: "deleteAll", color: "red").onTap { ui.confirm("removeAll", nil, l10n("NotificationSettings.Exceptions.DeleteAllConfirm"), l10n("NotificationSettings.Exceptions.DeleteAll"), true) }
+            }
+        }
+    }
+}

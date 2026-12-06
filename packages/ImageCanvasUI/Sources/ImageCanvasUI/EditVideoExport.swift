@@ -3,7 +3,6 @@ import AVFoundation
 import AudioToolbox
 import CoreImage
 import SwiftSignalKit
-import Localization
 import TelegramMediaUtils
 
 public enum EditVideoTool: String, CaseIterable, Equatable {
@@ -17,29 +16,6 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
     case shadows
     case vignette
 
-    public var title: String {
-        switch self {
-        case .enhance:
-            return strings().editVideoExportEnhance
-        case .exposure:
-            return strings().editVideoExportBrightness
-        case .contrast:
-            return strings().editVideoExportContrast
-        case .saturation:
-            return strings().editVideoExportSaturation
-        case .warmth:
-            return strings().editVideoExportWarmth
-        case .fade:
-            return strings().editVideoExportFade
-        case .highlights:
-            return strings().editVideoExportHighlights
-        case .shadows:
-            return strings().editVideoExportShadows
-        case .vignette:
-            return strings().editVideoExportVignette
-        }
-    }
-
     public var minimum: Int {
         switch self {
         case .enhance, .fade, .vignette:
@@ -51,10 +27,6 @@ public enum EditVideoTool: String, CaseIterable, Equatable {
 
     public var maximum: Int {
         return 100
-    }
-
-    public var isBipolar: Bool {
-        return minimum < 0
     }
 }
 
@@ -134,34 +106,22 @@ public enum EditVideoQuality: Int, CaseIterable, Equatable {
         }
     }
 
-    public var title: String {
+    var resolution: Int {
         switch self {
-        case .veryLow:
-            return "240p"
-        case .low:
-            return "360p"
-        case .medium:
-            return "480p"
-        case .high:
-            return "720p"
-        case .veryHigh:
-            return "1080p"
+        case .veryLow: return 240
+        case .low: return 360
+        case .medium: return 480
+        case .high: return 720
+        case .veryHigh: return 1080
         }
     }
 
+    public var title: String {
+        "\(resolution)p"
+    }
+
     public var shortTitle: String {
-        switch self {
-        case .veryLow:
-            return "240"
-        case .low:
-            return "360"
-        case .medium:
-            return "480"
-        case .high:
-            return "720"
-        case .veryHigh:
-            return "HD"
-        }
+        self == .veryHigh ? "HD" : String(resolution)
     }
 
     public static func bestAvailable(for size: CGSize) -> EditVideoQuality {
@@ -480,11 +440,6 @@ public enum EditVideoExport {
         }
         let size = track.naturalSize.applying(track.preferredTransform)
         return CGSize(width: abs(size.width), height: abs(size.height))
-    }
-
-    public static func estimatedSize(duration: Double, quality: EditVideoQuality, muted: Bool) -> Int64 {
-        let audio = muted ? 0 : quality.audioBitrate * quality.audioChannels
-        return Int64(Double(quality.videoBitrate + audio) * duration / 8.0)
     }
 
     static func preferredAudioTrack(in asset: AVAsset) -> AVAssetTrack? {

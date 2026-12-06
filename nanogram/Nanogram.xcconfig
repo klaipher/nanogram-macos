@@ -61,6 +61,11 @@ NANOGRAM_BUNDLE_ID_DocumentRecognitionService = org.klaipher.Nanogram.DocumentRe
 NANOGRAM_BUNDLE_ID_ModelPreviewService = org.klaipher.Nanogram.ModelPreviewService
 NANOGRAM_BUNDLE_ID_TelegramUpdateDelta = org.klaipher.Nanogram.UpdateDelta
 NANOGRAM_BUNDLE_ID_CallsMediaHelper = org.klaipher.Nanogram.CallsMedia
+NANOGRAM_BUNDLE_ID_AudioDecodeService = org.klaipher.Nanogram.AudioDecodeService
+NANOGRAM_BUNDLE_ID_LiveCaptionsService = org.klaipher.Nanogram.LiveCaptions
+NANOGRAM_BUNDLE_ID_LoomAssetService = org.klaipher.Nanogram.LoomAssetService
+NANOGRAM_BUNDLE_ID_LoomCMSVerifier = org.klaipher.Nanogram.LoomCMSVerifier
+NANOGRAM_BUNDLE_ID_LoomCompileService = org.klaipher.Nanogram.LoomCompile
 PRODUCT_BUNDLE_IDENTIFIER = $(NANOGRAM_BUNDLE_ID_$(TARGET_NAME):default=$(inherited))
 
 // Local builds sign with the team's Apple Development identity, no provisioning profile

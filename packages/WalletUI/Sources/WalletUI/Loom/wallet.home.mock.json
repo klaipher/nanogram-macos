@@ -1,0 +1,73 @@
+{
+  "height": 420,
+  "state": {
+    "home": {
+      "ready": true,
+      "phase": "wallet",
+      "hasAddress": true,
+      "resolvingSigningAccess": false,
+      "accentLightness": 0.5,
+      "hasTwoStepAuth": true,
+      "canLoadMoreCollectibles": true,
+      "collectibles": [],
+      "hasCollectibles": false,
+      "tab": "transactions",
+      "transactions": [
+        {
+          "id": "payment-01",
+          "avatar": "",
+          "title": "Sample transfer",
+          "subtitle": "Payment received",
+          "integral": "+12",
+          "fraction": ".50",
+          "amountIcon": "",
+          "amountColor": "green",
+          "date": "9:30 AM",
+          "failed": false,
+          "tx": "payment-01"
+        }
+      ],
+      "canLoadMore": false,
+      "loadingMore": false,
+      "minimumAmount": "0.01",
+      "freeTransfers": 3
+    },
+    "headerTitle": "Wallet",
+    "headerSubtitle": "12.50 TON"
+  },
+  "update": {
+    "offset": 20
+  },
+  "scenarios": {
+    "empty": {
+      "state": {
+        "home": {
+          "transactions": [],
+          "resolvingSigningAccess": true,
+          "canLoadMoreCollectibles": false
+        }
+      }
+    },
+    "error": {
+      "state": {
+        "home": {
+          "transactions": [
+            {
+              "id": "payment-01",
+              "avatar": "",
+              "title": "Sample transfer",
+              "subtitle": "Transfer could not be completed",
+              "integral": "+12",
+              "fraction": ".50",
+              "amountIcon": "",
+              "amountColor": "green",
+              "date": "9:30 AM",
+              "failed": true,
+              "tx": "payment-01"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

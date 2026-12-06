@@ -375,93 +375,20 @@ func crashRecoveryUpdater() -> CrashRecoveryUpdater {
     })
 }
 
-private var _id_initializing: InputDataIdentifier { InputDataIdentifier("_id_initializing") }
-private var _id_downloading: InputDataIdentifier { InputDataIdentifier("_id_downloading") }
-private var _id_download_update: InputDataIdentifier { InputDataIdentifier("_id_download_update") }
-private var _id_install_update: InputDataIdentifier { InputDataIdentifier("_id_install_update") }
-private var _id_check_for_updates: InputDataIdentifier { InputDataIdentifier("_id_check_for_updates") }
-private var _id_unarchiving: InputDataIdentifier { InputDataIdentifier("_id_unarchiving") }
-
-private func appUpdateEntries(state: AppUpdateState) -> [InputDataEntry] {
-    var entries: [InputDataEntry] = []
-    var sectionId: Int32 = 0
-    var index: Int32 = 0
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    sectionId += 1
-
-    func row(_ identifier: InputDataIdentifier, _ name: String, _ color: NSColor) {
-        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: identifier, data: InputDataGeneralData(name: name, color: color, icon: nil, type: .none, viewType: .singleItem, action: nil)))
-        index += 1
-    }
-
-    var currentItem: SUAppcastItem?
-    switch state.loadingState {
-    case let .failed(error):
-        row(_id_check_for_updates, strings().appUpdateCheckForUpdates, theme.colors.accent)
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(error.localizedDescription), data: InputDataGeneralTextData(color: theme.colors.redUI, detectBold: false, viewType: .textBottomItem)))
-        index += 1
-    case let .hasUpdate(item):
-        row(_id_download_update, strings().appUpdateDownloadUpdate, theme.colors.accent)
-        currentItem = item
-    case .initializing, .nonInited:
-        row(_id_initializing, strings().appUpdateRetrievingInfo, theme.colors.grayText)
-    case let .loading(item, current, total):
-        row(_id_downloading, "\(strings().appUpdateDownloading)  \(String.prettySized(with: current, forceDecimal: true) + " / " + String.prettySized(with: total))", theme.colors.grayText)
-        currentItem = item
-    case .uptodate:
-        row(_id_check_for_updates, strings().appUpdateCheckForUpdates, theme.colors.accent)
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().appUpdateUptodate), data: InputDataGeneralTextData(detectBold: false, viewType: .textBottomItem)))
-        index += 1
-    case let .unarchiving(item):
-        row(_id_unarchiving, strings().appUpdateUnarchiving, theme.colors.grayText)
-        currentItem = item
-    case let .readyToInstall(item):
-        row(_id_install_update, strings().updateUpdateTelegram, theme.colors.accent)
-        currentItem = item
-    case .installing:
-        break
-    }
-
-    if let item = currentItem {
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain(strings().appUpdateNewestAvailable), data: InputDataGeneralTextData(detectBold: false, viewType: .textTopItem)))
-        index += 1
-        entries.append(.sectionId(sectionId, type: .normal))
-        sectionId += 1
-        let text = "**" + item.versionTitle + "**" + "\n" + item.updateText
-        entries.append(InputDataEntry.custom(sectionId: sectionId, index: index, value: .none, identifier: InputDataIdentifier("_id_update_\(item.versionString)"), equatable: nil, comparable: nil, item: { initialSize, stableId in
-            return GeneralTextRowItem(initialSize, stableId: stableId, text: text, textColor: theme.colors.listGrayText, fontSize: 13, isTextSelectable: true, viewType: .textTopItem)
-        }))
-        index += 1
-    }
-
-    entries.append(.sectionId(sectionId, type: .normal))
-    return entries
+func appUpdateCheck() {
+    onMain { NanogramUpdater.shared.checkByUser() }
 }
 
-func AppUpdateViewController() -> InputDataController {
+func appUpdateDownload() {
+    onMain { NanogramUpdater.shared.driver.download() }
+}
+
+func appUpdateInstall() {
+    onMain { NanogramUpdater.shared.driver.install() }
+}
+
+func appUpdateScreenOpened() {
     onMain { NanogramUpdater.shared.checkOnOpeningUpdateScreen() }
-    let signal: Signal<InputDataSignalValue, NoError> = statePromise.get() |> deliverOnResourceQueue |> map { value in
-        return InputDataSignalValue(entries: appUpdateEntries(state: value))
-    }
-    return InputDataController(dataSignal: signal, title: strings().appUpdateTitle, validateData: { data in
-        let download = data[_id_download_update] != nil
-        let check = data[_id_check_for_updates] != nil
-        let install = data[_id_install_update] != nil
-        onMain {
-            let updater = NanogramUpdater.shared
-            if download {
-                updater.driver.download()
-            }
-            if check {
-                updater.checkByUser()
-            }
-            if install {
-                updater.driver.install()
-            }
-        }
-        return .none
-    }, afterDisappear: {}, hasDone: false, identifier: "app_update")
 }
 
 #endif

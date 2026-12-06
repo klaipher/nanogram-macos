@@ -9,25 +9,29 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
+import InputView
 import TelegramContext
 import LocalAgent
+import LoomUI
+import LoomWidgets
 import TelegramUtils
 import LocalAnimations
 import AlertsUI
+import InputDataUI
 
-public final class AIAssistantChatContents: ChatCustomContentsProtocol {
-    public static let title = strings().aiAssistantChatContentsTitle
+public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCustomComposer {
+    public static let title = L.aiAssistant.chatContentsTitle
     public static let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_990_777_001))
     public static let resetCommands: Set<String> = ["/new", "/reset"]
     static let retryCommands: Set<String> = ["retry", "/retry"]
     static let compactCommands: Set<String> = ["/compact"]
     static let helpCommands: Set<String> = ["/help", "/commands"]
     static let widgetAskInterval: TimeInterval = 3
-    static let helpText = strings().aiAssistantChatContentsHelp
+    static let helpText = L.aiAssistant.chatContentsHelp
 
-    static let avatarResource = LocalFileMediaResource(fileId: 9_990_777_001)
+    static let avatarResource = LocalFileMediaResource(fileId: 9_990_777_002)
 
-    public static let peer: TelegramUser = TelegramUser(id: peerId, accessHash: nil, firstName: strings().aiAssistantChatContentsFirstName, lastName: strings().aiAssistantChatContentsLastName, username: nil, phone: nil, photo: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 320, height: 320), resource: avatarResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    public static let peer: TelegramUser = TelegramUser(id: peerId, accessHash: nil, firstName: L.aiAssistant.chatContentsFirstName, lastName: L.aiAssistant.chatContentsLastName, username: nil, phone: nil, photo: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 320, height: 320), resource: avatarResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 
     public static func shared(context: any AccountContextProtocol) -> AIAssistantChatContents {
         return AIAssistantChats.shared(context: context).current
@@ -99,7 +103,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             context.account.postbox.mediaBox.storeResourceData(avatarResource.id, data: data)
         }
     }
-    private static let avatarData: Data? = AIAssistantArtwork.badge(size: 160, cornerRadius: 0).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    private static let avatarData: Data? = (AIAssistantArtwork.monochromeMark(size: 160) ?? AIAssistantArtwork.badge(size: 160, cornerRadius: 0)).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
 
     public let messageLimit: Int? = nil
     public var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void = { _ in }
@@ -107,12 +111,27 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     private let postbox: Postbox
     private let mainWindow: () -> Window?
     weak var floatingWindow: Window?
+    public var embeddedNewChat: (() -> Void)?
 
     func window() -> Window? {
         return floatingWindow ?? mainWindow()
     }
     private let accountPeerId: PeerId
     private let accountPeer: Peer
+    private let draft: AIAssistantComposerDraft
+    private lazy var outbox = AIAssistantOutbox(history: history)
+    private let composerUpdates = ValuePipe<ChatTextInputState>()
+    private var stagedSources: [Int: AIAssistantRecord.ComposerFile] = [:]
+    private var discardedFiles = Set<String>()
+    private var resumes: [String: TurnResume] = [:]
+    private var listingTurns = false
+    private var restoredHistory = false
+    private var restoringTurns: Bool { !resumes.isEmpty }
+    private var fileRetry: String?
+    private var failedFile: String?
+    private var nativeTurns: [Int: String] = [:]
+    private var checkingDelivery = false
+    private var deliveryRetryScheduled = false
     private let history: AIAssistantHistory
     private var oldestShown: Int32?
     private let service: AIAssistantService
@@ -126,12 +145,15 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             if (pending > 0) != (oldValue > 0), !isMotionLab {
                 chats?.busyChanged(self)
             }
+            usingToolsMayHaveChanged()
         }
     }
     private var generation = 0
 
     private func supersede(_ removed: Set<Int32>) {
         generation += 1
+        resumes.removeAll()
+        listingTurns = false
         for id in removed {
             streaming.removeValue(forKey: id)
             groupBubbles.removeValue(forKey: id)
@@ -143,9 +165,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard !ids.isEmpty else {
             return
         }
-        var declined: [(Bool) -> Void] = []
+        var declined: [(LocalAgentPendingConfirmation.Outcome) -> Void] = []
         for id in ids {
             widgetMedia.removeValue(forKey: id)
+            preparedWidgets.remove(id)
             removeMarkdownPage(id)
             parsedMarkdown.removeValue(forKey: id)
             liveMarkdown.removeValue(forKey: id)
@@ -157,6 +180,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             if let pending = confirmations.removeValue(forKey: id) {
                 declined.append(pending.completion)
             }
+            approvals.settle(id)
+            remoteConfirmations.removeValue(forKey: id)?.settle(.declined, from: .mac)
         }
         pumpMarkdownPages()
         toolDetailOrder.removeAll { ids.contains($0) }
@@ -169,7 +194,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             kindPipe.putNext(())
             Queue.mainQueue().async {
                 for completion in declined {
-                    completion(false)
+                    completion(.declined)
                 }
             }
         }
@@ -193,6 +218,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
         }
         below(widgetMedia.keys)
+        below(preparedWidgets.ids)
         below(markdownPages.keys.map(\.id))
         below(parsedMarkdown.keys)
         below(toolDetails.keys)
@@ -255,10 +281,23 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     private var stops: [Int: () -> Void] = [:]
     private var handOffs: [Int: (Bool) -> Bool] = [:]
     private var nextStop = 0
-    private var confirmations: [Int32: (confirmation: LocalAgentConfirmation, completion: (Bool) -> Void)] = [:]
+    private var confirmations: [Int32: (confirmation: LocalAgentConfirmation, completion: (LocalAgentPendingConfirmation.Outcome) -> Void)] = [:]
     private var remoteConfirmations: [Int32: LocalAgentPendingConfirmation] = [:]
     private var sendingDrafts = Set<Int32>()
-    static let confirmationTimeout: Double = 160
+    static let confirmationTimeout: Double = LocalAgentApprovalWindow.shortWait
+    private lazy var approvals: LocalAgentApprovalTracker = {
+        let tracker = LocalAgentApprovalTracker(schedule: { delay, body in
+            Queue.mainQueue().after(delay, body)
+        })
+        tracker.onShortWait = { [weak self] id, deferred in
+            self?.approvalShortWaitPassed(id, deferred: deferred)
+        }
+        tracker.onExpire = { [weak self] id in
+            self?.approvalExpired(id)
+        }
+        return tracker
+    }()
+    private var approvalNotes: [String] = []
     private let restoredVoices = AIAssistantRestoreTracker()
     private var mediaCacheObserver: NSObjectProtocol?
     private var storageUnlockObserver: NSObjectProtocol?
@@ -266,13 +305,16 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     private var sendingMedia: [Int32: Media] = [:]
     private var sentToChat: [Int32: Bool] = [:]
     private static let sendToChatData = "send_to_chat"
-    public static var shareModal: ((ShareObject) -> ModalViewController)?
+    public static var shareModal: ((ShareObject) -> ModalViewController?)?
 
     private var canSendToCompanion: Bool {
         return companionPeer.map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
     }
     private let restoredAttachments = AIAssistantRestoreTracker()
-    private var streaming: [Int32: String] = [:]
+    private var streaming: [Int32: String] = [:] {
+        didSet { usingToolsMayHaveChanged() }
+    }
+    private var lastUsingTools = false
     private var versions: [Int32: UInt32] = [:]
     private var activityGroups: [Int32: [Int32]] = [:]
     private var activityAnchors: [Int32: Int32] = [:]
@@ -282,6 +324,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     private var toolDetailOrder: [Int32] = []
     private var publishScheduled = false
     private var widgetMedia: [Int32: TelegramMediaWidget] = [:]
+    private let preparedWidgets = AIAssistantWidgetPreparation()
     private var markdownPages: [MarkdownPageKey: (source: String, url: URL, page: InstantPage?)] = [:]
     private var markdownPageRequests: [(key: MarkdownPageKey, token: UUID, signal: Signal<InstantPage?, NoError>)] = []
     private var activeMarkdownPage: UUID?
@@ -305,18 +348,32 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     init(context: any AccountContextProtocol, chats: AIAssistantChats, conversation: Int32, historyDirectory: URL? = nil) {
         self.mainWindow = { [weak context] in context?.window }
+        self.installProject = { [weak context] files in
+            guard let context else { return }
+            AIAssistantChats.installProject?(context, files)
+        }
         self.conversationId = conversation
         self.chats = chats
         self.postbox = context.account.postbox
         self.accountPeerId = context.peerId
-        self.accountPeer = context.myPeer ?? TelegramUser(id: context.peerId, accessHash: nil, firstName: strings().aiAssistantChatContentsYou, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        self.accountPeer = context.myPeer ?? TelegramUser(id: context.peerId, accessHash: nil, firstName: L.aiAssistant.chatContentsYou, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         self.history = AIAssistantHistory(directory: historyDirectory ?? chats.store.historyDirectory(conversation), persistent: chats.store.conversation(conversation)?.isTemporary != true)
+        self.draft = AIAssistantComposerDraft(directory: history.directory, persistent: history.persistent)
         self.service = AIAssistantService.shared
         self.connection = service.currentConnection
         self.previewPromise = ValuePromise(AIAssistantPreview(records: history.records), ignoreRepeated: true)
+        restoreComposer()
         mediaCacheObserver = NotificationCenter.default.addObserver(forName: LocalAgentPasscodeGate.didChange, object: nil, queue: .main) { [weak self] _ in
-            guard let self, !LocalAgentPasscodeGate.shared.isLocked else { return }
+            guard let self else { return }
+            if LocalAgentPasscodeGate.shared.isLocked {
+                self.flushComposer()
+                return
+            }
             _ = self.history.reloadIfUnavailable()
+            self.restoreHistory()
+            self.unlockedComposer()
+            self.recoverTurns()
+            self.drainOutbox()
             self.restoredVoices.removeAll()
             self.restoredAttachments.removeAll()
             self.publish()
@@ -324,6 +381,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         storageUnlockObserver = NotificationCenter.default.addObserver(forName: AIAssistantEncryptedStorage.didUnlock, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             _ = self.history.reloadIfUnavailable()
+            self.restoreHistory()
+            self.unlockedComposer()
+            self.recoverTurns()
+            self.drainOutbox()
             self.publish()
         }
         AIAssistantChatContents.storeAvatar(context)
@@ -338,72 +399,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 chats.loadAgentPeers()
             }
         }
-        history.upgradeVideos()
-        for record in history.records where AIAssistantChatContents.isCompactCard(record) && record.kind != .summary && record.widget?.data?.contains("\"running\"") == true {
-            history.update(id: record.id) { $0.widget?.data = AIAssistantCompactWidget.data(state: "failed", count: 0, error: strings().aiAssistantChatContentsCompactionInterrupted) }
-        }
-        let empty = history.records.filter { !$0.outgoing && $0.kind == .text && $0.text.isEmpty && $0.widget == nil && $0.attachment == nil && $0.voice == nil && $0.speaker == nil && $0.draft == nil }
-        var resumable: [String: (activity: Int32?, placeholder: Int32?, started: TimeInterval?)] = [:]
-        if let last = empty.last(where: { $0.turn != nil }), let turn = last.turn {
-            resumable[turn] = (nil, last.id, nil)
-        }
-        let abandoned = empty.filter { record in record.turn.map { resumable[$0]?.placeholder != record.id } ?? true }
-        if !abandoned.isEmpty {
-            removeRecords(Set(abandoned.map(\.id)))
-        }
-        for record in history.records where AIAssistantChatContents.isLegacyStop(record) {
-            history.update(id: record.id) {
-                $0.kind = .text
-                $0.text = ""
-                $0.widget = AIAssistantActivityWidget.stopped(start: 0, end: 0, continueAfter: nil)
-            }
-        }
-        for record in history.records where record.draft?.state == .pending && (record.draft?.direct != true || record.draft?.peer == nil) {
-            history.update(id: record.id) { $0.draft?.state = .expired }
-        }
-        var backgroundRecords: [(record: Int32, task: Int)] = []
-        for record in history.records where record.widget.map({ AIAssistantActivityWidget.isActivity($0.html) }) == true {
-            if let task = record.widget?.data.flatMap(AIAssistantActivityWidget.task) {
-                if record.widget?.data.flatMap(AIAssistantActivityWidget.isRunning) == true {
-                    backgroundRecords.append((record.id, task))
-                }
-                continue
-            }
-            if let turn = record.turn, let data = record.widget?.data, AIAssistantActivityWidget.isRunning(data) {
-                let started = ((try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any])?["start"].flatMap { ($0 as? NSNumber)?.doubleValue }
-                resumable[turn] = (record.id, resumable[turn]?.placeholder, started)
-                continue
-            }
-            if let data = record.widget?.data.flatMap(AIAssistantActivityWidget.interrupted) {
-                history.update(id: record.id) { $0.widget?.data = data }
-            }
-        }
-        if !resumable.isEmpty {
-            for (_, value) in resumable {
-                if let placeholder = value.placeholder {
-                    streaming[placeholder] = ""
-                }
-            }
-            resumeTurns(resumable.map { TurnResume(turn: $0.key, activity: $0.value.activity, placeholder: $0.value.placeholder, started: $0.value.started) })
-        }
-        for record in history.records where AIAssistantChatContents.isCompactCard(record) && (record.widget?.data?.utf8.count ?? 0) > AIAssistantWidgetData.maxBytes {
-            let data = record.widget?.data.map(AIAssistantCompactWidget.refit)
-            history.update(id: record.id) { $0.widget?.data = data }
-        }
-        if history.isStorageAvailable && history.records.isEmpty && conversation == AIAssistantConversation.mainId {
-            history.append(outgoing: false, text: AIAssistantChatContents.welcomeText)
-            previewPromise.set(AIAssistantPreview(records: history.records))
-        }
-        if !backgroundRecords.isEmpty {
-            disposables.add((service.perform { $0.tasks() } |> deliverOnMainQueue).start(next: { [weak self] tasks in
-                self?.settleBackground(backgroundRecords, tasks: tasks)
-            }))
-        }
-        if history.records.contains(where: { AIAssistantLoopWidget.card($0).map { !$0.ended } ?? false }) {
-            Queue.mainQueue().async { [weak self] in
-                self?.refreshLoops()
-            }
-        }
+        restoreHistory()
         if let peer = chats.store.conversation(conversation)?.peer {
             let peerId = PeerId(peer)
             disposables.add((postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { [weak self] peer in
@@ -428,7 +424,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 self.statusWaiting = nil
                 self.retryStatus(waiting)
             }
+            if connection.isOnline {
+                if !wasOnline { self.fileRetry = nil }
+                self.recoverTurns()
+                self.drainOutbox()
+            }
         }))
+        Queue.mainQueue().async { [weak self] in self?.drainOutbox() }
         var shownLockdown = AIAssistantLockdown.isOn
         lockdownDisposable.set((AIAssistantLockdown.enabled |> deliverOnMainQueue).start(next: { [weak self] locked in
             guard locked != shownLockdown else {
@@ -469,7 +471,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return
         }
         for task in runningTasks where backgroundCards[task] != nil {
-            taskProgress(["task": task, "state": "running", "progress": ["type": "status", "text": strings().aiAssistantChatContentsAgentOffline, "reset": true]])
+            taskProgress(["task": task, "state": "running", "progress": ["type": "status", "text": L.aiAssistant.chatContentsAgentOffline, "reset": true]])
         }
     }
 
@@ -504,6 +506,78 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             self.scheduleReconcile()
         }))
+    }
+
+    private func restoreHistory() {
+        guard !restoredHistory, history.isStorageAvailable, !LocalAgentPasscodeGate.shared.isLocked else { return }
+        restoredHistory = true
+        history.upgradeVideos()
+        for record in history.records where AIAssistantChatContents.isCompactCard(record) && record.kind != .summary && record.widget?.data?.contains("\"running\"") == true {
+            history.update(id: record.id) { $0.widget?.data = AIAssistantCompactWidget.data(state: "failed", count: 0, error: L.aiAssistant.chatContentsCompactionInterrupted) }
+        }
+        let empty = history.records.filter { !$0.outgoing && $0.kind == .text && $0.text.isEmpty && $0.widget == nil && $0.attachment == nil && $0.voice == nil && $0.speaker == nil && $0.draft == nil }
+        var resumable: [String: (activity: Int32?, placeholder: Int32?, started: TimeInterval?)] = [:]
+        if let last = empty.last(where: { $0.turn != nil }), let turn = last.turn {
+            resumable[turn] = (nil, last.id, nil)
+        }
+        let abandoned = empty.filter { record in record.turn.map { resumable[$0]?.placeholder != record.id } ?? true }
+        if !abandoned.isEmpty {
+            removeRecords(Set(abandoned.map(\.id)))
+        }
+        for record in history.records where AIAssistantChatContents.isLegacyStop(record) {
+            history.update(id: record.id) {
+                $0.kind = .text
+                $0.text = ""
+                $0.widget = AIAssistantActivityWidget.stopped(start: 0, end: 0, continueAfter: nil)
+            }
+        }
+        restoreApprovals()
+        for record in history.records where record.draft?.state == .pending && (record.draft?.direct != true || record.draft?.peer == nil) {
+            history.update(id: record.id) { $0.draft?.state = .expired }
+        }
+        var backgroundRecords: [(record: Int32, task: Int)] = []
+        for record in history.records where record.widget.map({ AIAssistantActivityWidget.isActivity($0.html) }) == true {
+            if let task = record.widget?.data.flatMap(AIAssistantActivityWidget.task) {
+                if record.widget?.data.flatMap(AIAssistantActivityWidget.isRunning) == true {
+                    backgroundRecords.append((record.id, task))
+                }
+                continue
+            }
+            if let turn = record.turn, let data = record.widget?.data, AIAssistantActivityWidget.isRunning(data) {
+                let started = ((try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any])?["start"].flatMap { ($0 as? NSNumber)?.doubleValue }
+                resumable[turn] = (record.id, resumable[turn]?.placeholder, started)
+                continue
+            }
+            if let data = record.widget?.data.flatMap(AIAssistantActivityWidget.interrupted) {
+                history.update(id: record.id) { $0.widget?.data = data }
+            }
+        }
+        if !resumable.isEmpty {
+            for (_, value) in resumable {
+                if let placeholder = value.placeholder {
+                    streaming[placeholder] = ""
+                }
+            }
+            resumeTurns(resumable.map { TurnResume(turn: $0.key, activity: $0.value.activity, placeholder: $0.value.placeholder, started: $0.value.started) })
+        }
+        for record in history.records where AIAssistantChatContents.isCompactCard(record) && (record.widget?.data?.utf8.count ?? 0) > AIAssistantWidgetData.maxBytes {
+            let data = record.widget?.data.map(AIAssistantCompactWidget.refit)
+            history.update(id: record.id) { $0.widget?.data = data }
+        }
+        if history.isStorageAvailable && history.records.isEmpty && conversationId == AIAssistantConversation.mainId {
+            history.append(outgoing: false, text: AIAssistantChatContents.welcomeText)
+            previewPromise.set(AIAssistantPreview(records: history.records))
+        }
+        if !backgroundRecords.isEmpty {
+            disposables.add((service.perform { $0.tasks() } |> deliverOnMainQueue).start(next: { [weak self] tasks in
+                self?.settleBackground(backgroundRecords, tasks: tasks)
+            }))
+        }
+        if history.records.contains(where: { AIAssistantLoopWidget.card($0).map { !$0.ended } ?? false }) {
+            Queue.mainQueue().async { [weak self] in
+                self?.refreshLoops()
+            }
+        }
     }
 
     private var reconcileScheduled = false
@@ -580,24 +654,31 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     private var liveKind: ChatCustomContentsKind {
         let status: String
         if compactingId != nil && connection.isOnline {
-            status = companion == nil ? strings().aiAssistantChatContentsCompacting : strings().aiAssistantChatContentsAssistantCompacting
+            status = companion == nil ? L.aiAssistant.chatContentsCompacting : L.aiAssistant.chatContentsAssistantCompacting
         } else if pending > 0 && connection.isOnline, let liveStatus {
             status = liveStatus
         } else if pending > 0 && connection.isOnline {
             let typing = streaming.values.contains { !$0.isEmpty }
-            status = typing ? strings().aiAssistantChatContentsTyping : AIAssistantChatContents.thinkingWords[thinkingWord % AIAssistantChatContents.thinkingWords.count] + "…"
+            status = typing ? L.aiAssistant.chatContentsTyping : AIAssistantChatContents.thinkingWords[thinkingWord % AIAssistantChatContents.thinkingWords.count] + "…"
         } else if isTemporary && connection.isOnline {
-            status = strings().aiAssistantChatContentsTemporaryStatus
+            status = L.aiAssistant.chatContentsTemporaryStatus
+        } else if attachment != nil && connection.isOnline {
+            status = L.aiAssistant.chatContentsSelectedWindow
         } else if companion != nil && connection.isOnline {
             let agents = chatPeer.map { chats?.chatAgents($0).count ?? 0 } ?? 0
-            status = agents == 0 ? strings().aiAssistantChatContentsAssistant : strings().aiAssistantChatContentsOnlineAgentsOther(agents)
+            status = agents == 0 ? L.aiAssistant.chatContentsAssistant : L.aiAssistant.chatContentsAgents(agents)
         } else if connection.isOnline, let members = groupMembers {
-            status = strings().aiAssistantChatContentsAgentsOther(members)
+            status = L.aiAssistant.chatContentsAgents(members)
         } else {
-            status = connection.statusText
+            status = connection.chatStatusText
         }
         let conversation = chats?.store.conversation(conversationId)
-        let title = [conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")
+        let title: String
+        if let attachment {
+            title = attachment.chipLabel
+        } else {
+            title = [conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")
+        }
         return .aiAssistant(title: title, status: status)
     }
 
@@ -615,7 +696,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     public var companion: Peer?
 
-    static let thinkingWords = [strings().aiAssistantChatContentsThinkingWordThinking, strings().aiAssistantChatContentsThinkingWordPondering, strings().aiAssistantChatContentsThinkingWordPercolating, strings().aiAssistantChatContentsThinkingWordMullingItOver, strings().aiAssistantChatContentsThinkingWordUntangling, strings().aiAssistantChatContentsThinkingWordConnectingTheDots, strings().aiAssistantChatContentsThinkingWordBrewingIdeas, strings().aiAssistantChatContentsThinkingWordCogitating, strings().aiAssistantChatContentsThinkingWordSynthesizing, strings().aiAssistantChatContentsThinkingWordRuminating, strings().aiAssistantChatContentsThinkingWordNoodling, strings().aiAssistantChatContentsThinkingWordConjuring, strings().aiAssistantChatContentsThinkingWordDeliberating, strings().aiAssistantChatContentsThinkingWordMusing, strings().aiAssistantChatContentsThinkingWordCrunching, strings().aiAssistantChatContentsThinkingWordWeavingThoughts, strings().aiAssistantChatContentsThinkingWordPiecingItTogether, strings().aiAssistantChatContentsThinkingWordSpelunking, strings().aiAssistantChatContentsThinkingWordDistilling, strings().aiAssistantChatContentsThinkingWordContemplating]
+    static let thinkingWords = [L.aiAssistant.chatContentsThinkingWordThinking, L.aiAssistant.chatContentsThinkingWordPondering, L.aiAssistant.chatContentsThinkingWordPercolating, L.aiAssistant.chatContentsThinkingWordMullingItOver, L.aiAssistant.chatContentsThinkingWordUntangling, L.aiAssistant.chatContentsThinkingWordConnectingTheDots, L.aiAssistant.chatContentsThinkingWordBrewingIdeas, L.aiAssistant.chatContentsThinkingWordCogitating, L.aiAssistant.chatContentsThinkingWordSynthesizing, L.aiAssistant.chatContentsThinkingWordRuminating, L.aiAssistant.chatContentsThinkingWordNoodling, L.aiAssistant.chatContentsThinkingWordConjuring, L.aiAssistant.chatContentsThinkingWordDeliberating, L.aiAssistant.chatContentsThinkingWordMusing, L.aiAssistant.chatContentsThinkingWordCrunching, L.aiAssistant.chatContentsThinkingWordWeavingThoughts, L.aiAssistant.chatContentsThinkingWordPiecingItTogether, L.aiAssistant.chatContentsThinkingWordSpelunking, L.aiAssistant.chatContentsThinkingWordDistilling, L.aiAssistant.chatContentsThinkingWordContemplating]
     private var thinkingWord = 0
     private var thinkingTimer: Foundation.Timer?
 
@@ -645,7 +726,19 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         didSet {
             if liveStatus != oldValue {
                 kindPipe.putNext(())
+                usingToolsMayHaveChanged()
             }
+        }
+    }
+
+    private func usingToolsMayHaveChanged() {
+        let value = isUsingTools
+        guard value != lastUsingTools else {
+            return
+        }
+        lastUsingTools = value
+        if !isMotionLab {
+            chats?.usingToolsChanged()
         }
     }
 
@@ -666,12 +759,17 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
     }
 
+    private let attachmentRevision = ValuePromise<Int>(0, ignoreRepeated: false)
+    private var attachmentRevisionCounter: Int = 0
+
     public var attachment: AIAssistantAttachment? {
         didSet {
             if attachment == nil, oldValue != nil {
                 place = nil
             }
-            if attachment?.key != oldValue?.key {
+            attachmentRevisionCounter &+= 1
+            attachmentRevision.set(attachmentRevisionCounter)
+            if attachment?.key != oldValue?.key || attachment?.chipTitle != oldValue?.chipTitle {
                 kindPipe.putNext(())
             }
         }
@@ -686,7 +784,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             schedulePublish()
             return id
         }
-        let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: html, width: 0, height: 0, name: strings().aiAssistantChatContentsLiveTranscript, data: data))
+        let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: html, width: 0, height: 0, name: L.aiAssistant.chatContentsLiveTranscript, data: data))
         publish()
         return record.id
     }
@@ -735,14 +833,18 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             guard !card.ended else {
                 return nil
             }
-            return ChatCustomSideAction(buttons: [ChatCustomSideAction.Button(symbol: "stop.fill", state: .ready, label: strings().aiAssistantChatContentsStopLoop, invoke: { [weak self] in
+            return ChatCustomSideAction(buttons: [ChatCustomSideAction.Button(symbol: "stop.fill", state: .ready, label: L.aiAssistant.chatContentsStopLoop, invoke: { [weak self] in
                 self?.stopLoop(card.id)
             })])
         }
-        if let card = AIAssistantPlanWidget.card(record) {
+        if let card = AIAssistantPlanWidget.card(record, ready: { [weak self] in
+            guard let self else { return }
+            self.bump(id)
+            self.publish()
+        }) {
             return planActions(id, card: card)
         }
-        let forward = ChatCustomSideAction.Button(symbol: "arrowshape.turn.up.right.fill", state: .ready, label: strings().aiAssistantChatContentsForward, invoke: { [weak self] in
+        let forward = ChatCustomSideAction.Button(symbol: "arrowshape.turn.up.right.fill", state: .ready, label: L.aiAssistant.chatContentsForward, invoke: { [weak self] in
             self?.forwardRecord(id)
         })
         if let draft = record.draft {
@@ -754,31 +856,31 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             let send: ChatCustomSideAction.Button
             switch draft.state {
             case .pending where sending:
-                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .working, label: strings().aiAssistantChatContentsSending, invoke: {})
+                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .working, label: L.aiAssistant.chatContentsSending, invoke: {})
             case .pending where direct:
-                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: strings().aiAssistantChatContentsSend, invoke: { [weak self] in
+                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: L.aiAssistant.chatContentsSend, invoke: { [weak self] in
                     self?.sendDraft(id, messageId: messageId)
                 })
             case .pending where pending && draft.peer != nil:
-                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: strings().aiAssistantChatContentsSend, invoke: { [weak self] in
+                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: L.aiAssistant.chatContentsSend, invoke: { [weak self] in
                     self?.openDraft(id)
                 })
             case .pending where pending:
-                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: strings().aiAssistantChatContentsSend, invoke: { [weak self] in
+                send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: L.aiAssistant.chatContentsSend, invoke: { [weak self] in
                     self?.resolveConfirmation(id, approved: true, state: .approved)
                 })
             case .sent where draft.scheduled == true:
-                send = ChatCustomSideAction.Button(symbol: "calendar", state: .done, label: strings().aiAssistantChatContentsScheduled, invoke: {})
+                send = ChatCustomSideAction.Button(symbol: "calendar", state: .done, label: L.aiAssistant.chatContentsScheduled, invoke: {})
             case .sent:
-                send = ChatCustomSideAction.Button(symbol: "checkmark", state: .done, label: strings().aiAssistantChatContentsSent, invoke: {})
+                send = ChatCustomSideAction.Button(symbol: "checkmark", state: .done, label: L.aiAssistant.chatContentsSent, invoke: {})
             case .opened:
-                send = ChatCustomSideAction.Button(symbol: "square.and.pencil", state: .done, label: strings().aiAssistantChatContentsInChat, invoke: { [weak self] in
+                send = ChatCustomSideAction.Button(symbol: "square.and.pencil", state: .done, label: L.aiAssistant.chatContentsInChat, invoke: { [weak self] in
                     self?.openDraft(id)
                 })
             case .declined:
-                send = ChatCustomSideAction.Button(symbol: "xmark", state: .unavailable, label: strings().aiAssistantChatContentsNotSent, invoke: {})
+                send = ChatCustomSideAction.Button(symbol: "xmark", state: .unavailable, label: L.aiAssistant.chatContentsNotSent, invoke: {})
             case .pending, .expired:
-                send = ChatCustomSideAction.Button(symbol: "clock", state: .unavailable, label: strings().aiAssistantChatContentsExpired, invoke: {})
+                send = ChatCustomSideAction.Button(symbol: "clock", state: .unavailable, label: L.aiAssistant.chatContentsExpired, invoke: {})
             }
             return ChatCustomSideAction(buttons: [send, forward], menu: { [weak self] in
                 guard pending, !sending else {
@@ -786,22 +888,22 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 }
                 if direct {
                     return [
-                        ContextMenuItem(strings().aiAssistantChatContentsSendNowTo(draft.chat), handler: {
+                        ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(draft.chat), handler: {
                             self?.sendDraft(id, messageId: messageId)
                         }, itemImage: MenuAnimation.menu_forward.value),
-                        ContextMenuItem(strings().aiAssistantChatContentsOpenInChat, handler: {
+                        ContextMenuItem(L.aiAssistant.chatContentsOpenInChat, handler: {
                             self?.openDraft(id)
                         }, itemImage: MenuAnimation.menu_edit.value),
-                        ContextMenuItem(strings().aiAssistantChatContentsDoNotSend, handler: {
+                        ContextMenuItem(L.aiAssistant.chatContentsDoNotSend, handler: {
                             self?.declineDraft(id)
                         }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
                     ]
                 }
                 return [
-                    ContextMenuItem(strings().aiAssistantChatContentsSendNowTo(draft.chat), handler: {
+                    ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(draft.chat), handler: {
                         self?.resolveConfirmation(id, approved: true, state: .approved)
                     }, itemImage: MenuAnimation.menu_forward.value),
-                    ContextMenuItem(strings().aiAssistantChatContentsDoNotSend, handler: {
+                    ContextMenuItem(L.aiAssistant.chatContentsDoNotSend, handler: {
                         self?.resolveConfirmation(id, approved: false, state: .declined)
                     }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
                 ]
@@ -817,11 +919,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let sending = read({ sendingDrafts.contains(id) }, shared: { $0.sendingDrafts.contains(id) })
         let send: ChatCustomSideAction.Button
         if record.sentTo != nil {
-            send = ChatCustomSideAction.Button(symbol: "checkmark", state: .done, label: strings().aiAssistantChatContentsSent, invoke: {})
+            send = ChatCustomSideAction.Button(symbol: "checkmark", state: .done, label: L.aiAssistant.chatContentsSent, invoke: {})
         } else if sending {
-            send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .working, label: strings().aiAssistantChatContentsSending, invoke: {})
+            send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .working, label: L.aiAssistant.chatContentsSending, invoke: {})
         } else {
-            send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: strings().aiAssistantChatContentsSend, invoke: { [weak self] in
+            send = ChatCustomSideAction.Button(symbol: "paperplane.fill", state: .ready, label: L.aiAssistant.chatContentsSend, invoke: { [weak self] in
                 self?.sendAttachment(id, messageId: messageId, to: target)
             })
         }
@@ -830,10 +932,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 return []
             }
             return [
-                ContextMenuItem(strings().aiAssistantChatContentsSendNowTo(target.displayTitle), handler: {
+                ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(target.displayTitle), handler: {
                     self?.sendAttachment(id, messageId: messageId, to: target)
                 }, itemImage: MenuAnimation.menu_forward.value),
-                ContextMenuItem(strings().aiAssistantChatContentsEditBeforeSending, handler: {
+                ContextMenuItem(L.aiAssistant.chatContentsEditBeforeSending, handler: {
                     self?.compose(id, in: target.id)
                 }, itemImage: MenuAnimation.menu_edit.value)
             ]
@@ -859,7 +961,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             self.bump(id)
             self.publish()
             if let window = self.chats?.context.window {
-                showModalText(for: window, text: error.isEmpty ? strings().aiAssistantChatContentsCouldNotSend(title) : error)
+                showModalText(for: window, text: error.isEmpty ? L.aiAssistant.chatContentsCouldNotSend(title) : error)
             }
         }, completed: { [weak self] in
             guard let self else {
@@ -882,63 +984,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return message.flags.contains(.Incoming) && read({ streaming[id] }, shared: { $0.streaming[id] }) != nil
     }
 
-    private let webPool = LocalWebWidgetPool<AnyHashable>()
-    private let webPages = Atomic<[String: String]>(value: [:])
-
-    public func webWidget(_ message: Message) -> ChatCustomWebWidget? {
-        guard !AIAssistantLockdown.isOn else {
-            return nil
-        }
-        let id = recordId(message.id)
-        let records = read({ history.records }, shared: { $0.records })
-        guard let widget = records.first(where: { $0.id == id })?.widget, let name = widget.web else {
-            return nil
-        }
-        let page: String
-        if let cached = webPages.with({ $0[name] }) {
-            page = cached
-        } else if let stored = history.webPage(widget) {
-            page = LocalWebWidget.page(stored)
-            _ = webPages.modify { pages in
-                var pages = pages.count > 8 ? [:] : pages
-                pages[name] = page
-                return pages
-            }
-        } else {
-            return nil
-        }
-        let key = AnyHashable("\(conversationId)-\(id)")
-        let pool = webPool
-        let states = history.webStates
-        return ChatCustomWebWidget(key: key, html: page, rules: LocalWebWidget.contentRules, bridgeScript: LocalWebWidget.bridgeScript, messageHandler: LocalWebWidget.messageHandler, width: CGFloat(widget.width), height: CGFloat(widget.height), allowsNavigation: { url, initial in
-            LocalWebWidget.allowsNavigation(url, initial: initial)
-        }, resized: { [weak self] height in
-            Queue.mainQueue().async {
-                self?.resizeWebWidget(id, height: height)
-            }
-        }, activate: {
-            return pool.activate(key)
-        }, release: {
-            pool.release(key)
-        }, stateScript: {
-            return LocalWebWidgetState.script(seed: states.state(forPage: name))
-        }, stateChanged: { ops in
-            states.apply(ops, forPage: name)
-        }, flushState: {
-            states.flush()
-        }, snapshot: history.webSnapshotURL(widget))
-    }
-
-    private func resizeWebWidget(_ id: Int32, height: CGFloat) {
-        let clamped = LocalWebWidget.height(Int(height.rounded()))
-        guard let current = history.records.first(where: { $0.id == id })?.widget, current.isWeb, abs(current.height - clamped) > 2 else {
-            return
-        }
-        history.update(id: id) { $0.widget?.height = clamped }
-        bump(id)
-        publish()
-    }
-
     private func refuseWebWidget() {
         Queue.mainQueue().async { [weak self] in
             if let window = self?.chats?.context.window {
@@ -953,6 +998,105 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return false
         }
         return (shownGroups[record] ?? [record]).allSatisfy(lastSettled.contains)
+    }
+
+    private enum LoomGate: Equatable {
+        case none
+        case ready
+        case failed
+        case pending
+    }
+
+    private let installProject: ([String: String]) -> Void
+
+    static func loomSpec(_ widget: AIAssistantRecord.Widget, source: String) -> Result<LoomWidgetPayload.Spec, LoomWidgetPayload.Rejection> {
+        guard let files = widget.plugin, let entry = widget.pluginEntry else {
+            return LoomWidgetPayload.parse(source: source, version: widget.loomVersion ?? 1, stateJSON: widget.loomState)
+        }
+        return LoomWidgetPayload.parse(entry: entry, files: files.filter { LoomWidgetPackage.validPath($0.key) }, version: widget.loomVersion ?? 1, stateJSON: widget.loomState)
+    }
+
+    private let loomLock = NSLock()
+    private var loomCompiles = Set<String>()
+    private var loomFailures = Set<String>()
+    private var loomReady: [Int32: String] = [:]
+
+    private func loomGate(_ record: AIAssistantRecord) -> LoomGate {
+        guard let widget = record.widget, let source = widget.loom, !AIAssistantLockdown.isOn else { return .none }
+        let files = widget.plugin.map { $0.sorted { $0.key < $1.key }.map { $0.key + "\u{0}" + $0.value }.joined(separator: "\u{0}") } ?? ""
+        let key = source + "\u{0}" + (widget.loomState ?? "") + "\u{0}\(widget.loomVersion ?? 1)" + "\u{0}" + files
+        loomLock.lock()
+        let known = loomReady[record.id] == key
+        loomLock.unlock()
+        if known { return .ready }
+        let hidden: LoomGate = record.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .pending : .failed
+        guard case let .success(spec) = Self.loomSpec(widget, source: source) else { return hidden }
+        loomLock.lock()
+        let failed = loomFailures.contains(spec.key)
+        loomLock.unlock()
+        if failed { return hidden }
+        switch LoomWidgetCompiler.shared.cached(spec.key) {
+        case let .ready(document)?:
+            guard Thread.isMainThread else { return .ready }
+            for width in LoomWidgetLayout.knownWidths {
+                _ = LoomWidgetLayout.measure(document, source: spec.key, state: spec.state, width: width, fixed: CGFloat(widget.height), theme: .light, locale: appCurrentLanguage.languageCode)
+            }
+            loomLock.lock()
+            loomReady[record.id] = key
+            loomLock.unlock()
+            return .ready
+        case .failed?:
+            return hidden
+        case nil:
+            loomLock.lock()
+            let starts = loomCompiles.insert(spec.key).inserted
+            loomLock.unlock()
+            if starts {
+                let id = record.id
+                LoomWidgetCompiler.shared.document(spec.package) { [weak self] outcome in
+                    guard let self else { return }
+                    self.loomLock.lock()
+                    self.loomCompiles.remove(spec.key)
+                    if case .failed = outcome {
+                        self.loomFailures.insert(spec.key)
+                    }
+                    self.loomLock.unlock()
+                    #if DEBUG
+                    if case let .failed(message) = outcome {
+                        NSLog("AIAssistant: Loom widget \(id) failed to compile: \(message)")
+                    }
+                    #endif
+                    self.bump(id)
+                    self.publish()
+                }
+            }
+            return .pending
+        }
+    }
+
+    public func loomWidget(_ message: Message) -> ChatCustomLoomWidget? {
+        guard !AIAssistantLockdown.isOn else {
+            return nil
+        }
+        let id = recordId(message.id)
+        let records = read({ history.records }, shared: { $0.records })
+        guard let widget = records.first(where: { $0.id == id })?.widget, let source = widget.loom else {
+            return nil
+        }
+        return ChatCustomLoomWidget(source: source, version: widget.loomVersion ?? 1, state: widget.loomState, width: CGFloat(widget.width), height: CGFloat(widget.height),
+                                    canRequest: widget.name != nil && !widget.isPlugin, entry: widget.pluginEntry, files: widget.plugin ?? [:], project: widget.project)
+    }
+
+    public func installLoomWidget(_ message: Message) {
+        guard !AIAssistantLockdown.isOn else {
+            return
+        }
+        let id = recordId(message.id)
+        let records = read({ history.records }, shared: { $0.records })
+        guard let widget = records.first(where: { $0.id == id })?.widget, widget.isPlugin, let files = widget.plugin else {
+            return
+        }
+        installProject(files)
     }
 
     public func activity(_ message: Message) -> ChatCustomActivity? {
@@ -1057,7 +1201,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             history.update(id: id) { $0.draft?.state = .opened }
             bump(id)
             publish()
-            pending.completion(false)
+            pending.completion(.declined)
         } else if draft.direct == true, draft.state == .pending, !sendingDrafts.contains(id) {
             history.update(id: id) { $0.draft?.state = .opened }
             bump(id)
@@ -1066,22 +1210,29 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         compose(id, in: PeerId(peer))
     }
 
+    private func sendStoredDraft(_ id: Int32) {
+        guard confirmations[id] == nil, !sendingDrafts.contains(id), let context = chats?.context, let record = history.records.first(where: { $0.id == id }), let draft = record.draft, draft.state == .pending, draft.direct == true, draft.peer != nil, draft.tool != nil else {
+            return
+        }
+        sendingDrafts.insert(id)
+        bump(id)
+        publish()
+        LocalAgentActionService.shared.sendDraft(draft, file: recordFile(record), context: context, chatKey: chatKey, agent: record.agent) { [weak self] result in
+            switch result {
+            case let .success(value):
+                self?.draftSent(id, chat: draft.chat, failure: nil, scheduled: (value as? [String: Any])?["scheduled_for"] != nil)
+            case let .failure(error):
+                self?.draftSent(id, chat: draft.chat, failure: L.aiAssistant.chatContentsCouldNotSendWithError(draft.chat, error.text), reason: error.text)
+            }
+        }
+    }
+
     private func sendDraft(_ id: Int32, messageId: MessageId) {
-        guard confirmations[id] == nil, !sendingDrafts.contains(id), let context = chats?.context, let record = history.records.first(where: { $0.id == id }), let draft = record.draft, draft.state == .pending, draft.direct == true, let peer = draft.peer else {
+        guard confirmations[id] == nil, !sendingDrafts.contains(id), let record = history.records.first(where: { $0.id == id }), let draft = record.draft, draft.state == .pending, draft.direct == true, let peer = draft.peer else {
             return
         }
         if draft.tool != nil {
-            sendingDrafts.insert(id)
-            bump(id)
-            publish()
-            LocalAgentActionService.shared.sendDraft(draft, file: recordFile(record), context: context, chatKey: chatKey, agent: record.agent) { [weak self] result in
-                switch result {
-                case let .success(value):
-                    self?.draftSent(id, chat: draft.chat, failure: nil, scheduled: (value as? [String: Any])?["scheduled_for"] != nil)
-                case let .failure(error):
-                    self?.draftSent(id, chat: draft.chat, failure: strings().aiAssistantChatContentsCouldNotSendWithError(draft.chat, error.text))
-                }
-            }
+            sendStoredDraft(id)
             return
         }
         guard let object = forwardObject([messageId]) else {
@@ -1097,11 +1248,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         })
     }
 
-    private func draftSent(_ id: Int32, chat: String, failure: String?, scheduled: Bool = false) {
+    private func draftSent(_ id: Int32, chat: String, failure: String?, scheduled: Bool = false, reason: String? = nil) {
         sendingDrafts.remove(id)
+        settleDeferredDraft(id, approved: true, failure: failure == nil ? nil : (reason ?? failure))
         if let failure {
             if let window = chats?.context.window {
-                showModalText(for: window, text: failure.isEmpty ? strings().aiAssistantChatContentsCouldNotSend(chat) : failure)
+                showModalText(for: window, text: failure.isEmpty ? L.aiAssistant.chatContentsCouldNotSend(chat) : failure)
             }
         } else {
             history.update(id: id) {
@@ -1120,6 +1272,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return
         }
         history.update(id: id) { $0.draft?.state = .declined }
+        settleDeferredDraft(id, approved: false, failure: nil)
         bump(id)
         publish()
     }
@@ -1180,18 +1333,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return showsAgentAuthors && record.agent != nil && !isThinking(message)
     }
 
-    public func thinkingLine(_ message: Message) -> ChatThinkingLine? {
-        guard message.flags.contains(.Incoming), showsAgentAuthors, isThinking(message) else {
-            return nil
-        }
-        let id = recordId(message.id)
-        guard read({ history.records }, shared: { $0.records }).first(where: { $0.id == id })?.agent != nil, let author = message.author else {
-            return nil
-        }
-        let peers = authorAvatarPeers(message)
-        return ChatThinkingLine(text: strings().aiAssistantChatContentsAuthorsThinkingOther(peers.count, author.displayTitle), peers: peers)
-    }
-
     public func openAuthor(_ peerId: PeerId) -> Bool {
         guard Thread.isMainThread else {
             return false
@@ -1228,14 +1369,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         if let peer = agentAuthors[agent] {
             return peer
         }
-        let peer = AIAgentPeers.agentPeer(LocalAgentCustomAgent(id: agent, name: name ?? strings().aiAssistantChatContentsAgent, instructions: ""), postbox: postbox)
+        let peer = AIAgentPeers.agentPeer(LocalAgentCustomAgent(id: agent, name: name ?? L.aiAssistant.chatContentsAgent, instructions: ""), postbox: postbox)
         agentAuthors[agent] = peer
         chats?.loadAgentPeers()
         return peer
     }
 
     func agentName(_ agent: Int) -> String {
-        return chats?.agentName(agent) ?? history.records.last(where: { $0.agent == agent && $0.agentName != nil })?.agentName ?? strings().aiAssistantChatContentsAgent
+        return chats?.agentName(agent) ?? history.records.last(where: { $0.agent == agent && $0.agentName != nil })?.agentName ?? L.aiAssistant.chatContentsAgent
     }
 
     var group: Int? {
@@ -1316,10 +1457,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     public func detach(key: String, note: String? = nil) {
-        guard attachment?.key == key else {
+        guard let current = attachment, current.key == key else {
             return
         }
         attachment = nil
+        current.onDetach?()
         if let note {
             receive(note)
         }
@@ -1332,7 +1474,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard let text = attachment.context() else {
             let title = attachment.title
             self.attachment = nil
-            receive(strings().aiAssistantChatContentsAttachmentClosed(title))
+            receive(L.aiAssistant.chatContentsAttachmentClosed(title))
             return ""
         }
         return "\n\n" + text
@@ -1417,7 +1559,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard !text.isEmpty else {
             return []
         }
-        let author = record.outgoing ? strings().aiAssistantChatContentsYou : record.speaker ?? record.agentName ?? AIAssistantChatContents.peer.displayTitle
+        let author = record.outgoing ? L.aiAssistant.chatContentsYou : record.speaker ?? record.agentName ?? AIAssistantChatContents.peer.displayTitle
         let chat = chats.store.conversation(conversationId)?.title ?? AIAssistantChatContents.peer.displayTitle
         let focus = AIAssistantRecord.Quote(peer: AIAssistantChatContents.peerId.toInt64(), namespace: AIAssistantRecord.Quote.assistantNamespace, id: id, chat: chat, author: author, text: text)
         return chats.shortcuts.messageChips(self, focus: focus)
@@ -1427,15 +1569,15 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     public var inputCommands: Signal<[BotCommand], NoError>? {
         var local = [
-            BotCommand(text: "new", description: strings().aiAssistantChatContentsNewCommand),
-            BotCommand(text: "compact", description: strings().aiAssistantChatContentsCompactCommand),
-            BotCommand(text: "help", description: strings().aiAssistantChatContentsHelpCommand)
+            BotCommand(text: "new", description: L.aiAssistant.chatContentsNewCommand),
+            BotCommand(text: "compact", description: L.aiAssistant.chatContentsCompactCommand),
+            BotCommand(text: "help", description: L.aiAssistant.chatContentsHelpCommand)
         ]
         if group == nil {
-            local.insert(BotCommand(text: AIAssistantPlan.commandName, description: strings().aiAssistantChatContentsPlanCommand), at: 1)
+            local.insert(BotCommand(text: AIAssistantPlan.commandName, description: L.aiAssistant.chatContentsPlanCommand), at: 1)
         }
         if failedPrompt != nil {
-            local.insert(BotCommand(text: "retry", description: strings().aiAssistantChatContentsRetryCommand), at: 1)
+            local.insert(BotCommand(text: "retry", description: L.aiAssistant.chatContentsRetryCommand), at: 1)
         }
         local.insert(contentsOf: (attachment?.commands ?? []).map { BotCommand(text: $0.text, description: $0.description) }, at: 0)
         let taken = Set(local.map(\.text) + ["reset", "retry", "commands"])
@@ -1468,12 +1610,31 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 guard on else {
                     return chips
                 }
-                return chips + [ChatCustomInputChip(id: "plan", title: strings().aiAssistantChatContentsPlan, symbol: "list.number", isOn: true, toggle: {
+                return chips + [ChatCustomInputChip(id: "plan", title: L.aiAssistant.chatContentsPlan, symbol: "list.number", isOn: true, toggle: {
                     self?.togglePlanMode()
                 })]
             }
         }
-        return combineLatest(planned, AIAssistantLockdown.enabled) |> map { [weak self] chips, locked in
+        let withAttachment = combineLatest(planned, attachmentRevision.get()) |> map { [weak self] chips, _ -> [ChatCustomInputChip] in
+            guard let current = self?.attachment, self?.embeddedNewChat == nil else {
+                return chips
+            }
+            let key = current.key
+            let chip = ChatCustomInputChip(
+                id: "working-with",
+                title: current.chipTitle,
+                symbol: current.symbol,
+                isOn: true,
+                toggle: nil,
+                menu: { [weak self] in
+                    [ContextMenuItem(L.aiAssistant.chatContentsDetach, handler: { [weak self] in
+                        self?.detach(key: key, note: nil)
+                    })]
+                }
+            )
+            return [chip] + chips
+        }
+        return combineLatest(withAttachment, AIAssistantLockdown.enabled) |> map { [weak self] chips, locked in
             guard locked else {
                 return chips
             }
@@ -1506,17 +1667,17 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     private func planCard(_ id: Int32) -> AIAssistantPlanWidget.Card? {
-        return history.records.first(where: { $0.id == id }).flatMap(AIAssistantPlanWidget.card)
+        return history.records.first(where: { $0.id == id }).flatMap { AIAssistantPlanWidget.card($0) }
     }
 
     private func planActions(_ id: Int32, card: AIAssistantPlanWidget.Card) -> ChatCustomSideAction? {
         guard card.state == .ready else {
             return nil
         }
-        let run = ChatCustomSideAction.Button(symbol: "play.fill", state: .ready, label: strings().aiAssistantChatContentsRunPlan, invoke: { [weak self] in
+        let run = ChatCustomSideAction.Button(symbol: "play.fill", state: .ready, label: L.aiAssistant.chatContentsRunPlan, invoke: { [weak self] in
             self?.runPlan(id)
         })
-        let edit = ChatCustomSideAction.Button(symbol: "pencil", state: .ready, label: strings().aiAssistantChatContentsEdit, invoke: { [weak self] in
+        let edit = ChatCustomSideAction.Button(symbol: "pencil", state: .ready, label: L.aiAssistant.chatContentsEdit, invoke: { [weak self] in
             self?.editPlan(id)
         })
         return ChatCustomSideAction(buttons: [run, edit])
@@ -1528,7 +1689,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         updateActivity(id, data: AIAssistantPlanWidget.data(card.plan, state: .approved))
         planMode = false
-        let record = history.append(outgoing: true, text: strings().aiAssistantChatContentsRunPlanPrefix + card.plan.title)
+        let record = history.append(outgoing: true, text: L.aiAssistant.chatContentsRunPlanPrefix + card.plan.title)
         if !isMotionLab {
             chats?.touched(conversationId, text: record.text)
         }
@@ -1554,6 +1715,116 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         bump(record.id)
         publish()
+    }
+
+    public var composerInput: ChatTextInputState {
+        get { draft.state.input }
+        set {
+            guard draft.state.input != newValue else { return }
+            let referenced = AIAssistantPastedText.tokenPattern.matches(in: newValue.inputText, range: NSRange(newValue.inputText.startIndex..., in: newValue.inputText)).compactMap { match -> Int? in
+                guard let range = Range(match.range(at: 1), in: newValue.inputText) else { return nil }
+                return Int(newValue.inputText[range])
+            }
+            draft.update(input: newValue, pastes: pastes.filter { referenced.contains($0.key) })
+            composerUpdates.putNext(newValue)
+        }
+    }
+
+    public var composerDocument: Data? { draft.state.document }
+
+    public func storeComposerDocument(_ document: Data?, media: [Media]) -> Bool {
+        guard draft.available else { return false }
+        let previous = draft.state.documentFiles ?? []
+        var files: [AIAssistantRecord.ComposerFile] = []
+        for item in media {
+            guard let file = snapshotMedia(item, reusing: previous) else {
+                files.forEach(discardComposerFile)
+                return false
+            }
+            files.append(file)
+        }
+        draft.setDocument(document, files: files)
+        previous.forEach(discardComposerFile)
+        return !draft.dirty
+    }
+
+    public var composerInputUpdates: Signal<ChatTextInputState, NoError> { composerUpdates.signal() }
+
+    public func flushComposer() {
+        draft.flush()
+        cleanDiscardedFiles()
+    }
+
+    private func unlockedComposer() {
+        if !draft.available {
+            draft.reload()
+        }
+        if draft.available {
+            flushComposer()
+            restoreComposer()
+            composerUpdates.putNext(composerInput)
+        }
+    }
+
+    private func restoreComposer() {
+        draft.clearIfSubmitted(in: history)
+        pastes = draft.state.pastes
+        nextPasteId = (pastes.keys.max() ?? 0) + 1
+        stagedSources.removeAll()
+        staged = draft.state.files.map { file in
+            let id = nextStagedId
+            nextStagedId += 1
+            stagedSources[id] = file
+            return stagedFile(file, id: id)
+        }
+    }
+
+    private func stagedFile(_ file: AIAssistantRecord.ComposerFile, id: Int) -> ChatCustomStagedFile {
+        let url = file.stored.map { history.namedAttachmentURL(.init(fileName: $0, name: file.name, mimeType: "", size: file.size)) }
+        let media = file.media.flatMap { PostboxDecoder(buffer: MemoryBuffer(data: $0)).decodeRootObject() as? Media }
+        return ChatCustomStagedFile(id: id, url: url ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(AIAssistantHistory.shownFileName(file.name)), isImage: file.isImage, name: file.name, size: file.size, duration: file.duration, media: media)
+    }
+
+    private func snapshot(_ file: ChatCustomStagedFile) -> AIAssistantRecord.ComposerFile? {
+        var encoded: Data?
+        var path: String?
+        if let media = file.media {
+            let encoder = PostboxEncoder()
+            encoder.encodeRootObject(media)
+            encoded = encoder.makeData()
+            if let resource = Self.attachment(media)?.0 {
+                if let local = resource as? LocalFileReferenceMediaResource {
+                    path = postbox.mediaBox.completedResourceStoragePath(resource) ?? local.localFilePath
+                } else if resource is LocalFileMediaResource || resource is AIAssistantMediaResource {
+                    path = postbox.mediaBox.resourceStoragePath(resource)
+                }
+            }
+        } else {
+            path = file.url.path
+        }
+        var size = file.size
+        var stored: String?
+        if let path {
+            guard let reader = MediaBoxContent.reader(path: path), reader.contentSize <= Int64(LocalAgentUpload.maximumBytes),
+                  let data = reader.readAll(), let name = history.storeAttachment(data, name: file.name) else { return nil }
+            size = Int64(data.count)
+            stored = name
+        }
+        return .init(name: file.name, size: size, isImage: file.isImage, duration: file.duration, stored: stored, media: encoded)
+    }
+
+    private func savedMedia(_ file: AIAssistantRecord.ComposerFile?) -> Signal<Data?, NoError>? {
+        guard let file, file.media != nil, let name = file.stored, name.hasPrefix("file-"), !name.contains("/") else { return nil }
+        let url = history.directory.appendingPathComponent(name)
+        return Signal { subscriber in
+            subscriber.putNext(try? AIAssistantEncryptedStorage.read(from: url))
+            subscriber.putCompletion()
+            return EmptyDisposable
+        } |> runOn(Queue.concurrentDefaultQueue())
+    }
+
+    private func saveStagedFiles() {
+        draft.setFiles(staged.compactMap { stagedSources[$0.id] })
     }
 
     private var pastes: [Int: String] = [:]
@@ -1593,7 +1864,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                     if let packed {
                         self.stage(packed.map { ChatCustomStagedFile(id: 0, url: $0, isImage: false, size: AIAssistantChatContents.fileSize($0)) })
                     } else {
-                        self.appendError(strings().aiAssistantChatContentsCouldNotPackFolder(url.lastPathComponent))
+                        self.appendError(L.aiAssistant.chatContentsCouldNotPackFolder(url.lastPathComponent))
                     }
                 }
             } else {
@@ -1641,22 +1912,28 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 continue
             }
             let structured = file.media is TelegramMediaMap || file.media is TelegramMediaTodo
-            guard structured || file.size > 0, total + file.size <= Int64(LocalAgentUpload.maximumBytes), file.media != nil || !updated.contains(where: { $0.url == file.url }) else {
+            guard structured || file.size > 0, file.size >= 0, file.size <= Int64(LocalAgentUpload.maximumBytes) - total, file.media != nil || !updated.contains(where: { $0.url == file.url }) else {
                 skipped += 1
                 continue
             }
+            guard let source = snapshot(file) else {
+                appendError(L.aiAssistant.chatContentsCouldNotReadFile(file.name))
+                continue
+            }
+            stagedSources[nextStagedId] = source
             total += file.size
             updated.append(ChatCustomStagedFile(id: nextStagedId, url: file.url, isImage: file.isImage, name: file.name, size: file.size, duration: file.duration, media: file.media))
             nextStagedId += 1
         }
         staged = updated
+        saveStagedFiles()
         if skipped > 0, let window = window() {
-            showModalText(for: window, text: strings().aiAssistantChatContentsFileLimitOther(AIAssistantChatContents.maximumStaged))
+            showModalText(for: window, text: L.aiAssistant.chatContentsFileLimit(AIAssistantChatContents.maximumStaged))
         }
     }
 
     private static func stagedFile(_ media: Media) -> ChatCustomStagedFile? {
-        let placeholder = { (name: String) in URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name) }
+        let placeholder = { (name: String) in URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(AIAssistantHistory.shownFileName(name)) }
         if let file = media as? TelegramMediaFile {
             guard !file.isSticker, !file.isAnimatedSticker, !file.isVideoSticker, !file.isVoice, !file.isInstantVideo, let resource = attachment(file) else {
                 return nil
@@ -1664,10 +1941,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return ChatCustomStagedFile(id: 0, url: placeholder(resource.1.name), isImage: false, name: resource.1.name, size: resource.1.size, duration: file.duration, media: file)
         }
         if let map = media as? TelegramMediaMap, map.liveBroadcastingTimeout == nil {
-            return ChatCustomStagedFile(id: 0, url: placeholder("location"), isImage: false, name: map.venue?.title ?? strings().aiAssistantChatContentsLocation, media: map)
+            return ChatCustomStagedFile(id: 0, url: placeholder("location"), isImage: false, name: map.venue?.title ?? L.aiAssistant.chatContentsLocation, media: map)
         }
         if let todo = media as? TelegramMediaTodo {
-            return ChatCustomStagedFile(id: 0, url: placeholder("checklist"), isImage: false, name: todo.text.isEmpty ? strings().aiAssistantChatContentsChecklist : todo.text, media: todo)
+            return ChatCustomStagedFile(id: 0, url: placeholder("checklist"), isImage: false, name: todo.text.isEmpty ? L.aiAssistant.chatContentsChecklist : todo.text, media: todo)
         }
         return nil
     }
@@ -1694,7 +1971,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     public func removeStagedFile(_ id: Int) {
+        let removed = stagedSources.removeValue(forKey: id)
         staged.removeAll { $0.id == id }
+        saveStagedFiles()
+        discardComposerFile(removed)
     }
 
     public func editStagedFile(_ id: Int) {
@@ -1705,46 +1985,63 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             guard let self, let index = self.staged.firstIndex(where: { $0.id == id }) else {
                 return
             }
-            self.staged[index] = ChatCustomStagedFile(id: id, url: url, isImage: true, size: AIAssistantChatContents.fileSize(url))
+            let edited = ChatCustomStagedFile(id: id, url: url, isImage: true, size: AIAssistantChatContents.fileSize(url))
+            guard let source = self.snapshot(edited) else { return }
+            let previous = self.stagedSources.updateValue(source, forKey: id)
+            self.staged[index] = edited
+            self.saveStagedFiles()
+            self.discardComposerFile(previous)
         }
     }
 
     public func sendStagedFiles(caption: String, replyTo: MessageId?) {
-        guard checkStorage() else { return }
-        let caption = expandPastes(caption)
-        let reply = replyTo.flatMap(replyRecord)
-        assert(Thread.isMainThread)
-        let files = staged
-        guard !files.isEmpty else {
-            return
+        _ = submitComposer(caption, reply: replyTo)
+    }
+
+    private func discardComposerFile(_ file: AIAssistantRecord.ComposerFile?) {
+        guard let stored = file?.stored else { return }
+        discardedFiles.insert(stored)
+        cleanDiscardedFiles()
+    }
+
+    private func cleanDiscardedFiles() {
+        guard !discardedFiles.isEmpty else { return }
+        draft.flush()
+        history.flush()
+        guard !draft.dirty, !history.hasUnsavedRecords, history.isStorageAvailable else { return }
+        let draftFiles = draft.state.files + (draft.state.documentFiles ?? [])
+        var used = Set(draftFiles.compactMap(\.stored))
+        for record in history.records {
+            if let name = record.delivery?.file?.stored { used.insert(name) }
+            if let name = record.attachment?.fileName { used.insert(name) }
         }
+        for name in discardedFiles.subtracting(used) { history.discardStoredFile(name) }
+        discardedFiles.removeAll()
+    }
+
+    public func submitComposer(_ text: String, reply: MessageId?) -> Bool {
+        guard checkStorage(), draft.available else { return false }
+        let caption = expandPastes(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        let stagedFiles = staged.compactMap { stagedSources[$0.id] }
+        let files = stagedFiles + (draft.state.documentFiles ?? [])
+        guard stagedFiles.count == staged.count, !caption.isEmpty || !files.isEmpty else { return false }
+        let items: [(String, AIAssistantRecord.ComposerFile?)] = files.isEmpty ? [(caption, nil)] : files.enumerated().map { ($0.offset == 0 ? caption : "", $0.element) }
+        let replyTo = reply.flatMap(replyRecord)
+        let quote = reply.flatMap { id in pendingQuote.flatMap { Self.messageId($0) == id ? $0 : nil } }
+        let submitted = draft.submit { revision in
+            if files.isEmpty, handleLocalCommand(caption) { return true }
+            return !enqueue(items, typed: text, replyTo: replyTo, quote: quote, composerRevision: revision).isEmpty
+        }
+        guard submitted else {
+            if draft.dirty, let window = window() { showModalText(for: window, text: AIAssistantChats.storageUnavailableText) }
+            return false
+        }
+        _ = takeQuote(reply)
+        stagedSources.removeAll()
         staged = []
-        ImageDecodeClient.synchronousQueue.async { [weak self] in
-            var images: [Int: CGImage] = [:]
-            for file in files where file.media == nil && file.isImage && file.url.pathExtension.lowercased() != "gif" {
-                if let data = try? Data(contentsOf: file.url), let image = isolatedCGImage(data: data) {
-                    images[file.id] = image
-                }
-            }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.checkStorage() else { return }
-                var items: [(media: Media, caption: String)] = []
-                for file in files {
-                    guard let media = file.media ?? self.stagedMedia(file, decodedImage: images[file.id]) else {
-                        self.appendError(strings().aiAssistantChatContentsCouldNotReadFile(file.name))
-                        continue
-                    }
-                    items.append((media, items.isEmpty ? caption : ""))
-                }
-                if items.isEmpty {
-                    if !caption.isEmpty {
-                        _ = self.sendText(caption, replyTo: reply)
-                    }
-                    return
-                }
-                _ = self.sendAttachments(items, replyTo: reply)
-            }
-        }
+        pastes.removeAll()
+        composerUpdates.putNext(ChatTextInputState())
+        return true
     }
 
     private static func fileSize(_ url: URL) -> Int64 {
@@ -1755,8 +2052,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard var data = try? Data(contentsOf: file.url) else {
             return nil
         }
-        let resource = AIAssistantChatContents.attachmentResource("staged-\(UUID().uuidString)")
-        let mediaId = MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId)
+        let resource = mediaResource("staged-" + UUID().uuidString)
+        let mediaId = resource.mediaId
         let ext = file.url.pathExtension.lowercased()
         if file.isImage, ext != "gif", let oriented = decodedImage {
             if let jpeg = NSBitmapImageRep(cgImage: oriented).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) {
@@ -1869,11 +2166,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
         return Signal { [weak self] subscriber in
             var ids: [MessageId?] = []
-            if self?.compactingId != nil {
-                subscriber.putNext(messages.map { _ in nil })
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
             var attachments: [(media: Media, caption: String)] = []
             var attachmentsReply: Int32?
             var pendingText: (text: String, replyTo: Int32?, reply: MessageId?)?
@@ -1883,34 +2175,40 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                     ids.append(self?.sendText(self?.expandPastes(pending.text) ?? pending.text, typed: pending.text, replyTo: pending.replyTo, quote: self?.takeQuote(pending.reply)))
                 }
             }
+            func flushAttachments() {
+                guard !attachments.isEmpty else { return }
+                ids.append(contentsOf: self?.enqueueMedia(attachments, replyTo: attachmentsReply) ?? attachments.map { _ in nil })
+                attachments.removeAll()
+                attachmentsReply = nil
+            }
             for message in messages {
                 switch message {
                 case let .message(text, _, _, mediaReference, _, reply, _, _, _, _):
                     let replyTo = reply.flatMap { self?.replyRecord($0.messageId) }
-                    if replyTo != nil {
-                        attachmentsReply = replyTo
-                    }
                     if let file = mediaReference?.media as? TelegramMediaFile, file.isVoice {
                         flushText()
-                        ids.append(self?.sendVoice(file, caption: self?.expandPastes(text) ?? text))
+                        flushAttachments()
+                        ids.append(contentsOf: self?.enqueueMedia([(file, self?.expandPastes(text) ?? text)], replyTo: replyTo) ?? [nil])
                     } else if let media = mediaReference?.media, !(media is TelegramMediaWebpage) {
                         flushText()
+                        if attachmentsReply != replyTo { flushAttachments() }
+                        attachmentsReply = replyTo
                         attachments.append((media, self?.expandPastes(text) ?? text))
                     } else if let pending = pendingText, reply == nil || pending.reply == reply?.messageId {
                         pendingText = (pending.text + text, pending.replyTo, pending.reply)
                     } else {
                         flushText()
+                        flushAttachments()
                         pendingText = (text, replyTo, reply?.messageId)
                     }
                 case .forward:
                     flushText()
+                    flushAttachments()
                     ids.append(nil)
                 }
             }
             flushText()
-            if !attachments.isEmpty {
-                ids.append(contentsOf: self?.sendAttachments(attachments, replyTo: attachmentsReply) ?? attachments.map { _ in nil })
-            }
+            flushAttachments()
             subscriber.putNext(ids)
             subscriber.putCompletion()
             return EmptyDisposable
@@ -1919,13 +2217,37 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     public func deleteMessages(ids: [EngineMessage.Id]) {
         Queue.mainQueue().async {
-            self.removeRecords(Set(ids.map { self.recordId($0) }))
+            let localIds = ids.filter { $0 == self.messageId(self.recordId($0)) }.map(self.recordId)
+            let removable = self.outbox.removable(Set(localIds))
+            let files = self.history.records.filter { removable.contains($0.id) }.compactMap { $0.delivery?.file }
+            self.removeRecords(removable)
+            self.history.flush()
+            files.forEach(self.discardComposerFile)
+            self.drainOutbox()
             self.publish()
+        }
+    }
+
+    public func editQueuedMessage(_ id: MessageId, token: String, text: String) {
+        let recordId = recordId(id)
+        guard id == messageId(recordId), history.records.first(where: { $0.id == recordId })?.delivery?.token == token,
+              outbox.active != token else {
+            appendIncoming(L.aiAssistant.chatContentsAlreadySent)
+            return
+        }
+        if outbox.edit(recordId, text: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            drainOutbox()
+            bump(recordId)
+            publish()
         }
     }
 
     public func editMessage(id: EngineMessage.Id, text: String, media: RequestEditMessageMedia, entities: TextEntitiesMessageAttribute?, webpagePreviewAttribute: WebpagePreviewMessageAttribute?, disableUrlPreview: Bool) {
         let recordId = recordId(id)
+        if let delivery = history.records.first(where: { $0.id == recordId })?.delivery {
+            editQueuedMessage(id, token: delivery.token, text: text)
+            return
+        }
         guard id.peerId == AIAssistantChatContents.peerId, id.namespace == Namespaces.Message.Local,
               let record = history.records.first(where: { $0.id == recordId }), record.outgoing,
               record.voice == nil, record.attachment == nil, record.widget == nil, record.location == nil, record.checklist == nil else {
@@ -1942,7 +2264,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             ran = true
             let edited = self.history.records[start]
-            let removed = Set(self.history.records[start...].map(\.id))
+            let removed = Set(self.history.records[start...].filter { $0.delivery == nil }.map(\.id))
             self.supersede(removed)
             self.removeRecords(removed)
             self.publish()
@@ -1960,15 +2282,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     public func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
         return Signal { [weak self] subscriber in
             let set = Set(ids)
-            let own = self?.makeMessages(all: true).filter { set.contains($0.id) } ?? []
+            let own = self?.makeMessages(requested: set) ?? []
             let quoted = ids.compactMap { id in own.contains(where: { $0.id == id }) ? nil : self?.quotedMessages[id] }
             subscriber.putNext(own + quoted)
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(Queue.mainQueue())
-    }
-
-    public func hashtagSearchUpdate(query: String) {
     }
 
     public func loadMore() {
@@ -1988,7 +2307,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard checkStorage() else { return }
         assert(Thread.isMainThread)
         supersede(Set(history.records.map(\.id)))
+        if let active = outbox.active { outbox.release(active) }
+        let files = history.records.compactMap { $0.delivery?.file }
         history.clear()
+        files.forEach(discardComposerFile)
         oldestShown = nil
         if conversationId == AIAssistantConversation.mainId {
             history.append(outgoing: false, text: AIAssistantChatContents.welcomeText)
@@ -1999,8 +2321,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     func removeAllFiles() {
         guard history.isStorageAvailable else { return }
+        draft.clear()
+        stagedSources.removeAll()
+        staged = []
         supersede(Set(history.records.map(\.id)))
+        if let active = outbox.active { outbox.release(active) }
+        let files = history.records.compactMap { $0.delivery?.file }
         history.clear()
+        files.forEach(discardComposerFile)
         oldestShown = nil
         AIAssistantChats.resetHarness(chatKey: chatKey, agent: agent, group: group)
     }
@@ -2024,7 +2352,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         onIncoming?(Incoming())
         if let file {
             if history.appendIncoming(file: file, caption: text) == nil {
-                appendError(strings().aiAssistantChatContentsCouldNotSaveFile(file.name))
+                appendError(L.aiAssistant.chatContentsCouldNotSaveFile(file.name))
             } else {
                 chats?.touched(conversationId, text: text.isEmpty ? file.name : text)
                 publish()
@@ -2033,6 +2361,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         guard let widget else {
             appendIncoming(text)
+            return
+        }
+        if let project = widget.project, let earlier = history.records.last(where: { $0.widget?.project == project }) {
+            history.update(id: earlier.id) { $0.widget = widget }
+            bump(earlier.id)
+            publish()
             return
         }
         if !text.isEmpty {
@@ -2137,7 +2471,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard let start = history.records.firstIndex(where: { $0.id == asked.id }) else {
             return
         }
-        let removed = Set(history.records[(start + 1)...].map(\.id))
+        let removed = Set(history.records[(start + 1)...].filter { $0.delivery == nil }.map(\.id))
         supersede(removed)
         removeRecords(removed)
         publish()
@@ -2145,12 +2479,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     public var inputLockedReason: String? {
-        return compactingId == nil ? nil : strings().aiAssistantChatContentsCompactingLocked
+        return history.isStorageAvailable && draft.available ? nil : AIAssistantChats.storageUnavailableText
     }
 
     public var inputPlaceholder: String? {
         if let attached = attachment?.title.trimmingCharacters(in: .whitespacesAndNewlines), !attached.isEmpty {
-            return strings().aiAssistantChatContentsAskAbout(AIAssistantChatContents.shortPlaceholderTitle(attached))
+            return L.aiAssistant.chatContentsAskAbout(AIAssistantChatContents.shortPlaceholderTitle(attached))
         }
         if let protectedChat {
             return protectedChat.placeholder
@@ -2159,7 +2493,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard !title.isEmpty, title != AIAssistantConversations.defaultTitle else {
             return nil
         }
-        return strings().aiAssistantChatContentsAskIn(AIAssistantChatContents.shortPlaceholderTitle(title))
+        return L.aiAssistant.chatContentsAskIn(AIAssistantChatContents.shortPlaceholderTitle(title))
     }
 
     public var protectedChat: AIAssistantProtectedChat? {
@@ -2175,9 +2509,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     func compact(manual: Bool) {
         assert(Thread.isMainThread)
-        guard compactingId == nil, pending == 0 else {
+        guard compactingId == nil, pending == 0, outbox.first == nil, !restoringTurns else {
             if manual {
-                appendIncoming(strings().aiAssistantChatContentsWaitToCompact)
+                appendIncoming(L.aiAssistant.chatContentsWaitToCompact)
             }
             return
         }
@@ -2187,7 +2521,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let count = history.sinceSummary.filter { $0.kind == .text && !AIAssistantChatContents.isProgress($0) }.count
         guard past.count >= 4 else {
             if manual {
-                appendIncoming(strings().aiAssistantChatContentsNotEnoughToCompact)
+                appendIncoming(L.aiAssistant.chatContentsNotEnoughToCompact)
             }
             return
         }
@@ -2214,6 +2548,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 }
             }
             self.compactingId = nil
+            self.drainOutbox()
             self.kindPipe.putNext(())
             self.publish()
         }, error: { [weak self] error in
@@ -2222,13 +2557,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             self.updateActivity(record.id, data: AIAssistantCompactWidget.data(state: "failed", count: count, error: AIAssistantChatContents.describe(error)))
             self.compactingId = nil
+            self.drainOutbox()
             self.kindPipe.putNext(())
             self.publish()
         }))
     }
 
     private func compactIfNeeded() {
-        guard !isMotionLab, compactingId == nil, pending == 0, connection.isOnline, history.needsCompaction(skip: AIAssistantChatContents.isProgress) else {
+        guard !isMotionLab, outbox.first == nil, compactingId == nil, pending == 0, connection.isOnline, history.needsCompaction(skip: AIAssistantChatContents.isProgress) else {
             return
         }
         compact(manual: false)
@@ -2246,10 +2582,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     static func media(_ media: TelegramMediaWidget, chatData: Data) -> TelegramMediaWidget {
         return TelegramMediaWidget(width: media.width, height: media.height, payload: media.payload, isCopy: media.isCopy, canQuery: media.canQuery, backgroundQuery: media.backgroundQuery, chatData: chatData, publicData: media.publicData, publicDataHash: media.publicDataHash, widgetId: media.widgetId, invertMedia: media.invertMedia)
-    }
-
-    public var widgetMaximumHeight: CGFloat? {
-        return 16_384
     }
 
     public var prefersDictation: Bool {
@@ -2293,11 +2625,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return true
         }
         if let approved = AIAssistantConfirmWidget.answer(data) {
-            guard confirmations[record.id] != nil else {
+            guard confirmations[record.id] != nil || approvals.phase(record.id) == .deferred else {
                 completion(.failure(.notAllowed))
                 return true
             }
-            resolveConfirmation(record.id, approved: approved, state: approved ? .approved : .declined)
+            answerApproval(record.id, approved: approved)
             completion(.success("ok"))
             return true
         }
@@ -2323,15 +2655,27 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             return true
         }
         if data == AIAssistantActivityWidget.detailsRequest, let task = widget.data.flatMap(AIAssistantActivityWidget.task) {
-            guard AIAssistantActivityWidget.isActivity(widget.html), let window = window() else {
+            guard AIAssistantActivityWidget.isActivity(widget.html), let context = chats?.context, let window = window() else {
                 completion(.failure(.notAllowed))
                 return true
             }
             let service = self.service
-            let placeholder = LocalAgentTask(id: task, title: widget.data.flatMap(AIAssistantActivityWidget.title) ?? strings().aiAssistantChatContentsBackgroundTask, status: runningTasks.contains(task) ? .running : .finished, seconds: 0, chat: chatKey, result: nil)
-            showModal(with: AIAssistantTaskModal(task: placeholder, retry: { [weak self] task in
-                self?.disposables.add(service.perform { $0.retryTask(id: task.id) }.start())
-            }, stopped: {}), for: window)
+            let placeholder = LocalAgentTask(id: task, title: widget.data.flatMap(AIAssistantActivityWidget.title) ?? L.aiAssistant.chatContentsBackgroundTask, status: runningTasks.contains(task) ? .running : .finished, seconds: 0, chat: chatKey, result: nil)
+            guard let modal = LoomScreens.controller(
+                "ai.task",
+                context: context,
+                state: ["initialTask": AIAssistantTaskLoomLibrary.value(for: placeholder)],
+                native: ["task": placeholder],
+                onResult: { [weak self] result in
+                    if let task = AIAssistantTaskLoomLibrary.task(from: result) {
+                        self?.disposables.add(service.perform { $0.retryTask(id: task.id) }.start())
+                    }
+                }
+            ) as? LoomModalController else {
+                completion(.failure(.notAllowed))
+                return true
+            }
+            showModal(with: modal, for: window)
             completion(.success("ok"))
             return true
         }
@@ -2421,7 +2765,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let turns = (params["turns"] as? NSNumber)?.intValue ?? 0
         let maxTurns = (params["max_turns"] as? NSNumber)?.intValue ?? 0
         let reason = (params["paused"] as? String) ?? (params["reason"] as? String)
-        let line = (status == "paused" ? strings().aiAssistantChatContentsPausedPrefix : "") + strings().aiAssistantChatContentsTurnProgressOther(turns, maxTurns) + (reason.map { " · " + $0 } ?? "")
+        let line = (status == "paused" ? L.aiAssistant.chatContentsPausedPrefix : "") + L.aiAssistant.chatContentsTurnProgress(turns, maxTurns) + (reason.map { " · " + $0 } ?? "")
         card.activity.apply(["type": "status", "text": line, "reset": true])
         let ended = (params["finished"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970
         switch status {
@@ -2513,25 +2857,42 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
     }
 
-    private func resumeTurns(_ resumes: [TurnResume], retry: Bool = true) {
+    private func resumeTurns(_ interrupted: [TurnResume]) {
+        for resume in interrupted { resumes[resume.turn] = resume }
+        recoverTurns()
+    }
+
+    private func recoverTurns() {
+        guard !listingTurns, !resumes.isEmpty, connection.isOnline, history.isStorageAvailable, !LocalAgentPasscodeGate.shared.isLocked else { return }
+        listingTurns = true
         let chat = chatKey
-        disposables.add((service.perform { $0.turns(chat: chat) } |> deliverOnMainQueue).start(next: { [weak self] listed in
-            self?.settleTurns(resumes, listed: listed)
-        }, error: { [weak self] _ in
-            guard let self else {
-                return
-            }
-            if retry {
-                Queue.mainQueue().after(3) { [weak self] in
-                    self?.resumeTurns(resumes, retry: false)
-                }
+        let born = generation
+        disposables.add((service.perform(account: accountPeerId.toInt64()) { $0.turns(chat: chat) } |> deliverOnMainQueue).start(next: { [weak self] listed in
+            guard let self, self.generation == born else { return }
+            self.listingTurns = false
+            self.settleTurns(listed: listed)
+        }, error: { [weak self] error in
+            guard let self, self.generation == born else { return }
+            self.listingTurns = false
+            if Self.canReconnect(error) {
+                Queue.mainQueue().after(3) { [weak self] in self?.recoverTurns() }
             } else {
-                self.settleTurns(resumes, listed: nil)
+                self.settleTurns(listed: nil)
             }
         }))
     }
 
-    private func settleTurns(_ resumes: [TurnResume], listed: [LocalAgentTurnInfo]?) {
+    private static func canReconnect(_ error: LocalAgentError) -> Bool {
+        switch error {
+        case .unavailable, .transport: return true
+        default: return error.isPasscodeLocked
+        }
+    }
+
+    private func settleTurns(listed: [LocalAgentTurnInfo]?) {
+        let resumes = Array(self.resumes.values)
+        self.resumes.removeAll()
+        defer { drainOutbox() }
         for resume in resumes {
             let decision = LocalAgentTurnRecovery.decide(turn: resume.turn, listed: listed)
             if decision == .reattach {
@@ -2541,9 +2902,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 let afterText = resume.shown.utf8.count
                 request({ client, onTranscript, onProgress, onDelta in
                     client.attach(turn: turn, afterText: afterText, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
-                }, resume: resume)
+                }, resume: resume, finished: resume.finished)
                 continue
             }
+            if decision == .settleDone { acknowledgeQueuedTurn(resume.turn) }
+            resume.finished?(nil)
             if let placeholder = resume.placeholder {
                 streaming.removeValue(forKey: placeholder)
                 removeRecords([placeholder])
@@ -2625,7 +2988,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         let chat = chatKey
         let service = self.service
-        return [ContextMenuItem(strings().aiAssistantChatContentsStopAgent(agentName(agent)), handler: { [weak self] in
+        return [ContextMenuItem(L.aiAssistant.chatContentsStopAgent(agentName(agent)), handler: { [weak self] in
             self?.disposables.add(service.perform { $0.cancelGroup(chatKey: chat, group: group, agent: agent) }.start())
         }, itemMode: .destruct, itemImage: MenuAnimation.menu_stop_poll.value)]
     }
@@ -2636,7 +2999,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let summary: Bool
     }
 
-    private func requestGroup(_ body: @escaping (LocalAgentClient, @escaping (LocalAgentGroupEvent) -> Void) -> Result<LocalAgentGroupResult, LocalAgentError>, transcript: ((String) -> Void)? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
+    private func requestGroup(_ body: @escaping (LocalAgentClient, @escaping (LocalAgentGroupEvent) -> Void) -> Result<LocalAgentGroupResult, LocalAgentError>, transcript: ((String) -> Void)? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
         guard checkStorage() else {
             finished?(AIAssistantChats.storageUnavailableText)
             return
@@ -2661,7 +3024,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 return
             }
             let more = replies.count - 1
-            let text = more > 0 ? firstReply + (strings().aiAssistantChatContentsMoreRepliesOther(more)) : firstReply
+            let text = more > 0 ? firstReply + (L.aiAssistant.chatContentsMoreReplies(more)) : firstReply
             self.onIncoming?(Incoming(unread: 0, text: text))
         }
         let token = nextStop
@@ -2701,6 +3064,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             done = true
             self.stops.removeValue(forKey: token)
+            self.completeDelivery(delivery)
             self.finishRequest()
             finished?(nil)
         }
@@ -2708,6 +3072,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             guard let self, !done, self.generation == born else {
                 return
             }
+            self.completeDelivery(delivery)
             switch event {
             case let .transcript(spoken):
                 if !spoken.isEmpty {
@@ -2818,6 +3183,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 close(key, nil)
             }
             open.removeAll()
+            self.completeDelivery(delivery)
             self.finishRequest()
             self.history.append(outgoing: false, text: "", widget: AIAssistantActivityWidget.stopped(start: Int32(startedAt), end: Int32(Date().timeIntervalSince1970), continueAfter: nil))
             self.kindPipe.putNext(())
@@ -2849,6 +3215,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 close(key, nil)
             }
             open.removeAll()
+            self.completeDelivery(delivery)
             self.finishRequest()
             self.publish()
             announce()
@@ -2872,6 +3239,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             open.removeAll()
             self.finishRequest()
+            if self.retryDelivery(delivery, error: error) { return }
             if error == .unavailable {
                 self.showOffline(after: asked)
             } else {
@@ -2883,14 +3251,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }))
     }
 
-    public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (Bool) -> Void) {
+    public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) {
         assert(Thread.isMainThread)
         if let preview = confirmation.preview, preview.needsImageMetadata {
             let authorized = LocalAgentPasscodeGate.shared.authorizationCheck()
             preview.prepareImageMetadata { [weak self] prepared in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, authorized(), self.history.isStorageAvailable else {
-                        completion(false)
+                        completion(.declined)
                         return
                     }
                     var updated = confirmation
@@ -2902,12 +3270,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         if confirmation.handsOff {
             guard let draft = confirmation.draft, draft.peer != nil else {
-                completion(false)
+                completion(.declined)
                 return
             }
             let stored = confirmation.preview.flatMap { history.appendIncoming(file: $0, caption: draft.text) }
             guard confirmation.preview == nil || stored != nil else {
-                completion(false)
+                completion(.declined)
                 return
             }
             let record = stored ?? history.append(outgoing: false, text: draft.text)
@@ -2917,54 +3285,257 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
             onIncoming?(Incoming())
             publish()
-            completion(true)
+            completion(.approved)
             return
         }
+        let asked = Date()
+        let approval = AIAssistantChatContents.approval(for: confirmation, asked: asked)
+        let expires = asked.addingTimeInterval(approval == nil ? AIAssistantChatContents.confirmationTimeout : LocalAgentApprovalWindow.lifetime)
         if let draft = confirmation.draft {
             let record = confirmation.preview.flatMap { history.appendIncoming(file: $0, caption: draft.text) } ?? history.append(outgoing: false, text: draft.text)
-            history.update(id: record.id) { $0.draft = AIAssistantRecord.Draft(chat: draft.chat, action: confirmation.actionTitle, state: .pending, peer: draft.peer) }
+            history.update(id: record.id) {
+                $0.draft = AIAssistantRecord.Draft(chat: draft.chat, action: confirmation.actionTitle, state: .pending, peer: draft.peer, tool: approval == nil ? nil : draft.tool, params: approval == nil ? nil : draft.params)
+                $0.approval = approval
+            }
             confirmations[record.id] = (confirmation, completion)
-            askRemotely(confirmation, record: record.id)
+            askRemotely(confirmation, record: record.id, expires: expires)
             onIncoming?(Incoming())
             kindPipe.putNext(())
             publish()
-            Queue.mainQueue().after(AIAssistantChatContents.confirmationTimeout) { [weak self] in
-                self?.resolveConfirmation(record.id, approved: false, state: .expired)
-            }
+            approvals.begin(record.id, deferrable: approval != nil, expires: expires)
             return
         }
         if let preview = confirmation.preview {
             _ = history.appendIncoming(file: preview, caption: "")
         }
         let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: AIAssistantConfirmWidget.html, width: 0, height: 0, data: AIAssistantConfirmWidget.data(confirmation, state: .pending)))
+        if let approval {
+            history.update(id: record.id) { $0.approval = approval }
+        }
         confirmations[record.id] = (confirmation, completion)
-        askRemotely(confirmation, record: record.id)
+        askRemotely(confirmation, record: record.id, expires: expires)
+        onIncoming?(Incoming(text: confirmation.title))
         kindPipe.putNext(())
         publish()
-        Queue.mainQueue().after(AIAssistantChatContents.confirmationTimeout) { [weak self] in
-            self?.resolveConfirmation(record.id, approved: false, state: .expired)
-        }
+        approvals.begin(record.id, deferrable: approval != nil, expires: expires)
     }
 
-    private func askRemotely(_ confirmation: LocalAgentConfirmation, record id: Int32) {
-        let pending = LocalAgentPendingConfirmation(confirmation, timeout: AIAssistantChatContents.confirmationTimeout)
+    static func approval(for confirmation: LocalAgentConfirmation, asked: Date) -> AIAssistantRecord.Approval? {
+        guard !confirmation.handsOff, confirmation.lockdownCategory == nil else {
+            return nil
+        }
+        let draft = confirmation.draft.flatMap { $0.peer != nil && $0.tool != nil && $0.params != nil ? $0 : nil }
+        guard confirmation.call != nil || draft != nil, confirmation.draft == nil || draft != nil else {
+            return nil
+        }
+        return AIAssistantRecord.Approval(call: draft == nil ? confirmation.call : nil, fingerprint: LocalAgentApprovalFingerprint(confirmation), asked: Int32(asked.timeIntervalSince1970), expires: Int32(asked.addingTimeInterval(LocalAgentApprovalWindow.lifetime).timeIntervalSince1970))
+    }
+
+    private func askRemotely(_ confirmation: LocalAgentConfirmation, record id: Int32, expires: Date) {
+        let pending = LocalAgentPendingConfirmation(confirmation, timeout: max(1, expires.timeIntervalSinceNow))
         guard pending.mayAskRemotely else { return }
-        remoteConfirmations[id] = pending
-        pending.observe { [weak self] outcome, source in
-            guard source == .bot else { return }
-            DispatchQueue.main.async {
-                self?.resolveConfirmation(id, approved: outcome == .approved, state: outcome == .approved ? .approved : (outcome == .expired ? .expired : .declined))
-            }
+        observeRemote(pending, record: id)
+        if history.records.first(where: { $0.id == id })?.approval != nil {
+            history.update(id: id) { $0.approval?.remote = pending.id }
         }
         LocalAgentRemoteConfirmation.start(pending)
     }
 
-    private func resolveConfirmation(_ id: Int32, approved: Bool, state: AIAssistantConfirmWidget.State) {
-        if let remote = remoteConfirmations.removeValue(forKey: id) {
-            remote.settle(approved ? .approved : (state == .expired ? .expired : .declined), from: .mac)
+    private func observeRemote(_ pending: LocalAgentPendingConfirmation, record id: Int32) {
+        remoteConfirmations[id] = pending
+        pending.observe { [weak self] outcome, source in
+            guard source == .bot else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch outcome {
+                case .approved:
+                    self.answerApproval(id, approved: true)
+                case .declined:
+                    self.answerApproval(id, approved: false)
+                case .expired, .deferred:
+                    if self.confirmations[id] != nil {
+                        self.resolveConfirmation(id, approved: false, state: .expired)
+                    }
+                }
+            }
+        }
+    }
+
+    private func answerApproval(_ id: Int32, approved: Bool) {
+        if confirmations[id] != nil {
+            resolveConfirmation(id, approved: approved, state: approved ? .approved : .declined)
+            return
+        }
+        guard approvals.phase(id) == .deferred, let record = history.records.first(where: { $0.id == id }) else {
+            return
+        }
+        if record.draft != nil {
+            if approved {
+                sendStoredDraft(id)
+            } else {
+                declineDraft(id)
+            }
+            return
+        }
+        settleDeferredCard(id, approved: approved)
+    }
+
+    private func approvalShortWaitPassed(_ id: Int32, deferred: Bool) {
+        guard deferred else {
+            resolveConfirmation(id, approved: false, state: .expired)
+            return
+        }
+        guard confirmations[id] != nil, let record = history.records.first(where: { $0.id == id }), let approval = record.approval else {
+            approvals.settle(id)
+            resolveConfirmation(id, approved: false, state: .expired)
+            return
         }
         guard let pending = confirmations.removeValue(forKey: id) else {
             return
+        }
+        if record.draft != nil {
+            history.update(id: id) { $0.draft?.direct = true }
+        } else {
+            updateActivity(id, data: AIAssistantConfirmWidget.data(pending.confirmation, state: .pending, expires: approval.expires))
+        }
+        let awaiting = LocalAgentAwaitingApproval(title: approval.fingerprint.title, expires: Date(timeIntervalSince1970: TimeInterval(approval.expires)))
+        if let call = pending.confirmation.call {
+            LocalAgentAmbientCall.shared.noteDeferred(call, awaiting)
+        }
+        bump(id)
+        publish()
+        pending.completion(.deferred)
+    }
+
+    private func approvalExpired(_ id: Int32) {
+        if confirmations[id] != nil {
+            resolveConfirmation(id, approved: false, state: .expired)
+            return
+        }
+        remoteConfirmations.removeValue(forKey: id)?.settle(.expired, from: .mac)
+        guard let record = history.records.first(where: { $0.id == id }) else {
+            return
+        }
+        history.update(id: id) {
+            $0.approval = nil
+            if $0.draft?.state == .pending {
+                $0.draft?.state = .expired
+            }
+        }
+        if record.draft == nil, let fingerprint = record.approval?.fingerprint {
+            updateActivity(id, data: AIAssistantConfirmWidget.data(LocalAgentConfirmation(title: fingerprint.title, text: fingerprint.text, actionTitle: fingerprint.action), state: .expired))
+        }
+        bump(id)
+        publish()
+    }
+
+    private func settleDeferredCard(_ id: Int32, approved: Bool) {
+        guard let record = history.records.first(where: { $0.id == id }), let approval = record.approval, approvals.settle(id) != nil else {
+            return
+        }
+        remoteConfirmations.removeValue(forKey: id)?.settle(approved ? .approved : .declined, from: .mac)
+        let fingerprint = approval.fingerprint
+        history.update(id: id) { $0.approval = nil }
+        updateActivity(id, data: AIAssistantConfirmWidget.data(LocalAgentConfirmation(title: fingerprint.title, text: fingerprint.text, actionTitle: fingerprint.action), state: approved ? .approved : .declined))
+        bump(id)
+        publish()
+        let answered = Date()
+        let asked = Date(timeIntervalSince1970: TimeInterval(approval.asked))
+        guard approved else {
+            notifyAgent(LocalAgentApprovalNote.declined(fingerprint.title, at: answered, asked: asked))
+            return
+        }
+        guard let call = approval.call, let context = chats?.context else {
+            notifyAgent(LocalAgentApprovalNote.approved(fingerprint.title, at: answered, asked: asked, result: .failure(.failed("Telegram couldn't find the approved request"))))
+            return
+        }
+        LocalAgentActionService.shared.performApproved(call, approved: fingerprint, context: context) { [weak self] result in
+            self?.notifyAgent(LocalAgentApprovalNote.approved(fingerprint.title, at: answered, asked: asked, result: result))
+        }
+    }
+
+    private func settleDeferredDraft(_ id: Int32, approved: Bool, failure: String?) {
+        guard let approval = history.records.first(where: { $0.id == id })?.approval, approvals.settle(id) != nil else {
+            return
+        }
+        remoteConfirmations.removeValue(forKey: id)?.settle(approved ? .approved : .declined, from: .mac)
+        history.update(id: id) { $0.approval = nil }
+        let asked = Date(timeIntervalSince1970: TimeInterval(approval.asked))
+        let title = approval.fingerprint.title
+        if approved {
+            notifyAgent(LocalAgentApprovalNote.approved(title, at: Date(), asked: asked, result: failure.map { .failure(.failed($0)) } ?? .success(["sent": true])))
+        } else {
+            notifyAgent(LocalAgentApprovalNote.declined(title, at: Date(), asked: asked))
+        }
+    }
+
+    private func notifyAgent(_ note: String) {
+        guard !isAnswering else {
+            approvalNotes.append(note)
+            return
+        }
+        ask(note, own: "", after: (history.records.last?.id ?? 0) + 1, withScreen: false)
+    }
+
+    private func flushApprovalNotes() {
+        guard !isAnswering, !approvalNotes.isEmpty else {
+            return
+        }
+        notifyAgent(approvalNotes.removeFirst())
+    }
+
+    private func restoreApprovals() {
+        let now = Date()
+        for record in history.records {
+            guard let approval = record.approval else {
+                if record.draft == nil, record.widget?.html == AIAssistantConfirmWidget.html, AIAssistantConfirmWidget.state(record.widget?.data) == .pending {
+                    let expired = AIAssistantConfirmWidget.expired(record.widget?.data)
+                    history.update(id: record.id) { $0.widget?.data = expired }
+                }
+                continue
+            }
+            let pending = record.draft.map { $0.state == .pending } ?? (AIAssistantConfirmWidget.state(record.widget?.data) == .pending)
+            let expires = Date(timeIntervalSince1970: TimeInterval(approval.expires))
+            guard pending, approvals.restore(record.id, expires: expires) else {
+                let expired = AIAssistantConfirmWidget.expired(record.widget?.data)
+                history.update(id: record.id) {
+                    $0.approval = nil
+                    if $0.draft?.state == .pending {
+                        $0.draft?.state = .expired
+                    }
+                    if $0.draft == nil {
+                        $0.widget?.data = expired
+                    }
+                }
+                continue
+            }
+            let confirmation = LocalAgentConfirmation(title: approval.fingerprint.title, text: approval.fingerprint.text, actionTitle: approval.fingerprint.action)
+            if record.draft != nil {
+                history.update(id: record.id) { $0.draft?.direct = true }
+            } else {
+                history.update(id: record.id) { $0.widget?.data = AIAssistantConfirmWidget.data(confirmation, state: .pending, expires: approval.expires) }
+            }
+            if let remote = approval.remote, let draft = record.draft {
+                var asked = confirmation
+                asked.draft = LocalAgentConfirmation.Draft(chat: draft.chat, text: record.text, peer: draft.peer, tool: draft.tool, params: draft.params)
+                let pending = LocalAgentPendingConfirmation(asked, timeout: max(1, expires.timeIntervalSince(now)), now: now, id: remote)
+                observeRemote(pending, record: record.id)
+                LocalAgentRemoteConfirmation.resume(pending)
+            }
+        }
+    }
+
+    private func resolveConfirmation(_ id: Int32, approved: Bool, state: AIAssistantConfirmWidget.State) {
+        let outcome: LocalAgentPendingConfirmation.Outcome = approved ? .approved : (state == .expired ? .expired : .declined)
+        if let remote = remoteConfirmations.removeValue(forKey: id) {
+            remote.settle(outcome, from: .mac)
+        }
+        guard let pending = confirmations.removeValue(forKey: id) else {
+            return
+        }
+        approvals.settle(id)
+        if history.records.first(where: { $0.id == id })?.approval != nil {
+            history.update(id: id) { $0.approval = nil }
         }
         if pending.confirmation.draft != nil {
             let draftState: AIAssistantRecord.Draft.State
@@ -2979,12 +3550,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             history.update(id: id) { $0.draft?.state = draftState }
             bump(id)
             publish()
-            pending.completion(approved)
+            pending.completion(outcome)
             return
         }
         updateActivity(id, data: AIAssistantConfirmWidget.data(pending.confirmation, state: state))
         publish()
-        pending.completion(approved)
+        pending.completion(outcome)
     }
 
     private func widgetAsk(_ text: String?, from record: Int32) -> Result<String?, ChatCustomWidgetRequestError> {
@@ -2995,19 +3566,18 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         if let last = widgetAsks[record], now.timeIntervalSince(last) < AIAssistantChatContents.widgetAskInterval {
             return .failure(.failed)
         }
-        guard compactingId == nil, pending == 0 else {
-            return .failure(.failed)
-        }
         widgetAsks[record] = now
         return sendText(text, typed: "") == nil ? .failure(.failed) : .success("sent")
     }
 
     var isEmpty: Bool {
-        return history.records.isEmpty
+        return draft.available && draft.state.isEmpty && history.records.isEmpty
     }
 
     var releaseHolds: AIAssistantChatHolds {
         var holds = history.releaseHolds
+        if draft.dirty { holds.insert(.unsaved) }
+        if outbox.first != nil || restoringTurns { holds.insert(.working) }
         if viewers > 0 || parkedViewers > 0 {
             holds.insert(.viewed)
         }
@@ -3035,7 +3605,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     var isBlank: Bool {
-        return attachment == nil && history.isBlank
+        return attachment == nil && draft.available && draft.state.isEmpty && history.isBlank
     }
 
     var holdsCopyKeptAside: Bool {
@@ -3122,7 +3692,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             self.bump(id)
             self.schedulePublish()
             if let window = self.chats?.context.window {
-                showModalText(for: window, text: error.isEmpty ? strings().aiAssistantChatContentsCouldNotSend(target.displayTitle) : error)
+                showModalText(for: window, text: error.isEmpty ? L.aiAssistant.chatContentsCouldNotSend(target.displayTitle) : error)
             }
         }, completed: { [weak self] in
             guard let self else {
@@ -3222,15 +3792,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         let used = history.records.compactMap { $0.quote?.namespace == AIAssistantRecord.Quote.selectionNamespace ? $0.quote?.id : nil }.max() ?? 0
         selectionQuotes = max(selectionQuotes, used) + 1
-        let count = strings().aiAssistantChatContentsSelectedMessagesOther(messages.count)
+        let count = L.aiAssistant.chatContentsSelectedMessages(messages.count)
         return AIAssistantRecord.Quote(peer: peer.id.toInt64(), namespace: AIAssistantRecord.Quote.selectionNamespace, id: selectionQuotes, chat: chat, author: AIAssistantChatContents.multiReplyTitle, text: count, messages: AIAssistantRecord.Quote.selectionTranscript(selected))
     }
 
-    static let multiReplyTitle = strings().aiAssistantChatContentsMultiReply
-
-    public func replyPanelTitle(_ id: MessageId) -> String? {
-        return id.namespace == AIAssistantRecord.Quote.selectionNamespace ? AIAssistantChatContents.multiReplyTitle : nil
-    }
+    static let multiReplyTitle = L.aiAssistant.chatContentsMultiReply
 
     public func dropSelection() {
         guard let quote = pendingQuote, quote.namespace == AIAssistantRecord.Quote.selectionNamespace else {
@@ -3316,70 +3882,301 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return true
     }
 
-    private func sendText(_ text: String, typed: String? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil) -> MessageId? {
-        guard checkStorage() else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return nil
-        }
-        if let quote, quote.namespace == AIAssistantRecord.Quote.selectionNamespace, let clear = clearSelection, clear.id == quote.id {
-            clearSelection = nil
-            clear.run()
-        }
+    private func handleLocalCommand(_ trimmed: String) -> Bool {
         if let command = attachment?.commands.first(where: { "/" + $0.text == trimmed.lowercased() }) {
             history.append(outgoing: true, text: trimmed)
             publish()
             command.run()
-            return nil
+            return true
         }
         if AIAssistantChatContents.resetCommands.contains(trimmed.lowercased()) {
             clearHistory()
             chats?.resetTitle(conversationId)
-            appendIncoming(strings().aiAssistantChatContentsNewConversation)
-            return nil
+            appendIncoming(L.aiAssistant.chatContentsNewConversation)
+            return true
         }
         if AIAssistantChatContents.helpCommands.contains(trimmed.lowercased()) {
             appendIncoming(AIAssistantChatContents.helpText)
-            return nil
+            return true
         }
         if AIAssistantChatContents.compactCommands.contains(trimmed.lowercased()) {
             compact(manual: true)
-            return nil
+            return true
         }
+        let plan = AIAssistantPlan.command(trimmed)
+        if group == nil, plan.matched, plan.task.isEmpty {
+            planMode = true
+            return true
+        }
+        return false
+    }
+
+    private func sendText(_ text: String, typed: String? = nil, replyTo: Int32? = nil, quote: AIAssistantRecord.Quote? = nil) -> MessageId? {
+        guard checkStorage() else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !handleLocalCommand(trimmed) else { return nil }
+        return enqueue([(trimmed, nil)], typed: typed, replyTo: replyTo, quote: quote).first.map { messageId($0.id) }
+    }
+
+    private func enqueue(_ items: [(String, AIAssistantRecord.ComposerFile?)], typed: String?, replyTo: Int32?, quote: AIAssistantRecord.Quote?, composerRevision: UUID? = nil) -> [AIAssistantRecord] {
+        let planning = group == nil && planMode && items.first?.1 == nil && items.first?.0.hasPrefix("/") == false
+        let records = outbox.enqueue(items, typed: typed, plan: planning, replyTo: replyTo, quote: quote, composerRevision: composerRevision)
+        guard let first = records.first else {
+            if let window = window() { showModalText(for: window, text: AIAssistantChats.storageUnavailableText) }
+            return []
+        }
+        if planning { planMode = false }
+        if let quote, quote.namespace == AIAssistantRecord.Quote.selectionNamespace, let clear = clearSelection, clear.id == quote.id {
+            clearSelection = nil
+            clear.run()
+        }
+        if !isMotionLab {
+            chats?.touched(conversationId, text: first.text.isEmpty ? first.delivery?.file?.name ?? "" : first.text)
+        }
+        publish()
+        Queue.mainQueue().async { [weak self] in self?.drainOutbox() }
+        return records
+    }
+
+    private func drainOutbox() {
+        guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, outbox.active == nil,
+              connection.isOnline || isMotionLab, history.isStorageAvailable, let head = outbox.first else { return }
+        if let changed = outbox.queued.first(where: { $0.delivery?.native?.change != nil }), let native = changed.delivery?.native {
+            if let turn = native.turn, let change = native.change {
+                applyNativeChange(changed.id, turn: turn, change: change)
+            } else {
+                offerToDictator(changed, after: native.after)
+            }
+            return
+        }
+        guard compactingId == nil else { return }
+        if pending > 0 {
+            guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
+                  stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value else { return }
+            if chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false, let offer = outbox.nextNativeOffer(after: parent) {
+                offerToDictator(offer.record, after: offer.after)
+            }
+            return
+        }
+        guard fileRetry != head.token else { return }
+        if head.attempted, group == nil, attachment?.turnHandler == nil, !isMotionLab {
+            checkingDelivery = true
+            let chat = chatKey
+            disposables.add((service.perform(account: accountPeerId.toInt64()) { $0.turns(chat: chat) } |> deliverOnMainQueue).start(next: { [weak self] listed in
+                guard let self else { return }
+                self.checkingDelivery = false
+                guard self.outbox.first?.token == head.token else {
+                    self.drainOutbox()
+                    return
+                }
+                if let known = listed.first(where: { $0.clientTurn == head.token }) {
+                    if known.state == "queued", head.native != nil {
+                        self.updateNativeTurn(head.token, turn: known.id)
+                        self.scheduleDeliveryRetry()
+                    } else {
+                        self.adoptTurn(known, token: head.token)
+                    }
+                } else if let record = self.history.records.first(where: { $0.delivery?.token == head.token }), let native = record.delivery?.native {
+                    self.offerToDictator(record, after: native.after)
+                } else {
+                    self.beginDelivery()
+                }
+            }, error: { [weak self] _ in
+                self?.checkingDelivery = false
+                self?.scheduleDeliveryRetry()
+            }))
+        } else {
+            beginDelivery()
+        }
+    }
+
+    private func updateNativeTurn(_ token: String, turn: String) {
+        guard let record = history.records.first(where: { $0.delivery?.token == token }), record.delivery?.native?.turn != turn else { return }
+        history.update(id: record.id) { $0.delivery?.native?.turn = turn }
+        history.flush()
+    }
+
+    private func adoptTurn(_ turn: LocalAgentTurnInfo, token: String) {
+        if turn.delivered == "message" {
+            completeDelivery(token)
+            acknowledgeQueuedTurn(turn.id)
+            return
+        }
+        guard outbox.claim(token) else { return }
+        request({ client, onTranscript, onProgress, onDelta in
+            client.attach(turn: turn.id, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
+        }, resume: TurnResume(turn: turn.id, activity: nil, placeholder: nil, started: nil), delivery: token)
+    }
+
+    private func acknowledgeQueuedTurn(_ id: String) {
+        history.flush()
+        guard !history.hasUnsavedRecords else { return }
+        let chat = chatKey
+        disposables.add(service.perform(account: accountPeerId.toInt64()) { $0.acknowledgeQueuedTurn(chat: chat, turn: id) }.start())
+    }
+
+    private func offerToDictator(_ record: AIAssistantRecord, after: String) {
+        guard let delivery = record.delivery else { return }
+        if delivery.native == nil {
+            history.update(id: record.id) {
+                $0.delivery?.attempted = true
+                $0.delivery?.native = .init(after: after)
+            }
+        }
+        history.flush()
+        guard !history.hasUnsavedRecords else {
+            scheduleDeliveryRetry()
+            return
+        }
+        let chat = chatKey
+        let title = conversationTitle
+        let agent = self.agent
+        let prefix = (record.quote?.context ?? "") + replyPrefix(record.replyTo)
+        let past = history.turns(before: record.id, skip: Self.isProgress)
+        let screen = attachment == nil ? screenContext : nil
+        let attached = attachedContext() + (protectedChat?.agentScope ?? companionPeer.map(Self.chatScope) ?? "")
+        checkingDelivery = true
+        disposables.add((service.perform(account: accountPeerId.toInt64()) { client in
+            let suffix = attached + (screen?().map { Self.floatingContext($0) } ?? "")
+            return client.queueTurn(chat: chat, after: after, clientTurn: delivery.token, text: record.text, own: delivery.typed ?? record.text, prefix: prefix, suffix: suffix, agent: agent, history: past, title: title)
+        } |> deliverOnMainQueue).start(next: { [weak self] turn in
+            guard let self else { return }
+            self.checkingDelivery = false
+            if let turn {
+                self.updateNativeTurn(delivery.token, turn: turn.id)
+            } else {
+                self.returnToLocalQueue(record.id)
+            }
+            self.drainOutbox()
+        }, error: { [weak self] _ in
+            self?.checkingDelivery = false
+            self?.scheduleDeliveryRetry()
+        }))
+    }
+
+    private func returnToLocalQueue(_ id: Int32) {
+        if let change = history.records.first(where: { $0.id == id })?.delivery?.native?.change {
+            outbox.resolveChange(id, change: change, applied: true)
+        }
+        history.update(id: id) { $0.delivery?.native = nil }
+        history.flush()
+        bump(id)
+        publish()
+    }
+
+    private func applyNativeChange(_ id: Int32, turn: String, change: AIAssistantRecord.Delivery.Change) {
+        let chat = chatKey
+        checkingDelivery = true
+        disposables.add((service.perform(account: accountPeerId.toInt64()) { client in
+            client.changeQueuedTurn(chat: chat, turn: turn, revision: change.revision, text: change.text)
+        } |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self else { return }
+            self.checkingDelivery = false
+            switch result {
+            case .applied:
+                self.outbox.resolveChange(id, change: change, applied: true)
+            case .missing:
+                self.returnToLocalQueue(id)
+            case .started:
+                self.outbox.resolveChange(id, change: change, applied: false)
+                self.appendIncoming(L.aiAssistant.chatContentsAlreadySent)
+            }
+            self.bump(id)
+            self.publish()
+            self.drainOutbox()
+        }, error: { [weak self] _ in
+            self?.checkingDelivery = false
+            self?.scheduleDeliveryRetry()
+        }))
+    }
+
+    private func beginDelivery() {
+        guard history.isStorageAvailable else { return }
+        guard let head = outbox.first else { return }
+        let waiting = history.records.filter { $0.delivery?.token == head.token }.map(\.id)
+        let batch = outbox.begin(online: connection.isOnline || isMotionLab, compacting: compactingId != nil, pending: pending)
+        guard let first = batch.first, let delivery = first.delivery else {
+            if history.hasUnsavedRecords { scheduleDeliveryRetry() }
+            return
+        }
+        forgetRecordState(Set(waiting).subtracting(batch.map(\.id)))
+        for record in batch { bump(record.id) }
+        if delivery.file == nil {
+            deliverText(first, delivery: delivery)
+        } else {
+            prepareFiles(batch, token: delivery.token)
+        }
+    }
+
+    private func completeDelivery(_ token: String?) {
+        guard let token else { return }
+        let records = history.records.filter { $0.delivery?.token == token }
+        guard !records.isEmpty else { return }
+        if failedFile == token { failedFile = nil }
+        outbox.finish(token)
+        for record in records {
+            bump(record.id)
+            discardComposerFile(record.delivery?.file)
+        }
+        publish()
+        Queue.mainQueue().async { [weak self] in self?.drainOutbox() }
+    }
+
+    private func scheduleDeliveryRetry() {
+        guard !deliveryRetryScheduled else { return }
+        deliveryRetryScheduled = true
+        Queue.mainQueue().after(3) { [weak self] in
+            self?.deliveryRetryScheduled = false
+            self?.drainOutbox()
+        }
+    }
+
+    private func retryDelivery(_ token: String?, error: LocalAgentError) -> Bool {
+        guard let token, outbox.active == token else { return false }
+        if !Self.canReconnect(error), history.isStorageAvailable {
+            completeDelivery(token)
+            return false
+        }
+        for record in history.records where record.delivery?.token == token { bump(record.id) }
+        outbox.release(token)
+        scheduleDeliveryRetry()
+        publish()
+        return true
+    }
+
+    private func deliverText(_ record: AIAssistantRecord, delivery: AIAssistantRecord.Delivery) {
+        let trimmed = record.text
+        let typed = delivery.typed
+        let replyTo = record.replyTo
+        let quote = record.quote
         if group == nil, let chatPeer, let names = chats?.chatAgentNames(chatPeer), !names.isEmpty {
             if let target = AIAssistantChatAgents.kickTarget(trimmed), let agentId = AIAssistantChatAgents.match(target, agents: names) {
-                let record = history.append(outgoing: true, text: trimmed)
                 publish()
+                completeDelivery(delivery.token)
                 confirmKick(agentId, from: chatPeer)
-                return messageId(record.id)
+                return
             }
             if let addressed = AIAssistantChatAgents.addressed(trimmed, agents: names) {
-                let record = history.append(outgoing: true, text: trimmed, replyTo: replyTo, quote: quote)
                 if !isMotionLab {
                     chats?.touched(conversationId, text: trimmed)
                 }
                 publish()
-                askAgent(addressed.agent, text: (quote?.context ?? "") + replyPrefix(replyTo) + trimmed, own: typed ?? trimmed, after: record.id)
-                return messageId(record.id)
+                askAgent(addressed.agent, text: (quote?.context ?? "") + replyPrefix(replyTo) + trimmed, own: typed ?? trimmed, after: record.id, delivery: delivery.token)
+                return
             }
         }
         let planCommand = AIAssistantPlan.command(trimmed)
-        if planCommand.matched, group == nil, planCommand.task.isEmpty {
-            planMode = true
-            return nil
-        }
         if AIAssistantChatContents.retryCommands.contains(trimmed.lowercased()), failedPrompt == nil, hasRecoverableRequest {
+            completeDelivery(delivery.token)
             recoverSavedRequest()
-            return nil
+            return
         }
         if AIAssistantChatContents.retryCommands.contains(trimmed.lowercased()), let prompt = failedPrompt {
-            let record = history.append(outgoing: true, text: trimmed)
-            publish()
+            completeDelivery(delivery.token)
             runPrompt(prompt)
-            return messageId(record.id)
+            return
         }
-        let record = history.append(outgoing: true, text: trimmed, replyTo: replyTo, quote: quote)
-        let planning = group == nil && (planCommand.matched || (planMode && !trimmed.hasPrefix("/")))
+        let planning = group == nil && (planCommand.matched || delivery.plan)
         let task = planCommand.matched ? planCommand.task : trimmed
         let own = typed ?? task
         let question = (quote?.context ?? "") + replyPrefix(replyTo) + task
@@ -3392,28 +4189,27 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             appendIncoming(protectedChat.notice)
         }
         if planning {
-            planMode = false
-            ask(question, own: own, after: record.id, plan: true)
+            ask(question, own: own, after: record.id, plan: true, delivery: delivery.token)
         } else if trimmed.hasPrefix("/") {
             let chat = chatKey
             let agent = self.agent
             let loopCommand = trimmed.lowercased().hasPrefix("/loop")
             disposables.add((service.perform { $0.command(trimmed, chatKey: chat, agent: agent) } |> deliverOnMainQueue).start(next: { [weak self] reply in
                 if let reply {
+                    self?.completeDelivery(delivery.token)
                     self?.appendIncoming(reply)
                     if loopCommand {
                         self?.refreshLoops()
                     }
                 } else {
-                    self?.ask(question, own: own, after: record.id)
+                    self?.ask(question, own: own, after: record.id, delivery: delivery.token)
                 }
             }, error: { [weak self] _ in
-                self?.ask(question, own: own, after: record.id)
+                self?.ask(question, own: own, after: record.id, delivery: delivery.token)
             }))
         } else {
-            ask(question, own: own, after: record.id, continuable: true)
+            ask(question, own: own, after: record.id, continuable: true, delivery: delivery.token)
         }
-        return messageId(record.id)
     }
 
     public var screenContext: (() -> String?)?
@@ -3426,7 +4222,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return "\n\n[Asked from the floating assistant, which sits over the Telegram app. Assume the request is about what is on screen right now unless it clearly is not: the open chat, screen or modal below. Words like this, here, him, her, them, it, reply, answer, summarize, translate or send refer to it. Results the user wants delivered (messages, files, photos, polls) go into the open chat with the telegram tools (send_message, send_file and the like, using its id), not into this assistant conversation, unless they ask for them here. Telegram shows the user a confirmation card in this conversation before anything is sent as them, so act directly instead of asking first. On screen now: \(screen)]"
     }
 
-    private func ask(_ text: String, own: String? = nil, after id: Int32, withScreen: Bool = true, plan: Bool = false, continuable: Bool = false, finished: ((String?) -> Void)? = nil) {
+    private func ask(_ text: String, own: String? = nil, after id: Int32, withScreen: Bool = true, plan: Bool = false, continuable: Bool = false, delivery: String? = nil, finished: ((String?) -> Void)? = nil) {
         let chat = chatKey
         let title = conversationTitle
         let agent = self.agent
@@ -3439,7 +4235,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             requestGroup({ client, onEvent in
                 let context = screen?().map { AIAssistantChatContents.floatingContext($0) } ?? ""
                 return client.streamGroup(chatKey: chat, group: group, text: text + attached + context, own: own, history: groupPast, replyTo: replyTo, title: title, onEvent: onEvent)
-            }, finished: finished)
+            }, delivery: delivery, finished: finished)
             return
         }
         var done = finished
@@ -3453,13 +4249,19 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 finished?(reply)
             }
         }
+        if let turnHandler = attachment?.turnHandler {
+            request({ _, _, _, _ in
+                .success("")
+            }, customTurn: (text, turnHandler), continueAfter: continuable && !plan ? id : nil, delivery: delivery, finished: done)
+            return
+        }
         request({ client, onTranscript, onProgress, onDelta in
             let context = screen?().map { AIAssistantChatContents.floatingContext($0) } ?? ""
             return client.stream(chatKey: chat, text: text + attached + context, own: own, agent: agent, history: past, title: title, plan: plan, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
-        }, continueAfter: continuable && !plan ? id : nil, finished: done)
+        }, continueAfter: continuable && !plan ? id : nil, delivery: delivery, finished: done)
     }
 
-    private func askAgent(_ agentId: Int, text: String, own: String, after id: Int32) {
+    private func askAgent(_ agentId: Int, text: String, own: String, after id: Int32, delivery: String? = nil) {
         let chat = chatKey
         let title = conversationTitle
         let past = history.turns(before: id, skip: AIAssistantChatContents.isProgress)
@@ -3468,23 +4270,23 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         request({ client, onTranscript, onProgress, onDelta in
             let context = screen?().map { AIAssistantChatContents.floatingContext($0) } ?? ""
             return client.stream(chatKey: chat, text: text + attached + context, own: own, agent: agentId, history: past, title: title, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
-        }, replyAgent: agentId, finished: { [weak self] _ in
+        }, replyAgent: agentId, delivery: delivery, finished: { [weak self] _ in
             self?.chats?.loadHooks()
         })
     }
 
     private func confirmKick(_ agentId: Int, from chat: Int64) {
         let name = agentName(agentId)
-        let place = companion?.displayTitle ?? strings().aiAssistantChatContentsThisChat
+        let place = companion?.displayTitle ?? L.aiAssistant.chatContentsThisChat
         guard let window = window() ?? floatingWindow else {
             return
         }
-        verifyAlert(for: window, header: strings().aiAssistantChatContentsRemoveAgentTitle(name), information: strings().aiAssistantChatContentsRemoveAgentInfo(name, place), ok: strings().aiAssistantChatContentsRemove, successHandler: { [weak self] _ in
+        verifyAlert(for: window, header: L.aiAssistant.chatContentsRemoveAgentTitle(name), information: L.aiAssistant.chatContentsRemoveAgentInfo(name, place), ok: L.aiAssistant.chatContentsRemove, successHandler: { [weak self] _ in
             self?.chats?.removeAgent(agentId, fromChat: chat) { error in
                 if let error {
                     self?.appendError(error)
                 } else {
-                    self?.appendIncoming(strings().aiAssistantChatContentsAgentRemoved(name, place))
+                    self?.appendIncoming(L.aiAssistant.chatContentsAgentRemoved(name, place))
                 }
             }
         })
@@ -3528,7 +4330,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         var destination = accountPeer.displayTitle
         if let phone = (accountPeer as? TelegramUser)?.phone, !phone.isEmpty { destination += " (\(phone))" }
         let authorized = LocalAgentPasscodeGate.shared.authorizationCheck()
-        verifyAlert(for: window, header: strings().aiAssistantChatContentsRecoverRequestTitle, information: strings().aiAssistantChatContentsRecoverRequestInfo(destination), ok: strings().aiAssistantChatContentsRecover, successHandler: { [weak self] _ in
+        verifyAlert(for: window, header: L.aiAssistant.chatContentsRecoverRequestTitle, information: L.aiAssistant.chatContentsRecoverRequestInfo(destination), ok: L.aiAssistant.chatContentsRecover, successHandler: { [weak self] _ in
             guard let self, authorized(), self.checkStorage() else { return }
             do {
                 if let prompt = try AIAssistantEncryptedStorage.recoverLegacyPrompt(self.failedPromptKey, to: self.history.directory.appendingPathComponent("failed-prompt.txt"), confirmed: true) {
@@ -3567,7 +4369,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             if let last = self?.history.records.last, AIAssistantStatusWidget.card(last) != nil {
                 return
             }
-            self?.appendIncoming(strings().aiAssistantChatContentsRequestKept)
+            self?.appendIncoming(L.aiAssistant.chatContentsRequestKept)
         }
         if let group {
             let groupPast = history.groupTurns(skip: AIAssistantChatContents.isProgress)
@@ -3590,7 +4392,121 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return history.records.first(where: { $0.id == replyTo })?.agent
     }
 
-    private func sendVoice(_ file: TelegramMediaFile, caption: String) -> MessageId? {
+    private func snapshotMedia(_ media: Media, reusing previous: [AIAssistantRecord.ComposerFile] = []) -> AIAssistantRecord.ComposerFile? {
+        let attachment = Self.attachment(media)?.1
+        guard attachment != nil || Self.structured(media) != nil else {
+            appendError(L.aiAssistant.chatContentsUnsupportedAttachment)
+            return nil
+        }
+        if !previous.isEmpty {
+            let encoder = PostboxEncoder()
+            encoder.encodeRootObject(media)
+            let data = encoder.makeData()
+            if let existing = previous.first(where: { $0.media == data }) { return existing }
+        }
+        let name = attachment?.name ?? Self.stagedFile(media)?.name ?? ""
+        let file = ChatCustomStagedFile(id: 0, url: URL(fileURLWithPath: NSTemporaryDirectory()), isImage: media is TelegramMediaImage, name: name, size: attachment?.size ?? 0, media: media)
+        guard let source = snapshot(file) else {
+            appendError(L.aiAssistant.chatContentsCouldNotReadFile(name))
+            return nil
+        }
+        return source
+    }
+
+    private func enqueueMedia(_ items: [(media: Media, caption: String)], replyTo: Int32?) -> [MessageId?] {
+        guard checkStorage() else { return items.map { _ in nil } }
+        var files: [(String, AIAssistantRecord.ComposerFile?)] = []
+        for item in items {
+            guard let source = snapshotMedia(item.media) else {
+                files.forEach { discardComposerFile($0.1) }
+                return items.map { _ in nil }
+            }
+            files.append((item.caption, source))
+        }
+        let records = enqueue(files, typed: nil, replyTo: replyTo, quote: nil)
+        guard !records.isEmpty else {
+            files.forEach { discardComposerFile($0.1) }
+            return items.map { _ in nil }
+        }
+        return records.map { messageId($0.id) }
+    }
+
+    private func fileDeliveryFailed(_ token: String, message: String) {
+        guard outbox.active == token else { return }
+        for record in history.records where record.delivery?.token == token { bump(record.id) }
+        outbox.release(token)
+        publish()
+        if failedFile != token {
+            failedFile = token
+            appendError(message)
+        }
+        fileRetry = token
+        Queue.mainQueue().after(30) { [weak self] in
+            guard let self, self.fileRetry == token else { return }
+            self.fileRetry = nil
+            self.drainOutbox()
+        }
+    }
+
+    private func canDeliverFiles(_ token: String) -> Bool {
+        guard outbox.active == token else { return false }
+        guard history.isStorageAvailable, !LocalAgentPasscodeGate.shared.isLocked else {
+            outbox.release(token)
+            return false
+        }
+        return true
+    }
+
+    private func prepareFiles(_ batch: [AIAssistantRecord], token: String) {
+        let files = batch.compactMap { record in record.delivery?.file.map { (record, stagedFile($0, id: Int(record.id))) } }
+        ImageDecodeClient.synchronousQueue.async { [weak self] in
+            var images: [Int: CGImage] = [:]
+            for (_, file) in files where file.media == nil && file.isImage && file.url.pathExtension.lowercased() != "gif" {
+                if let data = try? Data(contentsOf: file.url), let image = isolatedCGImage(data: data) { images[file.id] = image }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.canDeliverFiles(token) else { return }
+                var items: [(media: Media, record: AIAssistantRecord)] = []
+                for (record, file) in files {
+                    guard let media = file.media ?? self.stagedMedia(file, decodedImage: images[file.id]) else {
+                        self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsCouldNotReadFile(file.name))
+                        return
+                    }
+                    if let voice = media as? TelegramMediaFile, voice.isVoice, files.count == 1 {
+                        self.deliverVoice(voice, record: record, token: token)
+                        return
+                    }
+                    items.append((media, record))
+                }
+                self.deliverAttachments(items, token: token)
+            }
+        }
+    }
+
+    private func loadQueuedMedia(_ media: Media, resource: MediaResource, source: AIAssistantRecord.ComposerFile?) -> Signal<Data?, NoError> {
+        if let saved = savedMedia(source) { return saved }
+        let mediaBox = postbox.mediaBox
+        let load = mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)
+        let fetch: Signal<FetchResourceSourceType, FetchResourceError>? = resource is LocalFileMediaResource || resource is AIAssistantMediaResource ? nil : fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: AnyMediaReference.standalone(media: media).resourceReference(resource))
+        let content = Signal<Data?, NoError> { subscriber in
+            let fetching = fetch?.start(error: { _ in
+                subscriber.putNext(nil)
+                subscriber.putCompletion()
+            })
+            let loading = load.start(next: { result in
+                let reader = result.reader()
+                subscriber.putNext(reader.flatMap { $0.contentSize <= Int64(LocalAgentUpload.maximumBytes) ? $0.readAll() : nil })
+                subscriber.putCompletion()
+            })
+            return ActionDisposable {
+                fetching?.dispose()
+                loading.dispose()
+            }
+        }
+        return content |> take(1) |> timeout(Self.attachmentLoadTimeout, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+    }
+
+    private func deliverVoice(_ file: TelegramMediaFile, record: AIAssistantRecord, token: String) {
         var duration = 0
         var waveform: Data?
         for attribute in file.attributes {
@@ -3600,7 +4516,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             }
         }
         let placeholder = AIAssistantRecord.Voice(fileName: "", duration: duration, waveform: waveform, size: file.size ?? 0)
-        let record = history.append(outgoing: true, text: caption, voice: placeholder)
+        let caption = record.text
+        history.update(id: record.id) {
+            if $0.voice?.fileName.isEmpty != false { $0.voice = placeholder }
+        }
         if !isMotionLab {
             chats?.touched(conversationId, text: caption)
         }
@@ -3610,19 +4529,19 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let agent = self.agent
         let recordId = record.id
         sendingVoices[recordId] = file
-        let resource = file.resource
-        disposables.add((postbox.mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
-            guard let self else {
+        let load = loadQueuedMedia(file, resource: file.resource, source: record.delivery?.file)
+        disposables.add((load |> deliverOnMainQueue).start(next: { [weak self] audio in
+            guard let self, self.canDeliverFiles(token) else { return }
+            guard let audio else {
+                self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsVoiceUnreadable)
                 return
             }
-            guard let audio = data.read() else {
-                self.appendError(strings().aiAssistantChatContentsVoiceUnreadable)
-                return
-            }
-            if let name = self.history.storeVoice(audio) {
+            let existing = self.history.records.first(where: { $0.id == recordId })?.voice?.fileName
+            if existing?.isEmpty != false, let name = self.history.storeVoice(audio) {
                 self.history.update(id: recordId) { $0.voice?.fileName = name }
-                self.restoredVoices.insert(name)
-                AIAssistantMediaCache.store(audio, resource: AIAssistantChatContents.voiceResource(name), mediaBox: self.postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
+                let resource = self.mediaResource(name)
+                self.restoredVoices.insert(resource.id.stringRepresentation)
+                AIAssistantMediaCache.store(audio, resource: resource, mediaBox: self.postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
             }
             self.publish()
             let transcribed: (String) -> Void = { [weak self] transcript in
@@ -3640,52 +4559,58 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 let groupPast = self.history.groupTurns(before: recordId, skip: AIAssistantChatContents.isProgress)
                 self.requestGroup({ client, onEvent in
                     client.streamGroup(chatKey: chat, group: group, text: caption, own: caption, history: groupPast, voice: audio, title: title, onEvent: onEvent)
-                }, transcript: transcribed)
+                }, transcript: transcribed, delivery: token)
                 return
             }
             let past = self.history.turns(before: recordId, skip: AIAssistantChatContents.isProgress)
             self.request({ client, onTranscript, onProgress, onDelta in
                 client.stream(chatKey: chat, text: caption, own: caption, voice: audio, agent: agent, history: past, title: title, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
-            }, transcript: transcribed)
+            }, transcript: transcribed, delivery: token)
         }))
-        return messageId(recordId)
     }
 
-    private func sendAttachments(_ items: [(media: Media, caption: String)], replyTo: Int32? = nil) -> [MessageId?] {
-        let replyContext = replyPrefix(replyTo)
+    private func deliverAttachments(_ items: [(media: Media, record: AIAssistantRecord)], token: String) {
+        let replyTo = items.first?.record.replyTo
+        let replyContext = (items.first?.record.quote?.context ?? "") + replyPrefix(replyTo)
         guard items.allSatisfy({ AIAssistantChatContents.attachment($0.media) != nil || AIAssistantChatContents.structured($0.media) != nil }) else {
-            appendError(strings().aiAssistantChatContentsUnsupportedAttachment)
-            return items.map { _ in nil }
+            fileDeliveryFailed(token, message: L.aiAssistant.chatContentsUnsupportedAttachment)
+            return
         }
-        guard items.compactMap({ AIAssistantChatContents.attachment($0.media)?.1.size }).reduce(Int64(0), +) <= Int64(LocalAgentUpload.maximumBytes) else {
-            appendError(strings().aiAssistantChatContentsAttachmentLimit)
-            return items.map { _ in nil }
+        var remainingBytes = Int64(LocalAgentUpload.maximumBytes)
+        for item in items {
+            let size = Self.attachment(item.media)?.1.size ?? 0
+            guard size >= 0, size <= remainingBytes else {
+                fileDeliveryFailed(token, message: L.aiAssistant.chatContentsAttachmentLimit)
+                return
+            }
+            remainingBytes -= size
         }
-        var replyPending = replyTo
         var records: [Int32] = []
-        var files: [(record: Int32, resource: MediaResource, attachment: AIAssistantRecord.Attachment, media: Media)] = []
+        var files: [(record: Int32, resource: MediaResource, attachment: AIAssistantRecord.Attachment, media: Media, source: AIAssistantRecord.ComposerFile?)] = []
         var contexts: [String] = []
         var previews: [String] = []
         for item in items {
             if let (resource, attachment) = AIAssistantChatContents.attachment(item.media) {
-                let record = history.append(outgoing: true, text: item.caption, attachment: attachment, replyTo: replyPending)
+                let record = item.record
+                history.update(id: record.id) {
+                if $0.attachment?.fileName.isEmpty != false { $0.attachment = attachment }
+            }
                 sendingMedia[record.id] = item.media
-                files.append((record.id, resource, attachment, item.media))
+                files.append((record.id, resource, attachment, item.media, record.delivery?.file))
                 records.append(record.id)
                 previews.append(attachment.name)
             } else if let structured = AIAssistantChatContents.structured(item.media) {
-                let record = history.append(outgoing: true, text: item.caption, replyTo: replyPending)
+                let record = item.record
                 history.update(id: record.id) {
                     $0.location = structured.location
                     $0.checklist = structured.checklist
                 }
                 records.append(record.id)
                 contexts.append(structured.location?.context ?? structured.checklist?.context ?? "")
-                previews.append(structured.location?.preview ?? structured.checklist.map { $0.title.isEmpty ? strings().aiAssistantChatContentsChecklist : $0.title } ?? "")
+                previews.append(structured.location?.preview ?? structured.checklist.map { $0.title.isEmpty ? L.aiAssistant.chatContentsChecklist : $0.title } ?? "")
             }
-            replyPending = nil
         }
-        let caption = items.map(\.caption).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let caption = items.map(\.record.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
         let text = replyContext + ([caption] + contexts).filter { !$0.isEmpty }.joined(separator: "\n\n")
         chats?.touched(conversationId, text: caption.isEmpty ? previews.first ?? "" : caption)
         publish()
@@ -3702,40 +4627,20 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 let title = self.conversationTitle
                 self.requestGroup({ client, onEvent in
                     client.streamGroup(chatKey: chat, group: group, text: text, own: caption, history: groupPast, replyTo: replyAgent, files: uploads, title: title, onEvent: onEvent)
-                })
+                }, delivery: token)
                 return
             }
             let past = self.history.turns(before: first, skip: AIAssistantChatContents.isProgress)
-            self.request { client, onTranscript, onProgress, onDelta in
+            self.request({ client, onTranscript, onProgress, onDelta in
                 client.stream(chatKey: chat, text: text, own: caption, files: uploads, agent: agent, history: past, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
-            }
+            }, delivery: token)
         }
         guard !files.isEmpty else {
             dispatch([])
-            return records.map { messageId($0) }
+            return
         }
-        let mediaBox = postbox.mediaBox
-        let loads = files.map { item -> Signal<(Int32, AIAssistantRecord.Attachment, Data?), NoError> in
-            let failed = (item.record, item.attachment, Data?.none)
-            let load = mediaBox.resourceData(item.resource) |> filter { $0.complete } |> take(1) |> map { data -> (Int32, AIAssistantRecord.Attachment, Data?) in
-                (item.record, item.attachment, data.read())
-            }
-            let fetch: Signal<FetchResourceSourceType, FetchResourceError>? = item.resource is LocalFileMediaResource ? nil : fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: AnyMediaReference.standalone(media: item.media).resourceReference(item.resource))
-            let fetched = Signal<(Int32, AIAssistantRecord.Attachment, Data?), NoError> { subscriber in
-                let fetching = fetch?.start(error: { _ in
-                    subscriber.putNext(failed)
-                    subscriber.putCompletion()
-                })
-                let loading = load.start(next: { value in
-                    subscriber.putNext(value)
-                    subscriber.putCompletion()
-                })
-                return ActionDisposable {
-                    fetching?.dispose()
-                    loading.dispose()
-                }
-            }
-            return fetched |> take(1) |> timeout(AIAssistantChatContents.attachmentLoadTimeout, queue: Queue.concurrentDefaultQueue(), alternate: .single(failed))
+        let loads = files.map { item in
+            loadQueuedMedia(item.media, resource: item.resource, source: item.source) |> map { (item.record, item.attachment, $0) }
         }
         loadingAttachments += 1
         disposables.add((combineLatest(loads) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] loaded in
@@ -3743,24 +4648,29 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 return
             }
             self.loadingAttachments -= 1
+            guard self.canDeliverFiles(token) else { return }
             var uploads: [LocalAgentUpload] = []
             for (recordId, attachment, data) in loaded {
                 guard let data, data.count <= LocalAgentUpload.maximumBytes else {
-                    self.appendError(strings().aiAssistantChatContentsCouldNotLoadAttachment(attachment.name))
+                    self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsCouldNotLoadAttachment(attachment.name))
                     return
                 }
-                if let stored = self.history.storeAttachment(data, name: attachment.name) {
-                    self.history.update(id: recordId) { $0.attachment?.fileName = stored; $0.attachment?.size = Int64(data.count) }
+                let previous = self.history.records.first(where: { $0.id == recordId })?.attachment?.fileName
+                if previous?.isEmpty != false, let stored = self.history.storeAttachment(data, name: attachment.name) {
+                    self.history.update(id: recordId) {
+                        $0.attachment?.fileName = stored
+                        $0.attachment?.size = Int64(data.count)
+                    }
                 }
                 uploads.append(LocalAgentUpload(name: attachment.name, mimeType: attachment.mimeType, data: data))
             }
             guard uploads.reduce(0, { $0 + $1.data.count }) <= LocalAgentUpload.maximumBytes else {
-                self.appendError(strings().aiAssistantChatContentsAttachmentLimit)
+                self.fileDeliveryFailed(token, message: L.aiAssistant.chatContentsAttachmentLimit)
                 return
             }
             dispatch(uploads)
         }))
-        return records.map { messageId($0) }
+        return
     }
 
     private static let attachmentLoadTimeout: Double = 120
@@ -3817,8 +4727,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return (file.isVideo ? "video" : file.isMusic ? "audio" : "file") + "." + ext
     }
 
-    private static func attachmentResource(_ name: String) -> LocalFileMediaResource {
-        return voiceResource("attachment:" + name)
+    private func mediaResource(_ name: String) -> AIAssistantMediaResource {
+        AIAssistantMediaCache.resource(name)
     }
 
     private func removeMarkdownPage(_ id: Int32) {
@@ -3891,19 +4801,17 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard !attachment.fileName.isEmpty else {
             return nil
         }
-        let resource = AIAssistantChatContents.attachmentResource(attachment.fileName)
-        if !restoredAttachments.contains(attachment.fileName) {
-            restoredAttachments.insert(attachment.fileName)
-            restore(resource, from: history.attachmentURL(attachment))
+        let resource = mediaResource("attachment:" + attachment.fileName)
+        if restoredAttachments.insert(resource.id.stringRepresentation) {
+            restore(resource, name: attachment.fileName)
         }
-        let mediaId = MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId)
+        let mediaId = resource.mediaId
         if attachment.isVideo, let width = attachment.width, let height = attachment.height, let duration = attachment.duration {
             var previews: [TelegramMediaImageRepresentation] = []
             if let thumbnail = attachment.thumbnail {
-                let thumb = AIAssistantChatContents.attachmentResource(thumbnail)
-                if !restoredAttachments.contains(thumbnail) {
-                    restoredAttachments.insert(thumbnail)
-                    restore(thumb, from: history.attachmentURL(AIAssistantRecord.Attachment(fileName: thumbnail, name: thumbnail, mimeType: "image/jpeg", size: 0)))
+                let thumb = mediaResource("thumbnail:" + thumbnail)
+                if restoredAttachments.insert(thumb.id.stringRepresentation) {
+                    restore(thumb, name: thumbnail)
                 }
                 previews.append(TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: width, height: height), resource: thumb, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
             }
@@ -3925,9 +4833,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         let placeholder: Int32?
         let started: TimeInterval?
         var shown: String = ""
+        var finished: ((String?) -> Void)?
     }
 
-    static let queuedText = strings().aiAssistantChatContentsQueued
+    static let queuedText = L.aiAssistant.chatContentsQueued
 
     private func settleResumed(_ resume: TurnResume?, state: String) {
         guard let resume, let id = resume.activity, let data = history.records.first(where: { $0.id == id })?.widget?.data, let settled = AIAssistantActivityWidget.settled(data, state: state) else {
@@ -3936,7 +4845,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         updateActivity(id, data: settled)
     }
 
-    private func request(_ body: @escaping (LocalAgentClient, @escaping (String) -> Void, @escaping ([String: Any]) -> Void, @escaping (String) -> Void) -> Result<String, LocalAgentError>, transcript: ((String) -> Void)? = nil, replyAgent: Int? = nil, resume: TurnResume? = nil, continueAfter: Int32? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
+    private func request(_ body: @escaping (LocalAgentClient, @escaping (String) -> Void, @escaping ([String: Any]) -> Void, @escaping (String) -> Void) -> Result<String, LocalAgentError>, customTurn: (prompt: String, handler: AIAssistantAttachment.TurnHandler)? = nil, transcript: ((String) -> Void)? = nil, replyAgent: Int? = nil, resume: TurnResume? = nil, continueAfter: Int32? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
         guard checkStorage() else {
             finished?(AIAssistantChats.storageUnavailableText)
             return
@@ -3948,9 +4857,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         pending += 1
         let born = generation
         let asked = history.records.last(where: { $0.outgoing })?.id
-        let placeholder = resume?.placeholder.flatMap { id in history.records.first(where: { $0.id == id }) } ?? history.append(outgoing: false, text: "", agent: replyAgent, agentName: replyAgent.map(agentName))
-        streaming[placeholder.id] = ""
-        var replyId: Int32? = placeholder.id
+        let reattachesActivity = resume.map { $0.activity != nil && $0.placeholder == nil } ?? false
+        let placeholder = reattachesActivity ? nil : resume?.placeholder.flatMap { id in history.records.first(where: { $0.id == id }) } ?? history.append(outgoing: false, text: "", agent: replyAgent, agentName: replyAgent.map(agentName))
+        if let placeholder {
+            streaming[placeholder.id] = ""
+        }
+        var replyId: Int32? = placeholder?.id
         var shown = resume?.shown ?? ""
         let startedAt = resume?.started ?? Date().timeIntervalSince1970
         let activity = AIAssistantActivity(started: startedAt)
@@ -3964,7 +4876,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             guard let self else {
                 return
             }
+            self.completeDelivery(delivery)
             done = true
+            self.nativeTurns.removeValue(forKey: token)
             self.stops.removeValue(forKey: token)
             self.handOffs.removeValue(forKey: token)
             self.finishRequest()
@@ -4060,7 +4974,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 self.schedulePublish()
             }
         }
-        let sink = LocalAgentTurnSink { [weak self] event in
+        let sink = LocalAgentTurnSink(clientTurn: delivery ?? UUID().uuidString.lowercased()) { [weak self] event in
             Queue.mainQueue().async {
                 guard let self, !done, self.generation == born else {
                     return
@@ -4068,9 +4982,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 switch event {
                 case let .turn(id):
                     turnId = id
+                    self.nativeTurns[token] = id
                     for record in [replyId, activityId].compactMap({ $0 }) {
                         self.history.update(id: record) { $0.turn = id }
                     }
+                    self.completeDelivery(delivery)
+                    self.drainOutbox()
                 case .queued:
                     queued = true
                     self.liveStatus = AIAssistantChatContents.queuedText
@@ -4099,7 +5016,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 retire()
                 return
             }
+            self.completeDelivery(delivery)
             done = true
+            self.nativeTurns.removeValue(forKey: token)
             self.stops.removeValue(forKey: token)
             self.handOffs.removeValue(forKey: token)
             activity.finish(.stopped)
@@ -4126,7 +5045,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             self.publish()
             finished?(nil)
         }
-        stops[token] = stop
+        var cancelCustomTurn: (() -> Void)?
+        let stopWithCustom: () -> Void = {
+            cancelCustomTurn?()
+            cancelCustomTurn = nil
+            stop()
+        }
+        stops[token] = stopWithCustom
         handOffs[token] = { [weak self] expectLater in
             guard let self, !done, self.generation == born, activity.dropHandedOff(expectLater: expectLater) else {
                 return false
@@ -4144,10 +5069,29 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         kindPipe.putNext(())
         publish()
-        var work = service.perform(account: accountPeerId.toInt64()) { client in
-            var client = client
-            client.turnSink = sink
-            return body(client, onTranscript, onProgress, onDelta)
+        var work: Signal<String, LocalAgentError>
+        if let customTurn {
+            work = Signal<String, LocalAgentError> { subscriber in
+                let cancel = customTurn.handler.run(customTurn.prompt, onProgress, onDelta) { result in
+                    switch result {
+                    case let .success(text):
+                        subscriber.putNext(text)
+                        subscriber.putCompletion()
+                    case let .failure(error):
+                        subscriber.putError(.agent(error.message))
+                    }
+                }
+                cancelCustomTurn = cancel
+                return ActionDisposable {
+                    cancel()
+                }
+            }
+        } else {
+            work = service.perform(account: accountPeerId.toInt64()) { client in
+                var client = client
+                client.turnSink = sink
+                return body(client, onTranscript, onProgress, onDelta)
+            }
         }
         #if DEBUG
         if isMotionLab {
@@ -4172,7 +5116,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 retire()
                 return
             }
+            self.completeDelivery(delivery)
             done = true
+            self.nativeTurns.removeValue(forKey: token)
             self.stops.removeValue(forKey: token)
             self.handOffs.removeValue(forKey: token)
             activity.finish(.done)
@@ -4234,8 +5180,30 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 return
             }
             done = true
+            self.nativeTurns.removeValue(forKey: token)
             self.stops.removeValue(forKey: token)
             self.handOffs.removeValue(forKey: token)
+            if let turnId, Self.canReconnect(error) {
+                var placeholder = replyId
+                if let id = replyId, let partial = self.streaming.removeValue(forKey: id), !partial.isEmpty {
+                    self.history.update(id: id) { $0.text = partial }
+                    self.bump(id)
+                    placeholder = nil
+                }
+                if placeholder == nil {
+                    placeholder = self.history.append(outgoing: false, text: "", agent: replyAgent, agentName: replyAgent.map(self.agentName)).id
+                }
+                if let placeholder {
+                    self.history.update(id: placeholder) { $0.turn = turnId }
+                    self.streaming[placeholder] = ""
+                }
+                self.history.flush()
+                self.completeDelivery(delivery)
+                self.resumeTurns([TurnResume(turn: turnId, activity: activityId, placeholder: placeholder, started: startedAt, finished: finished)])
+                self.finishRequest()
+                self.publish()
+                return
+            }
             activity.finish(.failed)
             showActivity()
             if activity.isEmpty {
@@ -4251,6 +5219,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 }
             }
             self.finishRequest()
+            if self.retryDelivery(delivery, error: error) {
+                finished?(nil)
+                return
+            }
             if resume != nil, error == .unavailable || error == .agent(LocalAgentClient.unknownTurn) {
                 self.publish()
             } else if error == .unavailable {
@@ -4325,6 +5297,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     private func finishRequest() {
         pending = max(0, pending - 1)
+        if pending == 0, !approvalNotes.isEmpty {
+            Queue.mainQueue().async { [weak self] in
+                self?.flushApprovalNotes()
+            }
+        }
         if pending == 0 {
             liveStatus = nil
             stopThinkingWords()
@@ -4337,6 +5314,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         }
         kindPipe.putNext(())
         if pending == 0 {
+            Queue.mainQueue().async { [weak self] in self?.drainOutbox() }
             Queue.mainQueue().after(0.5) { [weak self] in
                 self?.compactIfNeeded()
             }
@@ -4346,18 +5324,24 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     static func describe(_ error: LocalAgentError) -> String {
         switch error {
         case .unavailable:
-            return strings().aiAssistantChatContentsDictatorUnavailable
+            return L.aiAssistant.chatContentsDictatorUnavailable
         case let .agent(message):
             if message.contains("connection to Hermes failed") || message.contains("connection to the agent failed") {
-                return strings().aiAssistantChatContentsAnswerInterrupted
+                return L.aiAssistant.chatContentsAnswerInterrupted
             }
             if message.contains("daily request limit") || message.contains("AI requests is used up") {
-                return strings().aiAssistantChatContentsDailyLimit
+                return L.aiAssistant.chatContentsDailyLimit
             }
             return message
         case .transport, .stopped:
             return error.text
         }
+    }
+
+    func greetIfEmpty(_ text: String) {
+        guard history.records.isEmpty else { return }
+        history.append(outgoing: false, text: text)
+        publish()
     }
 
     private func appendIncoming(_ text: String) {
@@ -4405,25 +5389,25 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
     }
 
     private func statusActions(_ id: Int32, card: AIAssistantStatusWidget.Card) -> ChatCustomSideAction? {
-        let open = ChatCustomSideAction.Button(symbol: "macwindow", state: card.state == .opening ? .working : .ready, label: card.state == .opening ? strings().aiAssistantChatContentsOpening : strings().aiAssistantChatContentsOpenDictator, invoke: { [weak self] in
+        let open = ChatCustomSideAction.Button(symbol: "macwindow", state: card.state == .opening ? .working : .ready, label: card.state == .opening ? L.aiAssistant.chatContentsOpening : L.aiAssistant.chatContentsOpenDictator, invoke: { [weak self] in
             self?.openHarness(fromStatus: id)
         })
         let retry: ChatCustomSideAction.Button
         switch card.state {
         case .offline, .opening:
-            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .ready, label: strings().aiAssistantChatContentsRetry, invoke: { [weak self] in
+            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .ready, label: L.aiAssistant.chatContentsRetry, invoke: { [weak self] in
                 self?.retryStatus(id)
             })
         case .retrying:
-            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .working, label: strings().aiAssistantChatContentsRetrying, invoke: {})
+            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .working, label: L.aiAssistant.chatContentsRetrying, invoke: {})
         case .queued:
-            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .ready, label: strings().aiAssistantChatContentsRetryNow, invoke: { [weak self] in
+            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .ready, label: L.aiAssistant.chatContentsRetryNow, invoke: { [weak self] in
                 self?.replayStatus(id)
             })
         case .checking:
-            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .working, label: strings().aiAssistantChatContentsChecking, invoke: {})
+            retry = ChatCustomSideAction.Button(symbol: "arrow.clockwise", state: .working, label: L.aiAssistant.chatContentsChecking, invoke: {})
         case .replaying:
-            retry = ChatCustomSideAction.Button(symbol: "stop.fill", state: .ready, label: strings().aiAssistantChatContentsStop, invoke: { [weak self] in
+            retry = ChatCustomSideAction.Button(symbol: "stop.fill", state: .ready, label: L.aiAssistant.chatContentsStop, invoke: { [weak self] in
                 self?.stopReplay(id)
             })
         case .answered, .superseded:
@@ -4604,15 +5588,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         return id.id - messageIdBase
     }
 
-    private static func voiceResource(_ name: String) -> LocalFileMediaResource {
-        return AIAssistantMediaCache.resource(name)
-    }
-
-    private func restore(_ resource: LocalFileMediaResource, from url: URL) {
+    private func restore(_ resource: AIAssistantMediaResource, name: String) {
+        let history = self.history
         let mediaBox = postbox.mediaBox
         let authorized = LocalAgentPasscodeGate.shared.authorizationCheck()
         AIAssistantChatContents.restoreQueue.async {
-            guard authorized(), mediaBox.isResourceStorageSuspended(resource.id) || mediaBox.completedResourceStoragePath(resource) == nil, let data = MediaBoxContent.read(path: url.path) else {
+            guard authorized(), let data = history.storedMediaData(name) else {
                 return
             }
             AIAssistantMediaCache.store(data, resource: resource, mediaBox: mediaBox, authorized: authorized)
@@ -4625,12 +5606,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         guard !voice.fileName.isEmpty else {
             return nil
         }
-        let resource = AIAssistantChatContents.voiceResource(voice.fileName)
-        if !restoredVoices.contains(voice.fileName) {
-            restoredVoices.insert(voice.fileName)
-            restore(resource, from: history.voiceURL(voice))
+        let resource = mediaResource(voice.fileName)
+        if restoredVoices.insert(resource.id.stringRepresentation) {
+            restore(resource, name: voice.fileName)
         }
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: voice.size, attributes: [.Audio(isVoice: true, duration: voice.duration, title: nil, performer: nil, waveform: voice.waveform)], alternativeRepresentations: [])
+        return TelegramMediaFile(fileId: resource.mediaId, partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: voice.size, attributes: [.Audio(isVoice: true, duration: voice.duration, title: nil, performer: nil, waveform: voice.waveform)], alternativeRepresentations: [])
     }
 
     static let pageSize = 50
@@ -4675,7 +5655,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         publish(.UpdateVisible)
     }
 
-    private func makeMessages(all: Bool = false) -> [Message] {
+    private func makeMessages(requested: Set<MessageId>? = nil) -> [Message] {
         let assistant = AIAssistantChatContents.peer
         var peers = SimpleDictionary<PeerId, Peer>()
         peers[assistant.id] = assistant
@@ -4685,9 +5665,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             bump(id)
         }
         thinkingAgents = runs.agents
-        let slice: ArraySlice<AIAssistantRecord> = all ? history.records[...] : shownRecords()
+        let slice: ArraySlice<AIAssistantRecord> = requested == nil ? shownRecords() : history.records[...]
         let settled = AIAssistantChatContents.settledActivities(slice, now: Int32(Date().timeIntervalSince1970), streaming: streaming)
-        if !all {
+        if requested == nil {
             lastSettled = settled
         }
         let unmerged = runs.hidden.isEmpty && settled.isEmpty ? slice : slice.filter { !runs.hidden.contains($0.id) && !settled.contains($0.id) }[...]
@@ -4695,7 +5675,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             AIAssistantActivityRuns.Item(id: record.id, mergeable: AIAssistantChatContents.mergesActivity(record), invisible: AIAssistantChatContents.showsNothing(record, streaming: streaming[record.id] != nil))
         })
         let anchors = AIAssistantActivityRuns.anchors(groups)
-        if !all {
+        if requested == nil {
             let shown = Set(slice.map(\.id))
             shownGroups = shownGroups.filter { shown.contains($0.key) && settled.contains($0.key) }
             for members in groups.values {
@@ -4711,7 +5691,28 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 return next
             }
         }
-        let records = anchors.isEmpty ? unmerged : unmerged.filter { record in anchors[record.id].map { anchor in anchor == record.id } ?? true }[...]
+        let anchored = anchors.isEmpty ? unmerged : unmerged.filter { record in anchors[record.id].map { anchor in anchor == record.id } ?? true }[...]
+        var widgetResults: [Int32: AIAssistantWidgetPreparation.Result] = [:]
+        let records = anchored.filter { record in
+            if let change = record.delivery?.native?.change, change.text == nil { return false }
+            guard requested?.contains(messageId(record.id)) != false else { return false }
+            guard loomGate(record) != .pending else { return false }
+            guard record.widget != nil else { return true }
+            let result = preparedWidgets.result(record, history: history) { [weak self] id in
+                guard let self else { return }
+                self.bump(id)
+                self.publish()
+            }
+            widgetResults[record.id] = result
+            switch result {
+            case .pending:
+                return false
+            case .failed:
+                return !(streaming[record.id] ?? record.text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || record.attachment != nil || record.voice != nil
+            case .legacy, .ready:
+                return true
+            }
+        }
         func version(_ id: Int32) -> UInt32 {
             guard let members = groups[id], members.count > 1 else {
                 return versions[id] ?? 0
@@ -4738,14 +5739,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                     fallbackAuthor = AIAssistantChatContents.peer
                 }
             }
-            let author: Peer = record.outgoing ? accountPeer : record.speaker.map(speakerPeer) ?? record.draft.map { speakerPeer(strings().aiAssistantChatContentsToChat($0.chat)) } ?? runs.agents[record.id].map { speakerPeer(AIAssistantHistory.thinkingTitle($0.map(agentName))) } ?? (isGroup || isChat ? record.agent.map { agentAuthor($0, name: record.agentName) } : nil) ?? fallbackAuthor
+            let author: Peer = record.outgoing ? accountPeer : record.speaker.map(speakerPeer) ?? record.draft.map { speakerPeer(L.aiAssistant.chatContentsToChat($0.chat)) } ?? runs.agents[record.id].map { speakerPeer(AIAssistantHistory.thinkingTitle($0.map(agentName))) } ?? (isGroup || isChat ? record.agent.map { agentAuthor($0, name: record.agentName) } : nil) ?? fallbackAuthor
             peers[author.id] = author
             var media: [Media] = []
-            if let voice = record.voice, let file = voiceFile(voice, recordId: record.id) ?? sendingVoices[record.id] {
+            if let voice = record.voice, let file = voiceFile(voice, recordId: record.id) ?? (record.outgoing ? sendingVoices[record.id] : nil) {
                 media.append(file)
             }
             var attachmentPage: InstantPage?
-            if let attachment = record.attachment, let value = sendingMedia[record.id] ?? attachmentMedia(attachment) {
+            if let attachment = record.attachment, let value = (record.outgoing ? sendingMedia[record.id] : nil) ?? attachmentMedia(attachment) {
                 attachmentPage = record.outgoing || record.speaker != nil || record.draft != nil ? nil : markdownAttachmentPage(record.id, attachment)
                 if attachmentPage == nil {
                     media.append(value)
@@ -4754,22 +5755,42 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
             if let value = structuredMedia(record) {
                 media.append(value)
             }
-            let locked = AIAssistantLockdown.isOn
-            let hidesWidget = record.widget.map { AIAssistantLockdown.hides($0, locked: locked) } ?? false
-            if let widget = record.widget, !hidesWidget, let value = widgetMedia[record.id] ?? AIAssistantChatContents.media(widget) {
-                widgetMedia[record.id] = value
-                media.append(value)
+            var attributes: [MessageAttribute] = []
+            var hasPreparedWidget = false
+            var hidesWidget = false
+            switch widgetResults[record.id] {
+            case let .ready(attribute)?:
+                attributes.append(attribute)
+                hasPreparedWidget = true
+            case .legacy?:
+                if let widget = record.widget {
+                    hidesWidget = AIAssistantLockdown.hides(widget)
+                    if !hidesWidget, loomGate(record) != .failed, let value = widgetMedia[record.id] ?? AIAssistantChatContents.media(widget) {
+                        widgetMedia[record.id] = value
+                        media.append(value)
+                    }
+                }
+            case .failed?, .pending?, nil:
+                break
             }
             let streamingText = streaming[record.id]
             var text = streamingText ?? record.text
+            let sending = record.delivery.map { $0.token == outbox.active } ?? false
+            if let delivery = record.delivery, !sending {
+                let caption = delivery.native?.change?.text ?? record.text
+                attributes.append(ChatQueuedMessageAttribute(caption: caption, token: delivery.token, hasFile: delivery.file != nil))
+                media.removeAll()
+                text = [delivery.file?.name, caption].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            }
             if hidesWidget {
                 text = AIAssistantLockdown.fallbackText(text)
             }
-            var attributes: [MessageAttribute] = []
             if record.kind == .error {
                 text = "⚠️ " + record.text
             } else if record.kind == .summary {
                 text = ""
+            } else if hasPreparedWidget {
+                text = String(decoding: text.trimmingCharacters(in: .whitespacesAndNewlines).utf16.prefix(400_000), as: UTF16.self)
             } else if !record.outgoing, record.speaker == nil, record.draft == nil, streamingText?.isEmpty == true {
                 text = AIAssistantChatContents.thinkingText
                 attributes.append(TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< (text as NSString).length, type: .Italic)]))
@@ -4806,10 +5827,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
                 attributes.append(ReplyMessageAttribute(messageId: replied.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
                 associated[replied.id] = replied
             }
-            return Message(stableId: UInt32(5_000_000) + UInt32(messageIdBase + record.id), stableVersion: version(record.id), id: messageId(record.id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: record.date, flags: record.outgoing ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associated, associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            return Message(stableId: UInt32(5_000_000) + UInt32(messageIdBase + record.id), stableVersion: version(record.id), id: messageId(record.id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: record.date, flags: sending ? [.Unsent, .Sending] : record.outgoing ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associated, associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         }
         let base = records.map { build($0, replied: nil) }
-        if parsedMarkdown.count > records.count * 2 + 64 {
+        if requested == nil, parsedMarkdown.count > records.count * 2 + 64 {
             let shown = Set(records.map(\.id))
             parsedMarkdown = parsedMarkdown.filter { shown.contains($0.key) }
             liveMarkdown = liveMarkdown.filter { shown.contains($0.key) }
@@ -5018,10 +6039,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         if !isMotionLab, let stage = service.currentSetupStage {
             return (stage.title, stage.text)
         }
+        if embeddedNewChat != nil {
+            return (L.aiAssistant.chatContentsDeveloperIntroTitle, L.aiAssistant.chatContentsDeveloperIntroText)
+        }
         guard isTemporary else {
             return nil
         }
-        return (strings().aiAssistantChatContentsTemporaryChat, strings().aiAssistantChatContentsTemporaryChatInfo)
+        return (L.aiAssistant.chatContentsTemporaryChat, L.aiAssistant.chatContentsTemporaryChatInfo)
     }
 
     private func makeView() -> MessageHistoryView {
@@ -5041,14 +6065,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
 
     private func updatePinned() {
         let running = history.records.compactMap { record -> (Int32, String)? in
-            guard let widget = record.widget, AIAssistantActivityWidget.isActivity(widget.html), let data = widget.data, AIAssistantActivityWidget.isRunning(data) else {
-                return nil
-            }
-            return (activityAnchors[record.id] ?? record.id, AIAssistantActivityWidget.currentStep(data) ?? AIAssistantActivityWidget.title(data) ?? strings().aiAssistantChatContentsWorking)
-        }.reduce(into: [(Int32, String)]()) { result, entry in
-            result.removeAll { $0.0 == entry.0 }
-            result.append(entry)
-        } + history.records.compactMap { record -> (Int32, String)? in
             guard let card = AIAssistantLoopWidget.card(record), !card.ended else {
                 return nil
             }
@@ -5131,7 +6147,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol {
         chats.syncPreview(conversationId, last: last, text: text)
     }
 
-    static let thinkingText = strings().aiAssistantChatContentsThinking
+    static let thinkingText = L.aiAssistant.chatContentsThinking
 
-    static let welcomeText = strings().aiAssistantChatContentsWelcome
+    static let welcomeText = L.aiAssistant.chatContentsWelcome
 }

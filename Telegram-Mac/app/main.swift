@@ -1,5 +1,9 @@
+import TGUIKit
 import ImageDecodeXPC
 import Cocoa
+import LoomCompilerXPC
+import LoomCore
+import LoomTelegram
 import DocumentXPC
 import ApiCredentials
 import CrashRecoveryUI
@@ -11,9 +15,17 @@ import SharedCore
 import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
+#if !APP_STORE
+import SettingsUI
+
+LoomDeveloperMCPLaunch.runIfRequested()
+#endif
 
 guard SingleInstance.ensure() else { exit(0) }
+
+#if DEBUG || LOOM_BENCH
 LaunchTimeline.start()
+#endif
 
 #if NANOGRAM && !NANOGRAM_MAS
 if let home = LegacyPreferences.userHomeDirectory() {
@@ -50,16 +62,24 @@ if let groupURL = ApiEnvironment.legacyContainerURL {
     armCrashMarker(folder: groupURL.appendingPathComponent(ApiEnvironment.prefix).path)
 }
 
+LoomHostProfile.current = .telegram
+LoomCompilerClient.install()
+#if DEBUG
+LoomDebugEditor.installLiveReload()
+#endif
+
+installLegacyPresentationAdapters()
 installTelegramThemeHooks()
-installGeneralRowsHooks()
 installInputDataUIHooks()
+installTooltipBodyHooks()
 installFeatureNavigationHooks()
+installLoomScreens()
+installLoomUpdates()
+installAppActions()
 installLocalAgentHooks()
 installPasscodeUIHooks()
-installWalletUIHooks()
 installFilePanelsHooks()
 installTelegramLinksHooks()
-installPhoneNumberUtilsHooks()
 installInputTextViewHooks()
 installInstantPageRenderHooks()
 installMediaRenderHooks()
@@ -70,58 +90,28 @@ DispatchQueue.global(qos: .userInitiated).async {
 installCollageHooks()
 installMessagePermissionsHooks()
 installMessageTextUtilsHooks()
-installDateSelectorUIHooks()
 installInstantPageUIHooks()
-installCommunityUIHooks()
 installBrowserUIHooks()
 installCallsCoreUIHooks()
-installAffiliateUIHooks()
 installPaymentsUIHooks()
-installPremiumUIHooks()
 installStarsUIHooks()
-installReportUIHooks()
 installMediaRecorderUIHooks()
 installProxyUIHooks()
-installLocationUIHooks()
-installPassportUIHooks()
 installGalleryUIHooks()
-installChatExportUIHooks()
-installSessionsUIHooks()
-installNotificationSettingsUIHooks()
-installLogoutUIHooks()
-installSimilarPeersUIHooks()
-installGroupsInCommonUIHooks()
-installNewsUIHooks()
-installLiteModeUIHooks()
-installVerifyAgeUIHooks()
-installGigagroupUIHooks()
-installAddTonBalanceUIHooks()
-installBlockedPeersUIHooks()
-installStatisticsUIHooks()
-installGlobalAutoremoveUIHooks()
 installPollResultsUIHooks()
-installPasskeysUIHooks()
-installForumSettingsUIHooks()
-installBusinessUIHooks()
-installDeveloperUIHooks()
 installNanogramLogExportHooks()
 installChatAppIntentsHooks()
-installInviteLinksUIHooks()
-installAvatarEditorUIHooks()
+installDeveloperUIHooks()
 installWallpaperUIHooks()
 installCallSettingsUIHooks()
 installSettingsUIHooks()
-installQuickSwitcherHooks()
 installDataUsageUIHooks()
 installStoriesUIHooks()
 installPhoneCallUIHooks()
 installBoostUIHooks()
-installMonetizationUIHooks()
 installGroupCallUIHooks()
 installScreenCaptureUIHooks()
 installChatHistoryModelHooks()
-installStickerSettingsUIHooks()
-installWidgetCardsUIHooks()
 installChatPanelsUIHooks()
 installSelectPeersUIHooks()
 installChatInterfaceUIHooks()
@@ -130,29 +120,30 @@ installWidgetEngineService()
 installChatHistoryUIHooks()
 installChatInputUIHooks()
 installChatUIHooks()
-installTranslateUIHooks()
-installPreviewSenderUIHooks()
-installImageCanvasUIHooks()
 installEntertainmentUIHooks()
 installPeerMediaUIHooks()
-installComposeUIHooks()
 installAuthUIHooks()
 installGroupCallScreenUIHooks()
 installChatListUIHooks()
 installShareUIHooks()
 installChannelAdminUIHooks()
-installPeerModerationUIHooks()
-installChannelSettingsUIHooks()
 installAudioPlayerUIHooks()
 installPeerInfoUIHooks()
 Nanogram.installHooks()
 installAIAssistantHooks()
+installLoomEngines()
+installLoomAgentScreens()
+installLoomStoreHooks()
+LoomEditorTools.install()
+#if DEBUG || LOOM_BENCH
 LaunchTimeline.mark("main.hooksInstalled")
+#endif
 
 #if DEBUG
-if MediaEncryptionLab.runIfRequested() || ExportPasswordLab.runIfRequested() || OptimizeDatabaseLab.runIfRequested() || PasscodeStrengthWindowLab.runIfRequested() || MonochromeLab.runIfRequested() {
+if MediaEncryptionLab.runIfRequested() || ExportPasswordLab.runIfRequested() || OptimizeDatabaseLab.runIfRequested() || PasscodeStrengthWindowLab.runIfRequested() || MonochromeLab.runIfRequested() || LoomParityLab.runIfRequested() {
     exit(0)
 }
+DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #if !APP_STORE && !NANOGRAM
 if UpdateArchitectureLab.runIfRequested() {
     exit(0)
@@ -167,5 +158,7 @@ DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
     DocumentClient.fast.prewarm()
 }
 
+#if DEBUG || LOOM_BENCH
 LaunchTimeline.mark("main.applicationMain")
+#endif
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

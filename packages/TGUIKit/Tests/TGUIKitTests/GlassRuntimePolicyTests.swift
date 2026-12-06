@@ -1,5 +1,6 @@
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 @MainActor
 final class GlassRuntimePolicyTests: XCTestCase {

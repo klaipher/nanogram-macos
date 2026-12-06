@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class GlassGhostPoolTests: XCTestCase {
     private let spec = GlassGhostSpec(cornerRadius: 20, hasShadow: true, hasBorder: true, tintAlpha: 0.3, group: .inputRow)
@@ -63,8 +64,6 @@ final class GlassGhostPoolTests: XCTestCase {
         GlassChromeReuse.isEnabled = true
         let pool = GlassGhostPool()
         let ghost = pool.acquire(spec)
-        var appearanceCalls = 0
-        ghost.onAppearanceChange = { _ in appearanceCalls += 1 }
         ghost.customTint = .systemPink
         ghost.isHidden = true
         ghost.alphaValue = 0.3
@@ -84,13 +83,9 @@ final class GlassGhostPoolTests: XCTestCase {
         XCTAssertEqual(reused.frame, .zero)
         XCTAssertNil(reused.validGhostFrame)
         XCTAssertEqual(reused.glassGroup, .inputRow)
-        XCTAssertNil(reused.onAppearanceChange)
         XCTAssertNil(reused.superview)
         XCTAssertTrue(reused.effectView.superview === reused)
         XCTAssertTrue(CATransform3DIsIdentity(reused.layer?.transform ?? CATransform3DIdentity))
-        let before = appearanceCalls
-        reused.updateLocalizationAndTheme(theme: presentation)
-        XCTAssertEqual(appearanceCalls, before)
     }
 
     func testReleaseFromContainerTakesBackOnlyPoolGhostsAndTheyReattachCleanly() {

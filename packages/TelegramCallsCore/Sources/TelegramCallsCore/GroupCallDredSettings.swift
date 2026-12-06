@@ -36,6 +36,10 @@ struct GroupCallDredSettings: Equatable {
         return bridgeSupportsDred ? self : .off
     }
 
+    var needsWeights: Bool {
+        return self.fixedPacketLossPercent > 0 || self.receiveEnabled
+    }
+
     func logLine(serverLoss: Any?, bridgeSupportsDred: Bool) -> String {
         let send = self.fixedPacketLossPercent > 0 ? "\(self.fixedPacketLossPercent)%" : "off"
         let receive = self.receiveEnabled ? "on" : "off"

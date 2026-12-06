@@ -29,3 +29,6 @@
 [submodule "submodules/nova"]
 	path = submodules/nova
 	url = https://github.com/TelegramMessenger/nova-safe.git
+[submodule "packages/Loom"]
+	path = packages/Loom
+	url = https://github.com/TelegramMessenger/Loom.git

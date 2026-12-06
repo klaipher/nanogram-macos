@@ -35,6 +35,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "NanogramDebug", path: "../NanogramDebug"),
@@ -48,7 +49,9 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "CallVideoLayer",
-            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+            dependencies: [.product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                            .product(name: "NanogramDebug", package: "NanogramDebug", condition: nil),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),

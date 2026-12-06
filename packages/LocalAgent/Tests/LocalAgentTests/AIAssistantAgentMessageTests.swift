@@ -1,7 +1,7 @@
 import XCTest
 @testable import LocalAgent
 
-final class AIAssistantAgentMessageTests: XCTestCase {
+final class AIAssistantAgentMessageTests: LocalAgentTestCase {
     private var directory: URL!
 
     override func setUp() {

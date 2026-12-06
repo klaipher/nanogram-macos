@@ -2,13 +2,13 @@ import Cocoa
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import IdentifiedEquatable
 
 public enum LiteModeKey : String {
     case any
     case emoji_effects
     case emoji
     case blur
-    case dynamic_background
     case gif
     case video
     case stickers
@@ -77,7 +77,7 @@ public struct LiteMode : Codable, Equatable {
 
 }
 
-public class BaseApplicationSettings: Codable, Equatable {
+public class BaseApplicationSettings: Codable, ValueEquatable {
     
     
     
@@ -191,10 +191,6 @@ public class BaseApplicationSettings: Codable, Equatable {
         return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: translateChannels, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
     }
     
-    public func withUpdatedInAppKeyHandle(_ handleInAppKeys: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
     public func withUpdatedPredictEmoji(_ predictEmoji: Bool) -> BaseApplicationSettings {
         return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
     }
@@ -219,7 +215,9 @@ public class BaseApplicationSettings: Codable, Equatable {
         return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: paywall, liteMode: f(self.liteMode), highQualityStories: self.highQualityStories)
     }
     
-    public static func ==(lhs: BaseApplicationSettings, rhs: BaseApplicationSettings) -> Bool {
+    public func isValueEqual(to rhs: BaseApplicationSettings) -> Bool {
+    
+        let lhs = self
         if lhs.showCallsTab != rhs.showCallsTab || lhs.showContactsTab != rhs.showContactsTab {
             return false
         }

@@ -4,6 +4,7 @@ import Foundation
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "ImageDecodeXPC",
@@ -15,12 +16,13 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
     ],
     targets: [
         .target(name: "ImageDecodeTransport"),
-        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport"]),
+        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable")], swiftSettings: benchSettings),
         .target(name: "ImageDecodeNative", cSettings: [
             .unsafeFlags(["-I" + root.appendingPathComponent("submodules/libwebp/SharedHeaders/libwebp/include").path]),
         ]),

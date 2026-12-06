@@ -1,8 +1,9 @@
+import IdentifiedEquatable
 import Foundation
 import TelegramCore
 import Postbox
 
-public struct PeerEquatable: Equatable {
+public struct PeerEquatable: ValueEquatable {
     public let peer: Peer
     
     public var peerId: PeerId {
@@ -24,30 +25,8 @@ public struct PeerEquatable: Equatable {
             return nil
         }
     }
-    public static func ==(lhs: PeerEquatable, rhs: PeerEquatable) -> Bool {
+    public func isValueEqual(to rhs: PeerEquatable) -> Bool {
+        let lhs = self
         return lhs.peer.isEqual(rhs.peer)
-    }
-}
-
-public struct CachedDataEquatable: Equatable {
-    public let data: CachedPeerData
-    public init?(data: CachedPeerData?) {
-        if let data = data {
-            self.data = data
-        } else {
-            return nil
-        }
-    }
-    public init?(_ data: CachedPeerData?) {
-        self.init(data: data)
-    }
-    public init(data: CachedPeerData) {
-        self.data = data
-    }
-    public init(_ data: CachedPeerData) {
-        self.init(data: data)
-    }
-    public static func ==(lhs: CachedDataEquatable, rhs: CachedDataEquatable) -> Bool {
-        return lhs.data.isEqual(to: rhs.data)
     }
 }

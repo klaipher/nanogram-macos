@@ -23,6 +23,9 @@ find "$CPPATH" -mindepth 1 -maxdepth 1 ! -name telegrammacos -exec rm -rf {} +
 cd telegrammacos
 
 python3 "$PWDPATH/buildbox/configure-update-feed.py" Telegram-Mac/Info.plist
+if [ -z "${TELEGRAM_EXTRA_CONDITION:-}" ] && [ -z "${TELEGRAM_FEED_CHANNEL:-}" ]; then
+    python3 -I "$PWDPATH/buildbox/loom-publish.py" --repository "$PWDPATH" stamp --flavour "$BUILD_CONFIGURATION" Telegram-Mac/Info.plist
+fi
 
 BUILD_LOG_DIR="${CI_BUILD_LOG_DIR:-$CPPATH}"
 mkdir -p "$BUILD_LOG_DIR"
@@ -65,6 +68,11 @@ set -- "$@" "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES" "OTHER_CFLAGS=\$(inh
 
 XCODEBUILD_LOG="$BUILD_LOG_DIR/xcodebuild.log"
 bash buildbox/archive-release.sh "$XCODEBUILD_LOG" "$CHANNEL_CONDITION" ../telegrammacos.xcarchive "$BUILD_LOG_DIR/sharedcore-exports" "$@"
+dependencies=$(otool -arch all -L ../telegrammacos.xcarchive/Products/Applications/Telegram.app/Contents/MacOS/Telegram)
+if grep -q '/libapr' <<< "$dependencies"; then
+    echo "error: Telegram links libapr" >&2
+    exit 1
+fi
 echo "Archive succeeded"
 sed -n '/^Build Timing Summary/,$p' "$XCODEBUILD_LOG" | tail -60
 
@@ -76,6 +84,7 @@ appname="Telegram.app"
 
 rm -rf "$appname" "$appname.dSYM" SharedCore.framework.dSYM "$appname.DSYM.zip" dsym-bundle
 cp -R "${archive}/Products/Applications/Telegram.app" "$appname"
+python3 -I "$PWDPATH/buildbox/loom-strip-sources.py" "$appname"
 if [ "${TELEGRAM_DEFER_SYMBOLS:-0}" = 1 ]; then
     exit 0
 fi

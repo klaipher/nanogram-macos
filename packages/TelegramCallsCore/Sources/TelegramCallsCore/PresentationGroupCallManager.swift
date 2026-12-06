@@ -11,7 +11,6 @@ import TelegramUtils
 import AVFoundation
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 
 public struct PresentationGroupCallRequestedVideo {
@@ -399,6 +398,7 @@ public protocol PresentationGroupCall : AnyObject {
     func toggleIsMuted()
     func setVolume(peerId: PeerId, volume: Int32, sync: Bool)
     func setIsMuted(action: PresentationGroupCallMuteAction)
+    func setIncomingAudioHandler(_ handler: CallIncomingAudioHandler?)
     func updateMuteState(peerId: PeerId, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState?
     func invitePeer(_ peerId: PeerId, isVideo: Bool) -> Bool
     func kickPeer(id: EnginePeer.Id)

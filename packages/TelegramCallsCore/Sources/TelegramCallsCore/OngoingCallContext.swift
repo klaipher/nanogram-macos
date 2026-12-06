@@ -5,7 +5,7 @@ import TelegramCore
 import InAppSettings
 import Postbox
 import TgVoipWebrtc
-import TGUIKit
+import LoomNative
 import TelegramVoip
 import Localization
 import ColorPalette
@@ -14,7 +14,6 @@ import TelegramUtils
 import AVFoundation
 import TelegramMediaUtils
 import SystemPermissions
-import ProxyUtils
 
 
 
@@ -256,7 +255,6 @@ private protocol OngoingCallThreadLocalContextProtocol: AnyObject {
     func nativeSetRequestedVideoAspect(_ aspect: Float)
     func nativeDisableVideo()
     func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void)
-    func nativeBeginTermination()
     func nativeDebugInfo() -> String
     func nativeVersion() -> String
     func nativeGetDerivedState() -> Data
@@ -280,10 +278,6 @@ extension OngoingCallThreadLocalContextWebrtc: OngoingCallThreadLocalContextProt
     
     public func nativeStop(_ completion: @escaping (String?, Int64, Int64, Int64, Int64) -> Void) {
         self.stop(completion)
-    }
-    
-    public func nativeBeginTermination() {
-        self.beginTermination()
     }
     
     public func nativeSetIsMuted(_ value: Bool) {
@@ -361,27 +355,8 @@ private extension OngoingCallContextState.State {
  }*/
 
 public final class OngoingCallContext {
-    public struct AuxiliaryServer {
-        public enum Connection {
-            case stun
-            case turn(username: String, password: String)
-        }
-        
-        public let host: String
-        public let port: Int
-        public let connection: Connection
-        
-        public init(
-            host: String,
-            port: Int,
-            connection: Connection
-            ) {
-            self.host = host
-            self.port = port
-            self.connection = connection
-        }
-    }
-    
+    public static let supportsOpusDred = true
+
     public let internalId: CallSessionInternalId
     
     private let queue = Queue()
@@ -412,7 +387,6 @@ public final class OngoingCallContext {
        }
 
     
-    private let audioSessionDisposable = MetaDisposable()
     private var networkTypeDisposable: Disposable?
     
     private let tempLogFile: TempBoxFile
@@ -423,9 +397,7 @@ public final class OngoingCallContext {
         return OngoingCallThreadLocalContextWebrtc.maxLayer()
     }
     
-    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0"]
-
-    public static let supportsOpusDred = true
+    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0", "14.0.0"]
     
     public static func ignoresInitialAudioDevices(version: String) -> Bool {
         return referenceImplementationVersions.contains(version)
@@ -611,8 +583,6 @@ public final class OngoingCallContext {
             contextRef?.release()
         }
         self.signalingDataDisposable?.dispose()
-        
-        self.audioSessionDisposable.dispose()
         self.networkTypeDisposable?.dispose()
     }
     
@@ -638,9 +608,10 @@ public final class OngoingCallContext {
     }
 
     
-    func setCaptionAudioSink(_ sink: CallCaptions.AudioSink?) {
+    func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
+        let nativeHandler = makeNativeIncomingAudioHandler(handler)
         self.withContext { context in
-            (context as? OngoingCallThreadLocalContextWebrtc)?.setCaptionAudioSink(sink)
+            (context as? OngoingCallThreadLocalContextWebrtc)?.setIncomingAudioHandler(nativeHandler)
         }
     }
 

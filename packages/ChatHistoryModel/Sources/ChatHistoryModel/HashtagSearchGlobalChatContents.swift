@@ -5,11 +5,9 @@ import TGUIKit
 import TelegramCore
 import TelegramContext
 import ChatModeTypes
-import HiddenChats
 
 private func hashtagSearchVisibleResult(_ result: (SearchMessagesResult, SearchMessagesState), account: Account) -> (SearchMessagesResult, SearchMessagesState) {
-    let visibility = HiddenChatsContext.context(for: account).current
-    let messages = result.0.messages.filter { visibility.isVisible($0) }
+    let messages = ChatHistoryModelHooks.shared.filterVisibleMessages(account, result.0.messages)
     if messages.count == result.0.messages.count {
         return result
     }
@@ -23,13 +21,7 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
         let queue: Queue
         let context: any AccountContextProtocol
         
-        fileprivate var query: String {
-            didSet {
-                if self.query != oldValue {
-                    self.updateHistoryViewRequest(reload: true)
-                }
-            }
-        }
+        private let query: String
         private let onlyMy: Bool
         private var currentSearchState: (SearchMessagesResult, SearchMessagesState)?
         
@@ -228,14 +220,6 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
 
     }
     
-    func quickReplyUpdateShortcut(value: String) {
-        
-    }
-    
-    func businessLinkUpdate(message: String, entities: [TelegramCore.MessageTextEntity], title: String?) {
-        
-    }
-    
     public func loadMore() {
         self.impl.with { impl in
             impl.loadMore()
@@ -247,12 +231,6 @@ public final class HashtagSearchGlobalChatContents: ChatCustomContentsProtocol {
             self.impl.with { impl in
                 impl.hashtagSearchResultsUpdate = self.hashtagSearchResultsUpdate
             }
-        }
-    }
-    
-    public func hashtagSearchUpdate(query: String) {
-        self.impl.with { impl in
-            impl.query = query
         }
     }
     

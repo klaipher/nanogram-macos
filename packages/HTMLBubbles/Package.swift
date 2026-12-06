@@ -7,6 +7,7 @@ let mozjpegLibraryPath = URL(fileURLWithPath: #filePath).deletingLastPathCompone
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("LockdownMode", "../LockdownMode"),
@@ -22,6 +23,7 @@ let package = Package(
         .package(name: "twidget", path: "../../third-party/twidget"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
+        .package(name: "Loom", path: "../Loom"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -29,6 +31,9 @@ let package = Package(
             dependencies: [
                 .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),
+                .product(name: "LoomCore", package: "Loom", condition: nil),
+                .product(name: "LoomAssetClient", package: "Loom"),
+                .product(name: "LoomAssetWire", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/HTMLBubbles"),
         .testTarget(

@@ -1,0 +1,53 @@
+meta ready = "data"
+meta commandBackKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+meta analytics = "settings.data_storage.auto_download"
+
+import autoDownload
+import byteSize from "./byte-size.loom"
+
+state data = ["ready": false, "privateChats": false, "groupChats": false, "channels": false, "fileSize": nil, "sizeLimits": [], "isVideo": false, "preload": false] from autoDownload.state()
+
+func sizeLabel(bytes) = byteSize.label(bytes, 1024)
+func sizeStep(bytes) = ["title": "", "label": sizeLabel(bytes)]
+func wholeMegabytes(bytes) = (bytes - bytes % 1_048_576) / 1_048_576
+
+on toggle(id) {
+    if id == "preload" {
+        autoDownload.setPreload(!data.preload)
+    } else {
+        autoDownload.toggle(id)
+    }
+}
+on select(id, index) { autoDownload.setSize(index) }
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card {
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.PrivateChats"), on: data.privateChats, id: "privateChats")
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.GroupChats"), on: data.groupChats, id: "groupChats")
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.CategorySettings.Channels"), on: data.channels, id: "channels")
+        }
+        if data.fileSize != nil {
+            let sizeIndex = max(0, findIndex(data.sizeLimits, size => size == data.fileSize))
+            SectionGap().frame(height: 16)
+            Text(l10n("DataAndStorage.CateroryFileSizeLimit.Header")).font(.caption).color(.listGray)
+                .padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+            Card(trailing: data.isVideo ? 1 : 0) {
+                ZStack(alignment: .top) {
+                    StepSliderRow(value: sizeIndex, steps: map(data.sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    Text(sizeLabel(data.fileSize)).font(size: 12).color(.secondary).lineLimit(1).padding(top: 12)
+                }
+                if data.isVideo {
+                    SwitchRow(title: l10n("DataAndStorage.Category.PreloadLargeVideos"), on: data.preload, id: "preload", enabled: data.fileSize >= 5 * 1_048_576)
+                }
+            }
+            if data.isVideo {
+                Footer(text: l10n("DataAndStorage.Category.PreloadLargeVideosDesc", str(wholeMegabytes(data.fileSize))), tight: true)
+            }
+        }
+    }
+}

@@ -1,5 +1,5 @@
 import Cocoa
-import TGUIKit
+import LoomNative
 import SwiftSignalKit
 
 public final class CallWindowSource {

@@ -2,7 +2,7 @@ import ImageDecodeXPC
 import Cocoa
 import SwiftSignalKit
 import Postbox
-import TGUIKit
+import LoomNative
 import Metal
 import TelegramCore
 import Accelerate
@@ -285,7 +285,7 @@ private func filterFrameIfNeeded(_ pixels: UnsafeMutableRawPointer, width: Int, 
 private func makeDirectFrameImage(source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
     let settings = DeviceGraphicsContextSettings.shared
     let bufferSize = height * bytesPerRow
-    guard let destination = malloc(bufferSize) else {
+    guard let destination = LottieFrameBufferPool.shared.take(bufferSize) else {
         return nil
     }
     let colorSpace: CGColorSpace
@@ -296,10 +296,10 @@ private func makeDirectFrameImage(source: UnsafeRawPointer, width: Int, height: 
         memcpy(destination, source, bufferSize)
     }
     filterFrameIfNeeded(destination, width: width, height: height, bytesPerRow: bytesPerRow)
-    guard let provider = CGDataProvider(dataInfo: nil, data: destination, size: bufferSize, releaseData: { _, data, _ in
-        free(UnsafeMutableRawPointer(mutating: data))
+    guard let provider = CGDataProvider(dataInfo: nil, data: destination, size: bufferSize, releaseData: { _, data, size in
+        LottieFrameBufferPool.shared.give(UnsafeMutableRawPointer(mutating: data), size: size)
     }) else {
-        free(destination)
+        LottieFrameBufferPool.shared.give(destination, size: bufferSize)
         return nil
     }
     return CGImage(width: width, height: height, bitsPerComponent: settings.bitsPerComponent, bitsPerPixel: settings.bitsPerPixel, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: settings.opaqueBitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
@@ -588,7 +588,6 @@ final class RenderedLottieFrame : RenderedFrame, Equatable {
     let backingScale: Int
     let key: LottieAnimationEntryKey
     let fps: Int
-    let initedOnMain: Bool
     let fromCache: Bool
     
     private let storage: FrameImageStorage
@@ -600,7 +599,6 @@ final class RenderedLottieFrame : RenderedFrame, Equatable {
         self.backingScale = backingScale
         self.fps = fps
         self.fromCache = fromCache
-        self.initedOnMain = Thread.isMainThread
         
         let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
         let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
@@ -642,7 +640,6 @@ final class RenderedLottieFrame : RenderedFrame, Equatable {
         self.backingScale = previous.backingScale
         self.fps = previous.fps
         self.fromCache = true
-        self.initedOnMain = Thread.isMainThread
         self.storage = previous.storage
     }
     var hasPicture: Bool {
@@ -2211,23 +2208,22 @@ private final class LottieRenderer : RenderContainer {
             func renderFrame(s: (w: Int, h: Int), bridge: LottieRendererBridge?, frame: Int32) -> Data? {
                 let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
                 let bufferSize = s.h * bytesPerRow
-
-                var data = Data(count: bufferSize)
-                
-                let result = data.withUnsafeMutableBytes { (frameData: UnsafeMutableRawBufferPointer) -> Bool in
-                    guard let baseAddress = frameData.baseAddress else { return false }
-                    let frameDataPointer = baseAddress.assumingMemoryBound(to: UInt8.self)
-
-                    guard let bridge = bridge else {
-                        return false
-                    }
-                    if let timeout = timeout {
-                        return bridge.renderFrameWaiting(with: frame, into: frameDataPointer, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow), timeout: timeout)
-                    }
-                    return bridge.renderFrameIfPossible(with: frame, into: frameDataPointer, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
+                guard let bridge, let buffer = LottieFrameBufferPool.shared.take(bufferSize) else {
+                    return nil
                 }
-                
-                return result ? data : nil
+                memset(buffer, 0, bufferSize)
+                let pixels = buffer.assumingMemoryBound(to: UInt8.self)
+                let result: Bool
+                if let timeout = timeout {
+                    result = bridge.renderFrameWaiting(with: frame, into: pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow), timeout: timeout)
+                } else {
+                    result = bridge.renderFrameIfPossible(with: frame, into: pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow))
+                }
+                guard result else {
+                    LottieFrameBufferPool.shared.give(buffer, size: bufferSize)
+                    return nil
+                }
+                return LottieFrameBufferPool.shared.data(wrapping: buffer, count: bufferSize)
             }
 
             data = renderFrame(s: s, bridge: bridge, frame: frame)

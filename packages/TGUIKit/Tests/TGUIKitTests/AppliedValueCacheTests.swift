@@ -1,5 +1,6 @@
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 final class AppliedValueCacheTests: XCTestCase {
     func testWritesOnlyWhenTheValueChanges() {

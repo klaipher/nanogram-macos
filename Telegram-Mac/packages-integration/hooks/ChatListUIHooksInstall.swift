@@ -6,7 +6,13 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatListUI
+import ForumSettingsUI
+import SidebarUI
 import NanogramLogExport
+import ChatUI
+import GalleryUI
+import PreviewSenderUI
+import TelegramContext
 
 extension FWDNavigationAction: @retroactive ChatListForwardAction {
 
@@ -25,7 +31,7 @@ private func crashReportIcon() -> CGImage? {
     return NSApp.applicationIconImage?.cgImage(forProposedRect: &rect, context: nil, hints: nil)
 }
 
-private func mapChatListInAppLink(_ link: inAppLink) -> ChatListInAppLink {
+func mapChatListInAppLink(_ link: inAppLink) -> ChatListInAppLink {
     switch link {
     case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
         return .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
@@ -34,116 +40,44 @@ private func mapChatListInAppLink(_ link: inAppLink) -> ChatListInAppLink {
     }
 }
 
-func installChatListUIHooks() {
-    var hooks = ChatListUIHooks(makeShareLinkModal: { context, link in
-        return ShareModalController(ShareLinkObject(context.concrete, link: link))
-    }, pushPeerInfo: { navigation, context, peerId in
-        PeerInfoController.push(navigation: navigation, context: context.concrete, peerId: peerId)
-    }, makePremiumStatusController: { context, callback, peer in
-        return PremiumStatusController(context.concrete, callback: callback, peer: peer)
-    }, makeChatListFilterController: { context, filter in
-        return ChatListFilterController(context: context.concrete, filter: filter)
-    }, makeChatListFiltersListController: { context in
-        return ChatListFiltersListController(context: context.concrete)
-    }, filterContextMenuItems: { filter, unreadCount, allMuted, context in
-        return filterContextMenuItems(filter, unreadCount: unreadCount, includeAllMuted: allMuted, context: context.concrete)
-    }, makeAddContactModal: { context in
-        return AddContactModalController(context.concrete)
-    }, composeCreateGroup: { context in
-        context?.concrete.composeCreateGroup()
-    }, composeCreateSecretChat: { context in
-        context?.concrete.composeCreateSecretChat()
-    }, composeCreateChannel: { context in
-        context?.concrete.composeCreateChannel()
-    }, navigateToChat: { navigation, context, chatLocation, focusTarget, initialAction, additional, animated, navigationStyle in
-        navigateToChat(navigation: navigation, context: context.concrete, chatLocation: chatLocation, focusTarget: focusTarget, initialAction: initialAction, additional: additional, animated: animated, navigationStyle: navigationStyle)
-    }, makeChatController: { context, chatLocation, initialAction in
-        return ChatController(context: context.concrete, chatLocation: chatLocation, initialAction: initialAction)
-    }, makeChatControllerWithMode: { context, chatLocation, mode, holder in
-        return ChatController(context: context.concrete, chatLocation: chatLocation, mode: mode, chatLocationContextHolder: holder)
-    }, makeChatAdditionController: { context, chatLocation in
-        return ChatAdditionController(context: context.concrete, chatLocation: chatLocation)
-    }, makeChatAdditionControllerWithFocus: { context, chatLocation, focusTarget, initialAction in
-        return ChatAdditionController(context: context.concrete, chatLocation: chatLocation, focusTarget: focusTarget, initialAction: initialAction)
-    }, makeChatAdditionControllerWithMode: { context, chatLocation, mode in
-        return ChatAdditionController(context: context.concrete, chatLocation: chatLocation, mode: mode)
-    }, makeSharedFolderClosureController: { context, content in
-        return SharedFolderClosureController(context: context.concrete, content: content)
-    }, openPrivacySettings: { context in
-        execute(inapp: .settings(link: "tg://settings/privacy", context: context.concrete, section: .privacy(nil)))
-    }, appPasslock: {
-        return (NSApp.delegate as? AppDelegate)?.passlock
-    }, storyListViewClass: {
-        return StoryListView.self
-    }, makeCommunityListController: { context, communityId in
-        return CommunityListController(context.concrete, communityId: communityId)
-    }, externalContext: { peerId, accountId in
-        return appDelegate?.supportAccountContextValue?.getExternalContext(peerId: peerId, accountId: accountId)
-    }, updateGlobalPeer: { context in
-        context.concrete.updateGlobalPeer()
-    }, showFastChatSettings: { context in
-        context.concrete.bindings.mainViewController.showFastChatSettings()
-    }, chatListCollapseOrExpandArchive: { context in
-        context.concrete.bindings.mainViewController.chatList.collapseOrExpandArchive()
-    }, chatListToggleHideArchive: { context in
-        context.concrete.bindings.mainViewController.chatList.toggleHideArchive()
-    }, chatListSetAnimateGroupNextTransition: { context, groupId in
-        context.concrete.bindings.mainViewController.chatList.setAnimateGroupNextTransition(groupId)
-    }, chatListHidePromoItem: { context, peerId in
-        context.concrete.bindings.mainViewController.chatList.hidePromoItem(peerId)
-    }, openPeerInNewWindow: { context, peerId in
-        let context = context.concrete
-        confirmLockdownChat(context: context, peerId: peerId) {
-            context.sharedContext.openPeerInNewWindow(peerId: peerId, parent: context)
+func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError> {
+    return nanogramCrashReportStore.reports |> deliverOnMainQueue |> map { reports -> ChatListCrashReportCard? in
+        guard let newest = reports.first else {
+            return nil
         }
-    }, chatListFilterId: { filter in
-        return filter.id
-    }, makeStickerHeaderItem: { initialSize, stableId, context, sticker, text, bgColor, isFullView in
-        return AnimatedStickerHeaderItem(initialSize, stableId: stableId, context: context.concrete, sticker: sticker, text: text, bgColor: bgColor, isFullView: isFullView)
-    }, inApp: { query, context, peerId, openInfo in
-        return mapChatListInAppLink(inApp(for: query as NSString, context: context.concrete, peerId: peerId, openInfo: openInfo, hashtag: nil, command: nil, applyProxy: nil, confirm: false))
-    }, makeForwardMessagesModal: { context, messages in
-        return ShareModalController(ForwardMessagesObject(context.concrete, messages: messages))
-    }, multigift: { context, selected, morphSource in
-        multigift(context: context.concrete, selected: selected, morphSource: morphSource)
-    }, makeTabBadgeNode: { context in
-        return GlobalBadgeNode(context.account, sharedContext: context.concrete.sharedContext, dockTile: true, view: View(), removeWhenSidebar: true)
-    }, makeTabAllBadgeNode: { context in
-        return GlobalBadgeNode(context.account, sharedContext: context.concrete.sharedContext, collectAllAccounts: true, view: View(), applyFilter: false)
-    }, makeSearchAdAboutController: { context in
-        return SearchAdAboutController(context: context.concrete)
-    }, navigateToChatWithCallback: { navigation, context, chatLocation, mode, focusTarget, initialAction, chatLocationContextHolder, additional, navigationStyle, callback in
-        navigateToChat(navigation: navigation, context: context.concrete, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional, navigationStyle: navigationStyle, callback: callback)
-    }, mainEffectiveNavigation: { context in
-        return context.concrete.bindings.mainViewController.effectiveNavigation
-    }, makeChatListController: { context, modal, mode in
-        return ChatListController(context.concrete, modal: modal, mode: mode)
-    }, makeCreateForumTopicController: { context, peerId in
-        return ForumTopicInfoController(context: context.concrete, purpose: .create, peerId: peerId)
-    }, makeEditForumTopicController: { context, peerId, data, threadId in
-        return ForumTopicInfoController(context: context.concrete, purpose: .edit(data, threadId), peerId: peerId)
-    }, formatPhoneNumber: { context, number in
-        return formatPhoneNumber(context: context.concrete, number: number)
-    }, crashReportCard: { context in
-        return nanogramCrashReportStore.reports |> deliverOnMainQueue |> map { reports -> ChatListCrashReportCard? in
-            guard let newest = reports.first else {
-                return nil
-            }
-            let title = reports.count == 1 ? strings().crashReportCardTitle : strings().crashReportCardTitleTimesOther(reports.count)
-            let info = strings().crashReportCardInfo
-            return ChatListCrashReportCard(id: newest.incidentId, title: title, info: info, icon: crashReportIcon(), action: {
-                NanogramLogExport.present(kind: .fullReport, window: context.concrete.window, onDelivered: {
-                    nanogramCrashReportStore.markHandled(reports)
-                })
-            }, dismiss: {
+        let title = reports.count == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes(reports.count)
+        return ChatListCrashReportCard(id: newest.incidentId, title: title, info: L.crashReport.cardInfo, icon: crashReportIcon(), action: {
+            NanogramLogExport.present(kind: .fullReport, window: context.concrete.window, onDelivered: {
                 nanogramCrashReportStore.markHandled(reports)
             })
-        }
-    }, openDemoAccount: { context, id in
-        context.concrete.sharedContext.openAccount(id: id)
+        }, dismiss: {
+            nanogramCrashReportStore.markHandled(reports)
+        })
+    }
+}
+
+func installChatListUIHooks() {
+    var hooks = ChatListUIHooks(appPasslock: {
+        return (NSApp.delegate as? AppDelegate)?.passlock
+    }, externalContext: { peerId, accountId in
+        return appDelegate?.supportAccountContextValue?.getExternalContext(peerId: peerId, accountId: accountId)
+    }, chatListFilterId: { filter in
+        return filter.id
     })
-    hooks.navigateToChatWithContext = { navigation, context, chatLocation, mode, focusTarget, initialAction, holder, additional, style, analyticsContext, callback in
-        navigateToChat(navigation: navigation, context: context.concrete, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: holder, additional: additional, navigationStyle: style, callback: callback, analyticsContext: analyticsContext)
+    hooks.showRecentDownloadedGallery = { context, message, interaction in
+        showChatGallery(context: context, message: message, interaction, nil, type: .recentDownloaded, chatMode: nil, chatLocation: nil)
+    }
+    hooks.showQuickLookPreview = { context, media, stableId, interaction in
+        QuickLookPreview.current.show(context: context, with: media, stableId: stableId, interaction)
     }
     ChatListUIHooks.install(hooks)
+    AppActions.register(.forumRandomTopicColor) { _, _ in
+        return ForumUI.randomTopicColor()
+    }
+    AppActions.register(.forumMakeIconFile) { _, input in
+        return ForumUI.makeIconFile(title: input.0, iconColor: input.1, isGeneral: input.2)
+    }
+    AppActions.register(.forumOpenTopic) { context, input in
+        return ForumUI.openTopic(input.0, peerId: input.1, context: context)
+    }
 }

@@ -193,15 +193,9 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
     
     public override func open() {
         if let parameters = parameters as? ChatMediaMusicLayoutParameters, let context = context, let parent = parent  {
-            if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
+            if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
             } else {
-                let controller:APController
-
-                if parameters.isWebpage {
-                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, mimeType: parameters.file.mimeType, name: parameters.title, performer: parameters.performer, duration: parameters.file.duration, id: parent.chatStableId, file: parameters.file), streamable: true, volume: FastSettings.volumeRate)
-                } else {
-                    controller = APChatMusicController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-                }
+                let controller = parameters.audioController(for: parent, file: parameters.file, context: context)
                 self.reportMediaOpen()
                 parameters.showPlayer(controller)
                 controller.start()
@@ -257,7 +251,7 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
         let icon = isPlaying ? presentation.pauseThumb : presentation.playThumb
         progressView.theme = RadialProgressTheme(backgroundColor: presentation.activityBackground, foregroundColor: presentation.activityForeground, icon: icon, iconInset: NSEdgeInsets(left: isPlaying ? 0 : 1), blendMode: presentation.blendingMode)
         let isLocal = fetchStatus == nil || fetchStatus == .Local
-        progressView.setAccessibilityLabel(isLocal ? (isPlaying ? strings().voiceOverCommonPause : strings().voiceOverCommonPlay) : nil)
+        progressView.setAccessibilityLabel(isLocal ? (isPlaying ? L.voiceOver.commonPause : L.voiceOver.commonPlay) : nil)
         if isLocal {
             if case let .Icon(current) = progressView.state, current === icon {
                 return
@@ -270,9 +264,9 @@ public class ChatAudioContentView: ChatMediaContentView, APDelegate {
         return .Local
     }
     
-    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, table:TableView?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+    public override func update(with media: Media, size:NSSize, context: any AccountContextProtocol, parent:Message?, parameters:ChatMediaLayoutParameters? = nil, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
         
-        super.update(with: media, size: size, context: context, parent:parent,table:table, parameters:parameters, animated: animated, positionFlags: positionFlags)
+        super.update(with: media, size: size, context: context, parent:parent, parameters:parameters, animated: animated, positionFlags: positionFlags)
         
         var updatedStatusSignal: Signal<MediaResourceStatus, NoError>?
         

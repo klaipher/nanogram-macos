@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -8,7 +9,7 @@ import TelegramIconsTheme
 
 
 
-public final class ChatMediaPresentation : Equatable {
+public final class ChatMediaPresentation : ValueEquatable {
     
     public let isIncoming: Bool
     public let isBubble: Bool
@@ -101,7 +102,9 @@ public final class ChatMediaPresentation : Equatable {
         return ChatMediaPresentation(presentation: theme, isIncoming: false, isBubble: false, activityBackground: theme.colors.accent, activityForeground: theme.colors.underSelectedColor, text: theme.colors.text, grayText: theme.colors.grayText, link: theme.colors.link, waveformBackground: theme.colors.waveformBackground, waveformForeground: theme.colors.waveformForeground)
     }
     
-    public static func ==(lhs: ChatMediaPresentation, rhs: ChatMediaPresentation) -> Bool {
+    public func isValueEqual(to rhs: ChatMediaPresentation) -> Bool {
+    
+        let lhs = self
         return lhs === rhs
     }
 }
@@ -288,24 +291,6 @@ public final class TelegramChatColors {
             return image
         }
     }
-    public func chat_like_message_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButton).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_bubble"] = image
-            return image
-        }
-    }
-    public func chat_like_message_unlike_bubble(theme: TelegramPresentationTheme) -> CGImage {
-        if let value = cacheDict["chat_like_message_unlike_bubble"] {
-            return value
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconLikeMessageButtonUnlike).precomposed(theme.chatServiceItemTextColor)
-            cacheDict["chat_like_message_unlike_bubble"] = image
-            return image
-        }
-    }
     
     private var _chatActionUrl: CGImage?
     public func chatActionUrl(theme: TelegramPresentationTheme) -> CGImage {
@@ -336,39 +321,6 @@ public final class TelegramChatColors {
         } else {
             let image = TelegramThemeHooks.shared.image(.iconInlineBotProfile).precomposed(theme.chatServiceItemTextColor)
             _chatActionProfile = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestApprove: CGImage?
-    public func chatActionSuggestApprove(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestApprove = _chatActionSuggestApprove {
-            return chatActionSuggestApprove
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostApprove).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestApprove = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestDecline: CGImage?
-    public func chatActionSuggestDecline(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestDecline = _chatActionSuggestDecline {
-            return chatActionSuggestDecline
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostDecline).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestDecline = image
-            return image
-        }
-    }
-    
-    private var _chatActionSuggestEdit: CGImage?
-    public func chatActionSuggestEdit(theme: TelegramPresentationTheme) -> CGImage {
-        if let chatActionSuggestEdit = _chatActionSuggestEdit {
-            return chatActionSuggestEdit
-        } else {
-            let image = TelegramThemeHooks.shared.image(.iconSuggestPostEdit).precomposed(theme.chatServiceItemTextColor)
-            _chatActionSuggestEdit = image
             return image
         }
     }

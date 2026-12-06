@@ -13,6 +13,7 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Translate", path: "../Translate"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -21,7 +22,9 @@ let package = Package(
     targets: [
         .target(
             name: "TextRecognizing",
-            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+            dependencies: [.product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "Translate", package: "Translate", condition: nil),
                            .product(name: "DocumentXPC", package: "DocumentXPC")]),
         .testTarget(

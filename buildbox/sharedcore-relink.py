@@ -112,7 +112,7 @@ if result.returncode != 0 or not archs:
 
 
 def recorded_link(arch):
-    roots = sorted({os.path.realpath(match.group(1)) for line in lines for match in intermediates.finditer(line)})
+    roots = sorted({os.path.realpath(match.group(1)) for line in lines for match in intermediates.finditer(line) if os.path.isdir(match.group(1))})
     if len(roots) != 1:
         fail(f"no {arch} link step in the log and {len(roots)} archive intermediates folders in it")
     output = os.path.join(roots[0], f"SharedCore.build/Release/SharedCore-product-t.build/Objects-normal/{arch}/Binary/SharedCore")
@@ -127,7 +127,7 @@ def recorded_link(arch):
                 break
     if not os.path.isfile(output) or not os.path.isfile(record) or os.path.getmtime(record) < os.path.getmtime(output):
         if os.path.isfile(output) and os.environ.get("SHAREDCORE_RELINK_REMOVE_STALE") == "1":
-            for stale in sorted({os.path.join(roots[0], f"SharedCore.build/Release/SharedCore-product-t.build/Objects-normal/{name}/Binary/SharedCore") for name in archs}):
+            for stale in sorted({path for name in archs for path in glob.glob(os.path.join(roots[0], f"SharedCore.build/Release/*/Objects-normal/{name}/Binary/SharedCore"))}):
                 if os.path.isfile(stale):
                     os.remove(stale)
                     print(f"SharedCore relink: removed {stale} so the next archive links it again")

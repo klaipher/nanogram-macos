@@ -1,0 +1,20 @@
+import ui
+import "./chatlist.header-button.view.loom"
+
+meta background = "clear"
+meta acceptsFocus = false
+
+state presentsMenu = false
+state presentation = ["image": "", "label": "", "spinning": false]
+state retina = false
+
+on composeMenuItems(items) { ui.menu("composeMenuPick", items) }
+on composeMenuPick(id) { emit("composeMenuSelection", id) }
+
+if presentsMenu {
+    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
+        .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
+} else {
+    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
+        .onTap { emit("activate") }
+}

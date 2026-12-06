@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import Cocoa
 import TelegramCore
 import Postbox
@@ -41,13 +42,13 @@ public enum ChatCustomContentsKind: Equatable {
     public var text: String {
         switch self {
         case .greetingMessageInput:
-            return strings().chatTitleBusinessGreetingMessages
+            return L.chatTitle.businessGreetingMessages
         case .awayMessageInput:
-            return strings().chatTitleBusinessAwayMessages
+            return L.chatTitle.businessAwayMessages
         case .quickReplyMessageInput(let shortcut):
             return shortcut
         case .welcomeMessages:
-            return strings().welcomeMessageTitle
+            return L.welcomeMessage.title
         case let .searchHashtag(hashtag, _):
             return "#\(hashtag)"
         case let .htmlDemo(title, _):
@@ -96,13 +97,48 @@ public enum ChatCustomContentsKind: Equatable {
     }
 }
 
+public final class ChatQueuedMessageAttribute: MessageAttribute {
+    public let caption: String
+    public let token: String
+    public let hasFile: Bool
+
+    public init(caption: String, token: String, hasFile: Bool) {
+        self.caption = caption
+        self.token = token
+        self.hasFile = hasFile
+    }
+
+    public init(decoder: PostboxDecoder) {
+        caption = decoder.decodeStringForKey("caption", orElse: "")
+        token = decoder.decodeStringForKey("token", orElse: "")
+        hasFile = decoder.decodeBoolForKey("file", orElse: false)
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {
+        encoder.encodeString(caption, forKey: "caption")
+        encoder.encodeString(token, forKey: "token")
+        encoder.encodeBool(hasFile, forKey: "file")
+    }
+}
+
+public protocol ChatCustomComposer: AnyObject {
+    var conversationId: Int32 { get }
+    var composerDocument: Data? { get }
+    @discardableResult func storeComposerDocument(_ document: Data?, media: [Media]) -> Bool
+    var composerInput: ChatTextInputState { get set }
+    var composerInputUpdates: Signal<ChatTextInputState, NoError> { get }
+    func editQueuedMessage(_ id: MessageId, token: String, text: String)
+    func flushComposer()
+    func submitComposer(_ text: String, reply: MessageId?) -> Bool
+}
+
 public protocol ChatCustomContentsProtocol: AnyObject {
     var kind: ChatCustomContentsKind { get }
     var emptyNote: (title: String, text: String)? { get }
     var pasteTokenPattern: NSRegularExpression? { get }
     func pasteToken(for text: String) -> String?
     func pasteTokenInfo(_ token: String) -> (title: String, accessibilityLabel: String, text: String)?
-    func webWidget(_ message: Message) -> ChatCustomWebWidget?
+    func loomWidget(_ message: Message) -> ChatCustomLoomWidget?
     var setupPanel: Signal<ChatCustomSetupPanel?, NoError> { get }
     var messageLimit: Int? { get }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { get }
@@ -114,7 +150,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError>
 
     
-    func hashtagSearchUpdate(query: String)
     var hashtagSearchResultsUpdate: ((SearchMessagesResult, SearchMessagesState)) -> Void { get set }
 
     func loadMore()
@@ -133,12 +168,11 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func dissolvesOnRemoval(_ id: MessageId) -> Bool
     func isThinking(_ message: Message) -> Bool
     func isStreaming(_ message: Message) -> Bool
-    func thinkingLine(_ message: Message) -> ChatThinkingLine?
     var isAnswering: Bool { get }
     func stopAnswering()
 
     func widgetRequest(messageId: MessageId, data: String, completion: @escaping (Result<String?, ChatCustomWidgetRequestError>) -> Void) -> Bool
-    var widgetMaximumHeight: CGFloat? { get }
+    func installLoomWidget(_ message: Message)
     var prefersDictation: Bool { get }
     var inputLockedReason: String? { get }
     var inputPlaceholder: String? { get }
@@ -166,7 +200,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func inputTextRequestHandled()
     func setReplyAccess(current: @escaping () -> MessageId?, clear: @escaping () -> Void)
     func focusExternalMessage(_ id: MessageId) -> Bool
-    func replyPanelTitle(_ id: MessageId) -> String?
     var isWorking: Bool { get }
     var thinkingStatus: String? { get }
     var canForwardMessages: Bool { get }
@@ -178,7 +211,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var inputCommands: Signal<[BotCommand], NoError>? { get }
 }
 
-public struct ChatCustomSetupPanel: Equatable {
+public struct ChatCustomSetupPanel: ValueEquatable {
     public let title: String
     public let text: String
     public let progress: Double?
@@ -193,50 +226,38 @@ public struct ChatCustomSetupPanel: Equatable {
         self.action = action
     }
 
-    public static func == (lhs: ChatCustomSetupPanel, rhs: ChatCustomSetupPanel) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomSetupPanel) -> Bool {
+        let lhs = self
         return lhs.title == rhs.title && lhs.text == rhs.text && lhs.progress == rhs.progress && lhs.actionTitle == rhs.actionTitle
     }
 }
 
-public struct ChatCustomWebWidget {
-    public let key: AnyHashable
-    public let html: String
-    public let rules: String
-    public let bridgeScript: String
-    public let messageHandler: String
+public struct ChatCustomLoomWidget: Equatable {
+    public let source: String
+    public let version: Int
+    public let state: String?
     public let width: CGFloat
     public let height: CGFloat
-    public let allowsNavigation: (URL?, Bool) -> Bool
-    public let resized: (CGFloat) -> Void
-    public let activate: () -> [AnyHashable]
-    public let release: () -> Void
-    public let stateScript: () -> String?
-    public let stateChanged: (Any?) -> Void
-    public let flushState: () -> Void
-    public let snapshot: URL?
+    public let canRequest: Bool
+    public let entry: String?
+    public let files: [String: String]
+    public let project: String?
 
-    public init(key: AnyHashable, html: String, rules: String, bridgeScript: String, messageHandler: String, width: CGFloat, height: CGFloat, allowsNavigation: @escaping (URL?, Bool) -> Bool, resized: @escaping (CGFloat) -> Void, activate: @escaping () -> [AnyHashable], release: @escaping () -> Void, stateScript: @escaping () -> String? = { nil }, stateChanged: @escaping (Any?) -> Void = { _ in }, flushState: @escaping () -> Void = {}, snapshot: URL? = nil) {
-        self.stateScript = stateScript
-        self.stateChanged = stateChanged
-        self.flushState = flushState
-        self.snapshot = snapshot
-        self.key = key
-        self.html = html
-        self.rules = rules
-        self.bridgeScript = bridgeScript
-        self.messageHandler = messageHandler
+    public init(source: String, version: Int, state: String?, width: CGFloat, height: CGFloat, canRequest: Bool,
+                entry: String? = nil, files: [String: String] = [:], project: String? = nil) {
+        self.source = source
+        self.version = version
+        self.state = state
         self.width = width
         self.height = height
-        self.allowsNavigation = allowsNavigation
-        self.resized = resized
-        self.activate = activate
-        self.release = release
+        self.canRequest = canRequest
+        self.entry = entry
+        self.files = files
+        self.project = project
     }
-
-    public static let suspendNotification = Notification.Name("ChatCustomWebWidgetSuspend")
 }
 
-public struct ChatCustomActionChipsToggle: Equatable {
+public struct ChatCustomActionChipsToggle: ValueEquatable {
     public let isShown: Bool
     public let tap: (NSView) -> Void
     public let menu: (NSView) -> [ContextMenuItem]
@@ -247,12 +268,13 @@ public struct ChatCustomActionChipsToggle: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomActionChipsToggle, rhs: ChatCustomActionChipsToggle) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomActionChipsToggle) -> Bool {
+        let lhs = self
         return lhs.isShown == rhs.isShown
     }
 }
 
-public struct ChatCustomActionChip: Equatable {
+public struct ChatCustomActionChip: ValueEquatable {
     public enum Style: Equatable {
         case pinned
         case suggested
@@ -279,12 +301,13 @@ public struct ChatCustomActionChip: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomActionChip, rhs: ChatCustomActionChip) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomActionChip) -> Bool {
+        let lhs = self
         return lhs.id == rhs.id && lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.iconFileId == rhs.iconFileId && lhs.style == rhs.style && lhs.isRunning == rhs.isRunning
     }
 }
 
-public struct ChatCustomStagedFile: Equatable {
+public struct ChatCustomStagedFile: ValueEquatable {
     public let id: Int
     public let url: URL
     public let isImage: Bool
@@ -307,7 +330,8 @@ public struct ChatCustomStagedFile: Equatable {
         return media == nil
     }
 
-    public static func ==(lhs: ChatCustomStagedFile, rhs: ChatCustomStagedFile) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomStagedFile) -> Bool {
+        let lhs = self
         if lhs.id != rhs.id || lhs.url != rhs.url || lhs.isImage != rhs.isImage || lhs.name != rhs.name || lhs.size != rhs.size || lhs.duration != rhs.duration {
             return false
         }
@@ -359,10 +383,6 @@ public struct ChatCustomActivity: Equatable {
 
         public var key: String {
             return "\(start)|\(title)"
-        }
-
-        public var hasIO: Bool {
-            return input?.isEmpty == false || output?.isEmpty == false
         }
 
         public func with(input: String?, output: String?) -> Step {
@@ -419,16 +439,6 @@ public struct ChatCustomActivity: Equatable {
     public static let detailsRequest = "details"
 }
 
-public struct ChatThinkingLine {
-    public let text: String
-    public let peers: [Peer]
-
-    public init(text: String, peers: [Peer]) {
-        self.text = text
-        self.peers = peers
-    }
-}
-
 public struct ChatCustomSideAction {
     public enum State: Equatable {
         case ready
@@ -460,7 +470,7 @@ public struct ChatCustomSideAction {
     }
 }
 
-public struct ChatCustomInputChip: Equatable {
+public struct ChatCustomInputChip: ValueEquatable {
     public let id: String
     public let title: String
     public let symbol: String?
@@ -477,7 +487,8 @@ public struct ChatCustomInputChip: Equatable {
         self.menu = menu
     }
 
-    public static func == (lhs: ChatCustomInputChip, rhs: ChatCustomInputChip) -> Bool {
+    public func isValueEqual(to rhs: ChatCustomInputChip) -> Bool {
+        let lhs = self
         return lhs.id == rhs.id && lhs.title == rhs.title && lhs.symbol == rhs.symbol && lhs.isOn == rhs.isOn && (lhs.toggle == nil) == (rhs.toggle == nil)
     }
 }
@@ -523,7 +534,7 @@ public extension ChatCustomContentsProtocol {
         return nil
     }
 
-    func webWidget(_ message: Message) -> ChatCustomWebWidget? {
+    func loomWidget(_ message: Message) -> ChatCustomLoomWidget? {
         return nil
     }
 
@@ -556,10 +567,6 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    func replyPanelTitle(_ id: MessageId) -> String? {
-        return nil
-    }
-
     var isWorking: Bool {
         return false
     }
@@ -584,8 +591,7 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    var widgetMaximumHeight: CGFloat? {
-        return nil
+    func installLoomWidget(_ message: Message) {
     }
 
     var prefersDictation: Bool {
@@ -720,10 +726,6 @@ public extension ChatCustomContentsProtocol {
         return false
     }
 
-    func thinkingLine(_ message: Message) -> ChatThinkingLine? {
-        return nil
-    }
-
     var headerAgentPeers: [Peer] {
         return []
     }
@@ -765,8 +767,9 @@ public class ChatCustomLinkContent  {
     }
 }
 
-public enum ChatMode : Equatable {
-    public static func == (lhs: ChatMode, rhs: ChatMode) -> Bool {
+public enum ChatMode : ValueEquatable {
+    public func isValueEqual(to rhs: ChatMode) -> Bool {
+        let lhs = self
         switch lhs {
         case .history:
             if case .history = rhs {

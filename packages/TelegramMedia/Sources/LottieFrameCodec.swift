@@ -13,6 +13,14 @@ struct LottieFrameCodec {
         return .lz4
     }
 
+    static var encodeScratchSize: Int {
+        return current.encodeScratchSize
+    }
+
+    static var decodeScratchSize: Int {
+        return current.decodeScratchSize
+    }
+
     var encodeScratchSize: Int {
         return compression_encode_scratch_buffer_size(self.algorithm)
     }

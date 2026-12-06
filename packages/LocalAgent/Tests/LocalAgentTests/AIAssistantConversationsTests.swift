@@ -3,7 +3,7 @@ import ImageDecodeXPC
 import ImageDecodeServer
 @testable import LocalAgent
 
-final class AIAssistantConversationsTests: XCTestCase {
+final class AIAssistantConversationsTests: LocalAgentTestCase {
     func testWidgetAskSendsOnlyPlainFollowUps() {
         XCTAssertNil(AIAssistantHistory.widgetAsk("refresh"), "other requests go to the widget's handler")
         XCTAssertEqual(AIAssistantHistory.widgetAsk("ask: Book the 7 pm one "), .some("Book the 7 pm one"))
@@ -48,6 +48,20 @@ final class AIAssistantConversationsTests: XCTestCase {
         }
         wait(for: [done], timeout: 15)
         return try XCTUnwrap(prepared)
+    }
+
+    func testRepeatedGuestFilenameKeepsEachDeliveryInItsOwnHistoryFile() throws {
+        let history = AIAssistantHistory(directory: directory)
+        for duration in [Optional(12), nil] {
+            let clips = [Data("first clip".utf8), Data("second clip".utf8), Data("first clip".utf8)]
+            let names = try clips.map { data in
+                let file = AIAssistantRecord.IncomingFile(name: "reply.ogg", mimeType: "audio/ogg", data: data, voiceDuration: duration)
+                let record = try XCTUnwrap(history.appendIncoming(file: file, caption: ""))
+                return try XCTUnwrap(record.voice?.fileName ?? record.attachment?.fileName)
+            }
+            XCTAssertEqual(Set(names).count, clips.count)
+            XCTAssertEqual(names.compactMap(history.storedMediaData), clips)
+        }
     }
 
     func testAgentFilesBecomeAttachments() throws {
@@ -398,7 +412,7 @@ final class AIAssistantConversationsTests: XCTestCase {
     }
 }
 
-final class AIAssistantHistoryTurnsTests: XCTestCase {
+final class AIAssistantHistoryTurnsTests: LocalAgentTestCase {
     func testTurnsDescribeWhatTheUserSees() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("turns-\(UUID().uuidString)")
         AIAssistantTestStorage.configure(directory)

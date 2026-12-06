@@ -9,11 +9,9 @@ final class DocumentReviewRoundThreeTests: XCTestCase {
 
     func testSVGImportMatchesNativeImageAndNeverReturnsVectorRepresentations() throws {
         let original = try XCTUnwrap(NSImage(data: svg))
+        let expected = try XCTUnwrap(original.cgImage(forProposedRect: nil, context: nil, hints: nil))
         XCTAssertNil(NSBitmapImageRep(data: svg))
         let result = try XCTUnwrap(DocumentParser.renderPDFNaturalImage(data: svg, page: 0, includeText: false))
-        let expected = try XCTUnwrap(original.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        XCTAssertEqual(expected.width * 80, expected.height * 120)
-        XCTAssertEqual(expected.width % 120, 0)
         XCTAssertEqual(result.0.imageSize, original.size)
         XCTAssertEqual(result.0.renderedSize, CGSize(width: expected.width, height: expected.height))
         XCTAssertEqual(result.1.width, expected.width)

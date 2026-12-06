@@ -8,27 +8,15 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaUtils
-import InlineMediaGrid
 import ChatModeTypes
 import ChatUI
 import EntertainmentUI
+import EmojiData
+import ForumSettingsUI
 import ImageCanvasUI
 import TextRecognizing
-
-extension ChatMediaContentView: @retroactive EntertainmentStickerContentView {
-    public func updateSticker(file: TelegramMediaFile, size: NSSize, context: any AccountContextProtocol, table: TableView?, animated: Bool) {
-        self.update(with: file, size: size, context: context, parent: nil, table: table, parameters: nil, animated: animated, positionFlags: nil, approximateSynchronousValue: false)
-    }
-    public func stickerShake() {
-        self.shake()
-    }
-    public func stickerUpdateMouse() {
-        self.updateMouse()
-    }
-    public func stickerWillRemove() {
-        self.willRemove()
-    }
-}
+import FilePanels
+import PreviewSenderUI
 
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
     return Signal { subscriber in
@@ -47,7 +35,7 @@ private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStic
     |> deliverOnMainQueue
 }
 
-private func presentStickerImageEditor(context: any AccountContextProtocol, window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
+func presentStickerImageEditor(context: any AccountContextProtocol, window: Window, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
     let presentation = analyticsContext.beginPresentation()
     filePanel(with: photoExts + ["webp"], allowMultiple: false, for: window, analyticsContext: analyticsContext, cancelled: { journey?.cancel() }, completion: { paths in
         defer { withExtendedLifetime(presentation) {} }
@@ -71,14 +59,19 @@ private func presentStickerImageEditor(context: any AccountContextProtocol, wind
                         return doneMenu(stickerImage(url, size), close)
                     }
                 }
-                let controller = EditImageCutoutController(image: image, allowsWholeImage: true, doneMenu: menu, completion: { url, size in
-                    completion(stickerImage(url, size))
-                }, closeHandler: {})
-                controller.analyticsContext = analyticsContext
-                controller.onPresented = { journey?.editorShown() }
-                controller.onCancelled = { journey?.cancel() }
-                controller.onOutputPrepared = { cutout in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) }
-                controller.onPreparationFailed = { journey?.blocked(.preparation) }
+                guard let controller = EditImageCutoutLoomController(
+                    context: context, window: window, image: image, allowsWholeImage: true, doneMenu: menu,
+                    completion: { url, size in completion(stickerImage(url, size)) },
+                    onPresented: { journey?.editorShown() },
+                    onCancelled: { journey?.cancel() },
+                    onOutputPrepared: { cutout in journey?.editorApplied(mode: cutout ? .cutout : .wholeImage) },
+                    onPreparationFailed: { journey?.blocked(.preparation) }
+                ) else {
+                    journey?.fail(.preparation)
+                    presentation.end()
+                    return
+                }
+                controller.screen.analyticsContext = analyticsContext
                 let onDeinit = controller.onDeinit
                 controller.onDeinit = {
                     onDeinit?()
@@ -103,26 +96,8 @@ private func presentStickerImageEditor(context: any AccountContextProtocol, wind
 func installEntertainmentUIHooks() {
     var hooks = EntertainmentUIHooks(makePreviewSender: { file, chatInteraction in
         return PreviewSenderController(appFile: file, chatInteraction: chatInteraction as! ChatInteraction)
-    }, shareLink: { context, link in
-        let context = context as! AccountContext
-        showModal(with: ShareModalController(ShareLinkObject(context, link: link)), for: context.window)
-    }, makeChatInteraction: { context, peerId in
-        return ChatInteraction(chatLocation: .peer(peerId), context: context)
-    }, currentChatInteraction: { context in
-        return (context.bindings.rootNavigation().controller as? ChatInterfaceController)?.chatInteraction
     }, makeTopicIconFile: { title, iconColor, isGeneral in
         return ChatInterfaceHooks.shared.makeTopicIconFile(title, iconColor, isGeneral)
-    }, inputSource: { context in
-        return ChatInterfaceHooks.shared.inputSource(context)
-    }, makeStickerPackPreview: { context, peerId, sources in
-        return ChatInputUIHooks.shared.makeStickerPackPreview(context, peerId, sources.map { source in
-            switch source {
-            case let .stickers(reference):
-                return .stickers(reference)
-            case let .emoji(reference):
-                return .emoji(reference)
-            }
-        })
     }, previewViewType: { kind in
         switch kind {
         case .gif:
@@ -132,55 +107,15 @@ func installEntertainmentUIHooks() {
         case .sticker:
             return StickerPreviewModalView.self
         }
-    }, makeStickerContentView: { animated, frame in
-        return animated ? MediaAnimatedStickerView(frame: frame) : ChatStickerContentView(frame: frame)
-    }, makeContextMediaRowItem: { initialSize, row, index, context, arguments, collection, stableId in
-        let mediaArguments = ContextMediaArguments(sendResult: arguments.sendResult, menuItems: arguments.menuItems, openMessage: arguments.openMessage, messageMenuItems: arguments.messageMenuItems)
-        mediaArguments.drag = { result, point, ended in
-            return arguments.drag?(result, point, ended) ?? false
-        }
-        return ContextMediaRowItem(initialSize, row, index, context, mediaArguments, collection: collection, stableId: stableId)
-    }, launchSendFlight: { chatInteraction, view, rect, sourceLayer in
-        guard let chatInteraction = chatInteraction as? ChatInteraction, let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer) else {
+    }, launchSendFlight: { chatInteraction, view, rect, sourceLayer, mediaId in
+        let player = (view as? GIFContainerView)?.player
+        let snapshot = player?.image ?? player?.imageHolder
+        guard let chatInteraction = chatInteraction as? ChatInteraction,
+              let source = ChatMediaSendFlightSource(view: view, rect: rect, snapshot: snapshot, sourceLayer: sourceLayer) else {
             return
         }
-        chatInteraction.mediaSendFlight?.launch(source)
-    }, makeStickerImage: { context, window, doneMenu, completion in
-        presentStickerImageEditor(context: context, window: window, analyticsContext: Analytics.shared.unresolvedContext(), doneMenu: doneMenu, completion: completion)
-    }, openStickersBot: { context in
-        guard let context = context as? AccountContext else {
-            return
-        }
-        execute(inapp: inApp(for: (context.meUrlPrefix + "stickers").nsstring, context: context, openInfo: { peerId, _, _, _ in
-            confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
-            }
-        }))
+        chatInteraction.mediaSendFlight?.launch(source, mediaId: mediaId)
     })
-    hooks.shareLinkWithContext = { context, link, analyticsContext in
-        showModal(with: ShareModalController(ShareLinkObject(context, link: link), analyticsContext: analyticsContext), for: context.window)
-    }
-    hooks.openStickersBotWithContext = { context, analyticsContext in
-        guard let context = context as? AccountContext else { return }
-        execute(inapp: inApp(for: (context.meUrlPrefix + "stickers").nsstring, context: context, openInfo: { peerId, _, _, _ in
-            let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-            let presentation = origin.beginPresentation()
-            defer { presentation.end() }
-            confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                let presentation = origin.beginPresentation()
-                defer { presentation.end() }
-                let controller = ChatAdditionController(context: context, chatLocation: .peer(peerId))
-                controller.inheritAnalyticsContext(origin)
-                context.bindings.rootNavigation().push(controller)
-            }
-        }), analyticsContext: analyticsContext)
-    }
-    hooks.makeStickerImageWithContext = { context, window, analyticsContext, doneMenu, completion in
-        presentStickerImageEditor(context: context, window: window, analyticsContext: analyticsContext, doneMenu: doneMenu, completion: completion)
-    }
-    hooks.makeStickerImageWithJourney = { context, window, analyticsContext, journey, doneMenu, completion in
-        presentStickerImageEditor(context: context, window: window, analyticsContext: analyticsContext, journey: journey, doneMenu: doneMenu, completion: completion)
-    }
     hooks.appendPackEmojiWithContext = { interaction, text, analyticsContext in
         if let interaction = interaction as? ChatInteraction {
             interaction.appendTextObserved(text, analyticsContext: analyticsContext)
@@ -210,5 +145,28 @@ func installEntertainmentUIHooks() {
             }
         }
     }
+    hooks.emojiPanelCategories = {
+        return EmojiPanelStore.shared.panel().categories
+    }
     EntertainmentUIHooks.install(hooks)
+    AppActions.register(.forumMakeTopicEmojiPicker) { context, input in
+        let (peerId, onPick) = input
+        let panel = EmojiesPanel()
+        guard let emojis = EmojiesController(context, mode: .forumTopic, panel: panel) else { return nil }
+        emojis._frameRect = NSMakeRect(0, 0, context.bindings.rootNavigation().frame.width - 40, 250)
+        emojis.loadViewIfNeeded()
+        let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
+        interactions.sendAnimatedEmoji = { sticker, _, _, _, fromRect in
+            onPick(sticker, fromRect)
+        }
+        guard let chatInteraction = AppActions.perform(.entertainmentMakeChatInteraction, context, peerId) else { return nil }
+        panel.update(with: interactions, chatInteraction: chatInteraction)
+        return ForumTopicEmojiPicker(controller: emojis, selectLetter: { title, color in
+            _ = interactions
+            panel.setExternalForumTitle(title, iconColor: color, selectedItem: nil)
+        }, selectEmoji: { fileId in
+            _ = interactions
+            panel.setSelectedItem(.init(source: .custom(fileId), type: .normal))
+        })
+    }
 }

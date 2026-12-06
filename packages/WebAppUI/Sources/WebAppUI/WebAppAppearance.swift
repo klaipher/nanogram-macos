@@ -16,9 +16,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import GeneralRows
 import InputDataUI
-import AvatarUI
 import AlertsUI
 import LocalAnimations
 import FilePanels

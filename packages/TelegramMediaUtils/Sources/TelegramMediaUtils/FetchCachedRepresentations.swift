@@ -7,7 +7,6 @@ import SwiftSignalKit
 import TGUIKit
 import TelegramMedia
 import TelegramMediaPlayer
-import DocumentXPC
 
 import AppKit
 import FoundationUtils
@@ -89,7 +88,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
                         |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                             return .complete()
                     }
-                } else if let size = resource.size {
+                } else if let size = resource.size, size > 0 {
                     return videoFirstFrameData(account: account, resource: resource, chunkSize: min(size, 192 * 1024))
                 } else {
                     return .complete()
@@ -114,50 +113,42 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
     } else if let representation = representation as? CachedScaledVideoFirstFrameRepresentation {
         return fetchCachedScaledVideoFirstFrameRepresentation(account: account, resource: resource, representation: representation)
     } else if let representation = representation as? CachedDiceRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: representation.emoji, synchronous: false) |> map { values -> (String, Data?, TelegramMediaFile)? in
-                for value in values {
-                    if value.0.withoutColorizer == representation.value {
-                        return value
-                    }
+        return MediaRenderHooks.shared.interactiveSymbolData(representation.emoji, false) |> map { values -> (String, Data?, TelegramMediaFile)? in
+            for value in values {
+                if value.0.withoutColorizer == representation.value {
+                    return value
                 }
-                return nil
-            } |> filter { $0?.1 != nil } |> mapToSignal { data in
-                return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
             }
-        } else {
-            return .complete()
+            return nil
+        } |> filter { $0?.1 != nil } |> mapToSignal { data in
+            return fetchCachedDiceRepresentation(account: account, data: data!.1!, representation: representation)
         }
     } else if let representation = representation as? CachedSlotMachineRepresentation {
-        if let diceCache = MediaRenderHooks.shared.diceCache() {
-            return diceCache.interactiveSymbolData(baseSymbol: slotsEmoji, synchronous: false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
-                var required: [(Data?, Int32)] = []
-                required.append((values[1].1, 1))
-                switch representation.value.left {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[0]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[0]].1, .max))
-                }
-                switch representation.value.center {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[1]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[1]].1, .max))
-                }
-                switch representation.value.right {
-                case .rolling:
-                    required.append((values[representation.value.packIndex[2]].1, 1))
-                default:
-                    required.append((values[representation.value.packIndex[2]].1, .max))
-                }
-                required.append((values[2].1, 1))
-                return required
-                } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
-                return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
+        return MediaRenderHooks.shared.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
+            var required: [(Data?, Int32)] = []
+            required.append((values[1].1, 1))
+            switch representation.value.left {
+            case .rolling:
+                required.append((values[representation.value.packIndex[0]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[0]].1, .max))
             }
-        } else {
-            return .complete()
+            switch representation.value.center {
+            case .rolling:
+                required.append((values[representation.value.packIndex[1]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[1]].1, .max))
+            }
+            switch representation.value.right {
+            case .rolling:
+                required.append((values[representation.value.packIndex[2]].1, 1))
+            default:
+                required.append((values[representation.value.packIndex[2]].1, .max))
+            }
+            required.append((values[2].1, 1))
+            return required
+        } |> filter { !$0.contains(where: { $0.0 == nil} ) } |> map { $0.map { ($0.0!, $0.1) }} |> mapToSignal { data in
+            return fetchCachedSlotRepresentation(account: account, data: data, representation: representation)
         }
     } else if let representation = representation as? CachedBlurredWallpaperRepresentation {
         return account.postbox.mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false))
@@ -214,14 +205,14 @@ private func fetchCachedPatternWallpaperMaskRepresentation(account: Account, res
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        var patternPreview: DocumentImagePreview?
+        var patternPreview: (CGImage, CGSize)?
         if let patternData, let pattern = representation.pattern, let bytes = patternData.read(),
            let image = makeLottieImage(from: bytes, key: patternData.storagePath, size: pattern.dimensions?.size ?? NSMakeSize(512, 512)),
            let pixels = image._cgImage {
-            patternPreview = DocumentImagePreview(image: pixels, size: image.size)
+            patternPreview = (pixels, image.size)
         }
-        let request = DocumentClient.fast.wallpaperSVG(data: data, size: NSMakeSize(400, 800), pattern: patternPreview, scale: System.backingScale) { value in
-            if let pixels = value?.image?.makeImage() {
+        return MediaRenderHooks.shared.wallpaperSVGImage(data, NSMakeSize(400, 800), patternPreview, System.backingScale) { pixels in
+            if let pixels {
                 let path = NSTemporaryDirectory() + UUID().uuidString
                 let url = URL(fileURLWithPath: path)
                 if let destination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
@@ -233,7 +224,6 @@ private func fetchCachedPatternWallpaperMaskRepresentation(account: Account, res
             }
             subscriber.putCompletion()
         }
-        return ActionDisposable { request.cancel() }
     } |> runOn(Queue.concurrentDefaultQueue())
 }
 
@@ -249,24 +239,18 @@ public enum FetchVideoFirstFrameError {
 
 
 private func videoFirstFrameData(account: Account, resource: MediaResource, chunkSize: Int64) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    if let size = resource.size {
-        return account.postbox.mediaBox.resourceData(resource, size: size, in: 0 ..< min(size, chunkSize))
-            |> mapToSignal { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-                 return account.postbox.mediaBox.resourceData(resource, option: .incremental(waitUntilFetchStatus: false), attemptSynchronously: false)
-                    |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-                        return fetchCachedVideoFirstFrameRepresentation(account: account, resource: resource, resourceData: data)
-                            |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-                                if chunkSize >= size {
-                                    return .complete()
-                                } else {
-                                    return videoFirstFrameData(account: account, resource: resource, chunkSize: chunkSize + chunkSize)
-                                }
-                        }
+    guard let size = resource.size else { return .complete() }
+    return account.postbox.mediaBox.resourceData(resource, option: .incremental(waitUntilFetchStatus: false))
+        |> filter { $0.complete || $0.size >= chunkSize }
+        |> take(1)
+        |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+            fetchCachedVideoFirstFrameRepresentation(account: account, resource: resource, resourceData: data)
+                |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
+                    guard !data.complete, data.size < size else { return .complete() }
+                    let nextChunkSize = data.size + min(data.size, size - data.size)
+                    return videoFirstFrameData(account: account, resource: resource, chunkSize: nextChunkSize)
                 }
         }
-    } else {
-        return .complete()
-    }
 }
 
 
@@ -533,15 +517,14 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
 }
 
 private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<NSImage?, NoError> {
-    guard DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal) else {
+    guard MediaRenderHooks.shared.requiresPDFService(data, isLocal) else {
         return .single(NSImage(isolatedData: data))
     }
     return Signal { subscriber in
-        let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
-            subscriber.putNext(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
+        return MediaRenderHooks.shared.renderReceivedPDFPreview(data) { image in
+            subscriber.putNext(image)
             subscriber.putCompletion()
         }
-        return ActionDisposable { request.cancel() }
     } |> deliverOn(threadPool)
 }
 

@@ -3,9 +3,10 @@ import HardenedMedia
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import IdentifiedEquatable
 
 
-public class AutoplayMediaPreferences : Codable, Equatable {
+public class AutoplayMediaPreferences : Codable, ValueEquatable {
     public let gifs: Bool
     public let videos: Bool
     public let soundOnHover: Bool
@@ -60,7 +61,9 @@ public class AutoplayMediaPreferences : Codable, Equatable {
         try container.encode(Int32(self.loopAnimatedStickers ? 1 : 0), forKey: "las")
     }
     
-    public static func == (lhs: AutoplayMediaPreferences, rhs: AutoplayMediaPreferences) -> Bool {
+    public func isValueEqual(to rhs: AutoplayMediaPreferences) -> Bool {
+    
+        let lhs = self
         return lhs.gifs == rhs.gifs && lhs.videos == rhs.videos && lhs.soundOnHover == rhs.soundOnHover && lhs.preloadVideos == rhs.preloadVideos && lhs.loopAnimatedStickers == rhs.loopAnimatedStickers
     }
     

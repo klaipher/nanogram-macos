@@ -1,33 +1,28 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AlertsUI", "../AlertsUI"),
-    ("AvatarEditorUI", "../AvatarEditorUI"),
-    ("AvatarUI", "../AvatarUI"),
+    ("AssistantStudio", "../AssistantStudio"),
+    ("LoomDeveloperBridge", "../LoomDeveloperBridge"),
+    ("LoomPlugins", "../LoomPlugins"),
+    ("LoomCompilerXPC", "../LoomCompilerXPC"),
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("EDSunriseSet", "../EDSunriseSet"),
     ("FilePanels", "../FilePanels"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("LockdownMode", "../LockdownMode"),
-    ("LocalAgent", "../LocalAgent"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("NanogramAppIcons", "../NanogramAppIcons"),
-    ("PhoneNumberUtils", "../PhoneNumberUtils"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
-    ("ProxyUtils", "../ProxyUtils"),
-    ("Reactions", "../Reactions"),
-    ("SceneEffects", "../SceneEffects"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("SelectPeersUI", "../SelectPeersUI"),
-    ("TGModernGrowingTextView", "../TGModernGrowingTextView"),
     ("TelegramContext", "../TelegramContext"),
+    ("InlineStickers", "../InlineStickers"),
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
@@ -35,8 +30,8 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("WallpaperUI", "../WallpaperUI"),
     ("SystemPermissions", "../SystemPermissions"),
-    ("Translate", "../Translate"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("NanogramAppIcons", "../NanogramAppIcons"),
 ]
 
 let package = Package(
@@ -47,15 +42,26 @@ let package = Package(
         .library(name: "AccountResetSupport", targets: ["AccountResetSupport"]),
     ],
     dependencies: [
+        .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "SettingsUI",
             dependencies: [
                 "AccountResetSupport",
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomTools", package: "Loom"),
+                .product(name: "LoomDeveloperClient", package: "LoomDeveloperBridge"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/SettingsUI"),
+            path: "Sources/SettingsUI",
+            exclude: ["Loom"],
+            swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "AccountResetSupport",
             dependencies: [
@@ -66,12 +72,19 @@ let package = Package(
             name: "SettingsUIAccountResetTests",
             dependencies: [
                 "SettingsUI",
+                .product(name: "LoomPlugins", package: "LoomPlugins"),
+                .product(name: "LoomStore", package: "LoomStore"),
+                .product(name: "AssistantStudio", package: "AssistantStudio"),
+                .product(name: "LoomDeveloperBridge", package: "LoomDeveloperBridge"),
                 "AccountResetSupport",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "rnoise", package: "rnoise"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "GeneralRows", package: "GeneralRows"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Tests/SettingsUIAccountResetTests"),
     ]

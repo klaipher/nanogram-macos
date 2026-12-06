@@ -2,6 +2,7 @@ import Cocoa
 
 import Postbox
 import SwiftSignalKit
+import IdentifiedEquatable
 
 public enum InstantPageThemeType: Int32 {
     case light = 0
@@ -30,7 +31,7 @@ public struct IVReadState : Codable, Equatable {
     }
 }
 
-public struct InstantViewAppearance: Codable, Equatable {
+public struct InstantViewAppearance: Codable, ValueEquatable {
     public let fontSerif: Bool
     public let state:[MediaId: IVReadState]
     public static var defaultSettings: InstantViewAppearance {
@@ -43,18 +44,15 @@ public struct InstantViewAppearance: Codable, Equatable {
     }
     
     
-    public static func ==(lhs: InstantViewAppearance, rhs: InstantViewAppearance) -> Bool {
+    public func isValueEqual(to rhs: InstantViewAppearance) -> Bool {
+    
+    
+        let lhs = self
         return lhs.fontSerif == rhs.fontSerif && lhs.state == rhs.state
     }
     
     public func withUpdatedFontSerif(_ fontSerif: Bool) -> InstantViewAppearance {
         return InstantViewAppearance(fontSerif: fontSerif, state: self.state)
-    }
-    
-    public func withUpdatedIVState(_ state: IVReadState, for mediaId:MediaId) -> InstantViewAppearance {
-        var iv = self.state
-        iv[mediaId] = state
-        return InstantViewAppearance(fontSerif: fontSerif, state: iv)
     }
 }
 

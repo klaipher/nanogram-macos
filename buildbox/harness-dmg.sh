@@ -7,6 +7,14 @@ out_dir="$3"
 identity="$4"
 keychain="${5:-}"
 
+folder="${beta_env:-}"
+folder_variable=beta_env
+volume="Dictator Beta"
+if [ "${HARNESS_FEED:-}" = stable ]; then
+    folder="${stable_env:-}"
+    folder_variable=stable_env
+    volume=Dictator
+fi
 name="Dictator-$version.dmg"
 dmg="$out_dir/$name"
 stage=$(mktemp -d)
@@ -16,7 +24,7 @@ xcrun stapler validate "$app"
 ditto "$app" "$stage/Dictator.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-hdiutil create -volname "Dictator Beta" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$dmg"
+hdiutil create -volname "$volume" -srcfolder "$stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$dmg"
 if [ -n "$keychain" ]; then
     codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
 else
@@ -24,12 +32,34 @@ else
 fi
 codesign --verify --strict "$dmg"
 hdiutil verify "$dmg"
+python3 "${HARNESS_NOTARIZE:-$PWD/../deploy/notarize.py}" "$dmg"
+xcrun stapler staple "$dmg"
+xcrun stapler validate "$dmg"
+spctl -a -t open --context context:primary-signature -v "$dmg"
 echo "Dictator $version DMG: $dmg ($(stat -f %z "$dmg") bytes)"
 
-if [ -z "${ssh_address:-}" ] || [ -z "${ssh_host:-}" ] || [ -z "${beta_env:-}" ]; then
-    echo "Dictator $version DMG is not uploaded: variables.sh needs ssh_address, ssh_host and beta_env"
+if [ -z "${ssh_address:-}" ] || [ -z "${ssh_host:-}" ] || [ -z "$folder" ]; then
+    echo "Dictator $version DMG is not uploaded: variables.sh needs ssh_address, ssh_host and $folder_variable"
     exit 0
 fi
-scp "$dmg" "$ssh_address/$beta_env/$name.partial"
-ssh "$ssh_host" "cd ~/$beta_env && mv -f '$name.partial' '$name' && ln -sfn '$name' Dictator.dmg && for old in \$(ls -t Dictator-*.dmg | tail -n +4); do rm -f \"\$old\"; done"
-echo "Dictator $version DMG is uploaded as $beta_env/$name and $beta_env/Dictator.dmg points to it"
+remote_options=(-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+remote() {
+    attempt=1
+    while :; do
+        status=0
+        "$@" || status=$?
+        if [ "$status" = 0 ] || { [ "$1" = ssh ] && [ "$status" != 255 ]; }; then
+            return "$status"
+        fi
+        if [ "$attempt" -ge 3 ]; then
+            echo "error: $1 to the update host failed $attempt times (last status $status), giving up; Dictator $version is not published" >&2
+            return "$status"
+        fi
+        echo "warning: $1 to the update host failed with status $status (attempt $attempt of 3), retrying in $((attempt * ${HARNESS_REMOTE_RETRY_DELAY:-10}))s" >&2
+        sleep "$((attempt * ${HARNESS_REMOTE_RETRY_DELAY:-10}))"
+        attempt=$((attempt + 1))
+    done
+}
+remote scp "${remote_options[@]}" "$dmg" "$ssh_address/$folder/$name.partial"
+remote ssh -n "${remote_options[@]}" "$ssh_host" "cd ~/$folder && if [ -e '$name.partial' ]; then mv -f '$name.partial' '$name'; fi && [ -f '$name' ] && ln -sfn '$name' Dictator.dmg && for old in \$(ls -t Dictator-*.dmg | tail -n +4); do rm -f \"\$old\"; done"
+echo "Dictator $version DMG is uploaded as $folder/$name and $folder/Dictator.dmg points to it"

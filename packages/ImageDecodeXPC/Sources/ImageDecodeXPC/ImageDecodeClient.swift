@@ -1,5 +1,6 @@
 import Foundation
 import IOSurface
+import IdentifiedEquatable
 
 public enum ImageDecodeOutcome {
     case success(ImageDecodeResult)
@@ -105,14 +106,27 @@ final class ImageDecodeSessionState {
 }
 
 public final class ImageDecodeClient {
+    public static var cacheCostLimit = 64 * 1024 * 1024
     private final class CacheKey: NSObject {
-        let data: NSData
+        let data: NSData?
+        let identity: String?
+        let count: Int
         let options: NSDictionary
         let dataHash: Int
-        init(data: Data, options: NSDictionary) {
-            self.data = data as NSData
+        init(data: Data, options: NSDictionary, identity: String? = nil) {
+            self.identity = identity
+            self.count = data.count
             self.options = options
-            self.dataHash = Self.sampledHash(data)
+            if let identity {
+                self.data = nil
+                var hasher = Hasher()
+                hasher.combine(identity)
+                hasher.combine(data.count)
+                self.dataHash = hasher.finalize()
+            } else {
+                self.data = data as NSData
+                self.dataHash = Self.sampledHash(data)
+            }
         }
         override var hash: Int { return dataHash ^ options.hash }
 
@@ -132,11 +146,14 @@ public final class ImageDecodeClient {
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? CacheKey else { return false }
             if other === self { return true }
-            return data.isEqual(to: other.data as Data) && options.isEqual(other.options)
+            guard count == other.count, identity == other.identity, options.isEqual(other.options) else { return false }
+            if identity != nil { return true }
+            guard let data, let otherData = other.data else { return false }
+            return data.isEqual(to: otherData as Data)
         }
     }
 
-    private struct IdentityKey: Hashable {
+    private struct IdentityKey: Hashable, ValueEquatable {
         let address: UInt
         let count: Int
         let digest: Int
@@ -211,7 +228,8 @@ public final class ImageDecodeClient {
             hasher.combine(digest)
         }
 
-        static func ==(lhs: IdentityKey, rhs: IdentityKey) -> Bool {
+        func isValueEqual(to rhs: IdentityKey) -> Bool {
+            let lhs = self
             return lhs.address == rhs.address && lhs.count == rhs.count && lhs.digest == rhs.digest && lhs.options.isEqual(rhs.options)
         }
     }
@@ -285,6 +303,12 @@ public final class ImageDecodeClient {
             guard let name = Bundle(url: url)?.bundleIdentifier else { return nil }
             return NSXPCConnection(serviceName: name)
         }
+    }
+
+    public static func install(_ client: ImageDecodeClient) {
+        sharedLock.lock()
+        storedShared = client
+        sharedLock.unlock()
     }
 
     public static func install(bundle: Bundle) {
@@ -368,7 +392,9 @@ public final class ImageDecodeClient {
     private var sendSequence: UInt64 = 0
     private let makeConnection: () -> NSXPCConnection?
     private let cachesResults: Bool
-    private let diagnostics: ImageDecodeDiagnostics?
+    #if DEBUG || LOOM_BENCH
+    private var diagnostics: ImageDecodeDiagnostics?
+    #endif
     private let cache: ImageDecodeCache<CacheKey, CachedResult>
     private let identityIndex: IdentityIndex
     private let admission = ImageDecodeAdmission(maximumCount: ImageDecodeLimits.maximumQueued, maximumBytes: ImageDecodeLimits.maximumPendingBytes)
@@ -409,17 +435,23 @@ public final class ImageDecodeClient {
         set { instanceLog = newValue }
     }
 
-    public init(cachesResults: Bool = true, diagnostics: ImageDecodeDiagnostics? = nil, makeConnection: @escaping () -> NSXPCConnection?) {
+    public init(cachesResults: Bool = true, makeConnection: @escaping () -> NSXPCConnection?) {
         self.makeConnection = makeConnection
         self.cachesResults = cachesResults
-        self.diagnostics = diagnostics
         let identityIndex = IdentityIndex()
         self.identityIndex = identityIndex
-        self.cache = ImageDecodeCache(maximumCost: 64 * 1024 * 1024, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, onRemove: { identityIndex.remove($0) })
+        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, onRemove: { identityIndex.remove($0) })
         admission.onRelease = { [weak self] in
             self?.queue.async { [weak self] in self?.admitWaiters() }
         }
     }
+
+    #if DEBUG || LOOM_BENCH
+    public convenience init(cachesResults: Bool = true, diagnostics: ImageDecodeDiagnostics?, makeConnection: @escaping () -> NSXPCConnection?) {
+        self.init(cachesResults: cachesResults, makeConnection: makeConnection)
+        self.diagnostics = diagnostics
+    }
+    #endif
 
     deinit {
         reconnectTask?.cancel()
@@ -467,8 +499,24 @@ public final class ImageDecodeClient {
         proxy?.setVisibleConsumer?(!visibleConsumers.isEmpty)
     }
 
-    public func uncached(diagnostics: ImageDecodeDiagnostics? = nil) -> ImageDecodeClient {
-        let client = ImageDecodeClient(cachesResults: false, diagnostics: diagnostics ?? self.diagnostics, makeConnection: makeConnection)
+    public func uncached() -> ImageDecodeClient {
+        #if DEBUG || LOOM_BENCH
+        return uncached(diagnostics: nil)
+        #else
+        return makeUncachedClient()
+        #endif
+    }
+
+    #if DEBUG || LOOM_BENCH
+    public func uncached(diagnostics: ImageDecodeDiagnostics?) -> ImageDecodeClient {
+        let client = makeUncachedClient()
+        client.diagnostics = diagnostics ?? self.diagnostics
+        return client
+    }
+    #endif
+
+    private func makeUncachedClient() -> ImageDecodeClient {
+        let client = ImageDecodeClient(cachesResults: false, makeConnection: makeConnection)
         client.instanceLog = instanceLog
         client.session = session
         client.makeBoard = makeBoard
@@ -603,7 +651,7 @@ public final class ImageDecodeClient {
     }
 
     private func coalescingKey(_ data: Data, options: ImageDecodeOptions) -> CacheKey? {
-        return cachesResults ? CacheKey(data: data, options: options.dictionary) : nil
+        return cachesResults ? CacheKey(data: data, options: options.dictionary, identity: options.sourceIdentity) : nil
     }
 
     private func join(_ key: CacheKey?, id: UUID, retryWhenBusy: Bool, retryWhenUnavailable: Bool, deadline: TimeInterval? = nil, completion: @escaping (ImageDecodeOutcome) -> Void) -> Bool {
@@ -745,7 +793,7 @@ public final class ImageDecodeClient {
     func releaseDrawn(_ drawn: ImageDecodeRedraw.Drawn) -> Bool {
         guard cachesResults else { return false }
         let image = drawn.image
-        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: drawn.options.dictionary)) { $0.result.image === image }
+        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: drawn.options.dictionary, identity: drawn.options.sourceIdentity)) { $0.result.image === image }
     }
 
     private func connect() {
@@ -880,10 +928,14 @@ public final class ImageDecodeClient {
                 let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "decode") } } as? ImageDecodeServiceXPC
                 proxy?.decode?(request.data, options: sentOptions, slot: slot, sequence: sequence) { [weak self] surface, pixels, metadata in
                     progress?.noteReply()
+                    #if DEBUG || LOOM_BENCH
                     let replyReceived = self?.diagnostics?.recordReply(surface: surface != nil, pixels: pixels != nil)
+                    #endif
                     self?.queue.async { [weak self] in
                         guard let self = self else { return }
+                        #if DEBUG || LOOM_BENCH
                         if let replyReceived = replyReceived { self.diagnostics?.recordQueueDelay(since: replyReceived) }
+                        #endif
                         guard generation == self.generation else { return }
                         self.noteProgress()
                         if self.cancelledSlots.removeValue(forKey: id) != nil {
@@ -908,9 +960,26 @@ public final class ImageDecodeClient {
                             self.schedulePump()
                             return
                         }
+                        #if DEBUG || LOOM_BENCH
                         let validationStarted = self.diagnostics.map { _ in ProcessInfo.processInfo.systemUptime }
-                        let result = metadata.flatMap { ImageDecodeResult(surface: surface, pixels: pixels, metadata: $0, maximumPixelSize: current.options.maxPixelSize, expectsPixels: !current.options.probeOnly && current.options.format != .svgSlots, displayColorSpace: current.options.displayColorSpace, preserveSourceColorSpace: current.options.preserveSourceColorSpace, preserveSourceBitDepth: current.options.preserveSourceBitDepth) }
+                        #endif
+                        let result = metadata.flatMap { metadata -> ImageDecodeResult? in
+                            let options = current.options
+                            if let type = options.format.pluginImageType {
+                                guard metadata["type"] as? String == type, metadata["count"] as? Int == 1,
+                                      let width = metadata["width"] as? Int, let height = metadata["height"] as? Int,
+                                      max(width, height) <= ImageDecodeLimits.maximumPluginImageSide else { return nil }
+                            }
+                            return ImageDecodeResult(surface: surface, pixels: pixels, metadata: metadata,
+                                                     maximumPixelSize: options.maxPixelSize,
+                                                     expectsPixels: !options.probeOnly && options.format != .svgSlots,
+                                                     displayColorSpace: options.displayColorSpace,
+                                                     preserveSourceColorSpace: options.preserveSourceColorSpace,
+                                                     preserveSourceBitDepth: options.preserveSourceBitDepth)
+                        }
+                        #if DEBUG || LOOM_BENCH
                         if let validationStarted = validationStarted { self.diagnostics?.recordValidationDuration(ProcessInfo.processInfo.systemUptime - validationStarted) }
+                        #endif
                         if result != nil { self.connectionFailures = 0 }
                         self.finish(id, result: result, terminal: result == nil)
                     }
@@ -995,7 +1064,7 @@ public final class ImageDecodeClient {
         if cachesResults, let result = result, let sentOptions = request.sentOptions {
             let cost = request.data.count + (result.image.map { $0.bytesPerRow * $0.height } ?? 0) + request.options.svgSlots.reduce(0) { $0 + $1.pixels.count } + (request.options.displayColorSpace?.profile.count ?? 0)
             if cost <= 32 * 1024 * 1024 {
-                let cacheKey = CacheKey(data: request.data, options: sentOptions)
+                let cacheKey = CacheKey(data: request.data, options: sentOptions, identity: request.options.sourceIdentity)
                 let indexed = request.data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && request.options.svgSlots.isEmpty
                 if indexed { identityIndex.insert(IdentityKey(data: request.data, options: sentOptions), for: cacheKey) }
                 if !cache.insert(CachedResult(result: result, payloadKey: request.key), forKey: cacheKey, cost: cost), indexed {
@@ -1028,7 +1097,7 @@ public final class ImageDecodeClient {
             guard let cost = Self.requestCost(data: data, options: options), cost <= ImageDecodeLimits.maximumMainThreadLookupBytes else { return nil }
         }
         let identityIndex = self.identityIndex
-        return cache.value(forKey: CacheKey(data: data, options: dictionary), whileHeld: indexed && !Thread.isMainThread ? { stored, _ in
+        return cache.value(forKey: CacheKey(data: data, options: dictionary, identity: options.sourceIdentity), whileHeld: indexed && !Thread.isMainThread ? { stored, _ in
             identityIndex.insert(IdentityKey(data: data, options: dictionary), for: stored)
         } : nil)
     }
@@ -1063,6 +1132,12 @@ public final class ImageDecodeClient {
               options.svgSlots.count <= 16,
               options.backgroundRGBA == nil || options.backgroundRGBA!.count == 4,
               options.foregroundRGBA == nil || options.foregroundRGBA!.count == 4 else { return nil }
+        if options.format.pluginImageType != nil {
+            guard options.format.permitsPluginImageData(data), options.maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide,
+                  options.frameIndex == 0, !options.incremental, !options.gifSession, !options.webPSession,
+                  options.displayColorSpace == nil, !options.preserveSourceColorSpace, !options.preserveSourceBitDepth,
+                  options.svgSlots.isEmpty else { return nil }
+        }
         var slotBytes = 0
         for slot in options.svgSlots {
             guard slot.pixels.count <= 16 * 1024 * 1024 - slotBytes else { return nil }

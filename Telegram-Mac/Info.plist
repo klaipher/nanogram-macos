@@ -57,7 +57,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>283603</string>
+	<string>283670</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationCategoryType</key>
@@ -71,6 +71,10 @@
 	<true/>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>LoomPluginPublisherKey</key>
+	<string>$(LOOM_PLUGIN_PUBLISHER_KEY)</string>
+	<key>LoomPluginRepositoryURL</key>
+	<string>$(LOOM_PLUGIN_REPOSITORY_URL)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

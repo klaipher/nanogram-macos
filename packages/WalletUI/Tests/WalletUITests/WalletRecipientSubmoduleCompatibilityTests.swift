@@ -260,7 +260,18 @@ private struct SubmoduleRecipientAddressScramble {
     }
 }
 
-final class WalletRecipientSubmoduleCompatibilityTests: XCTestCase {
+final class WalletRecipientSubmoduleCompatibilityTests: WalletUITestCase {
+    func testMoveToGiftsRequiresAnUnrestrictedGiftWithASlug() {
+        let gift = WalletContext.Collectible(address: "gift", name: "Gift", kind: .gift, giftSlug: "Gift-1")
+        let mode = WalletRecipientMode.collectible(gift)
+        XCTAssertEqual(mode.giftForMove(restrictsTrading: false)?.collectible, gift)
+        XCTAssertEqual(mode.giftForMove(restrictsTrading: false)?.slug, "Gift-1")
+        XCTAssertNil(mode.giftForMove(restrictsTrading: true))
+        XCTAssertNil(WalletRecipientMode.transfer.giftForMove(restrictsTrading: false))
+        XCTAssertNil(WalletRecipientMode.collectible(.init(address: "gift", name: "Gift", kind: .gift)).giftForMove(restrictsTrading: false))
+        XCTAssertNil(WalletRecipientMode.collectible(.init(address: "username", name: "Username", kind: .username, giftSlug: "Username-1")).giftForMove(restrictsTrading: false))
+    }
+
     private let accountPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
 
     private func userId(_ value: Int64) -> EnginePeer.Id {
@@ -318,7 +329,7 @@ final class WalletRecipientSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertTrue(walletRecipientIsEligiblePeer(self.user(100), accountPeerId: self.accountPeerId))
     }
 
-    func testAddressQueryDetectionMatchesSubmodule() {
+    func testAddressQueryDetectionMatchesSubmodule() throws {
         let friendly = self.friendlyAddress(hashByte: 0x22, bounceable: true)
         let filler20 = String(repeating: "x", count: 20)
         let filler31 = String(repeating: "x", count: 31)
@@ -331,11 +342,12 @@ final class WalletRecipientSubmoduleCompatibilityTests: XCTestCase {
         queries += [self.rawAddress(hashByte: 0x33), "-1:abc", "0:", "12x:abc", "abc:def"]
         queries += ["ton://transfer/" + friendly, "TON://transfer/x", "ton:/x"]
         for query in queries {
-            XCTAssertEqual(walletRecipientQueryLooksLikeAddress(query), submodulePeerSelectionIsAddressQuery(query), query)
+            let tree = try WalletRecipientTestTree(WalletRecipientState(address: "unresolved", resolveFailed: true), query: query)
+            XCTAssertEqual(tree.texts.contains("Wallet.RecipientNoResultsItem.InvalidAddress"), submodulePeerSelectionIsAddressQuery(query), query)
         }
     }
 
-    func testRecipientSearchSessionMatchesSubmodule() {
+    func testRecipientSearchSessionMatchesSubmodule() throws {
         let alice = self.user(10, firstName: "Alice")
         let bob = self.user(11, firstName: "Bob")
         let carol = self.user(12, firstName: "Carol")
@@ -400,10 +412,13 @@ final class WalletRecipientSubmoduleCompatibilityTests: XCTestCase {
                 actual.resolved = recipient
                 actual.resolveFailed = recipient == nil
             }
-            XCTAssertEqual(walletMatchingPeers(actual).map(\.id), submodule.entries(peers: chats), "step \(index)")
-            XCTAssertEqual(walletShowsNoRecipientResults(actual), submodule.displaysNoResults(peers: chats), "step \(index)")
-            if walletShowsNoRecipientResults(actual) {
-                XCTAssertEqual(walletRecipientQueryLooksLikeAddress(actual.address), submodulePeerSelectionIsAddressQuery(submodule.query), "step \(index)")
+            let tree = try WalletRecipientTestTree(actual)
+            let expectedPeers = submodule.entries(peers: chats)
+            XCTAssertEqual(tree.ids.filter { $0.hasPrefix("peer.") }, expectedPeers.map { "peer." + String($0.toInt64()) }, "step \(index)")
+            XCTAssertEqual(walletMatchingPeers(actual).map(\.id), expectedPeers, "step \(index)")
+            XCTAssertEqual(tree.ids.contains("noResults"), submodule.displaysNoResults(peers: chats), "step \(index)")
+            if tree.ids.contains("noResults") {
+                XCTAssertEqual(tree.texts.contains("Wallet.RecipientNoResultsItem.InvalidAddress"), submodulePeerSelectionIsAddressQuery(submodule.query), "step \(index)")
             }
         }
     }

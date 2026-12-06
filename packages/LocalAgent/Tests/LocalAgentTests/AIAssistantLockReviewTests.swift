@@ -2,7 +2,7 @@ import XCTest
 import CommonCrypto
 @testable import LocalAgent
 
-final class AIAssistantLockReviewTests: XCTestCase {
+final class AIAssistantLockReviewTests: LocalAgentTestCase {
     private var directory: URL!
     private let key = Data(repeating: 0x31, count: 32)
 
@@ -136,6 +136,12 @@ final class AIAssistantLockReviewTests: XCTestCase {
         let unknown = AIAssistantHistory(directory: FileManager.default.temporaryDirectory.appendingPathComponent("assistant-unconfigured-\(UUID().uuidString)"))
         XCTAssertFalse(unknown.isStorageAvailable)
         XCTAssertFalse(AIAssistantEncryptedStorage.isLocked)
+    }
+
+    func testUnreadableAssistantFileCannotBeAcknowledgedAsACaption() {
+        let service = LocalAgentActionService(inbox: AIAssistantLockedInbox())
+        service.onAssistantMessage = { _, _, _, _, _ in XCTFail("Unreadable attachment was accepted") }
+        XCTAssertThrowsError(try service.receiveAssistantMessage(["chat": "1", "text": "A voice note", "file": ["data": "invalid"]]).get())
     }
 
     func testAssistantMessageWhileLockedIsQueuedAndDeliveredAfterUnlock() throws {
@@ -292,7 +298,7 @@ final class AIAssistantLockReviewTests: XCTestCase {
     }
 }
 
-final class LocalAgentScreenLockTests: XCTestCase {
+final class LocalAgentScreenLockTests: LocalAgentTestCase {
     func testSessionStateDecidesTheScreenLock() {
         XCTAssertTrue(LocalAgentScreenLock.isLocked(session: nil))
         XCTAssertTrue(LocalAgentScreenLock.isLocked(session: ["CGSSessionScreenIsLocked": true, "kCGSSessionOnConsoleKey": true]))

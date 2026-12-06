@@ -1,9 +1,8 @@
 import Foundation
 import AVFoundation
+import AudioToolbox
+import CoreAudio
 import SwiftSignalKit
-import TelegramCore
-import InAppSettings
-import Postbox
 import TelegramMedia
 import TelegramMediaUtils
 import SystemPermissions
@@ -16,10 +15,10 @@ private let queue = Queue(name: "micro-listen", qos: .background)
 private final class MicroListenerContextObject {
     private let devicesDisposable = MetaDisposable()
     private let devices: DevicesContext
-    private let accountManager: AccountManager<TelegramAccountManagerTypes>
+    private let deviceUID: String
     
     
-    private var device: AVCaptureDevice?
+    private var activeDevice: AudioDeviceID?
     private var engine: VoiceRecorderAudioEngine?
     private var converter: VoiceRecorderInputConverter?
     private var inputGeneration: Int = 0
@@ -44,10 +43,10 @@ private final class MicroListenerContextObject {
 
     private let queue: Queue
     
-    public init(queue: Queue, devices:DevicesContext, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+    public init(queue: Queue, devices: DevicesContext, deviceUID: String) {
         self.devices = devices
         self.queue = queue
-        self.accountManager = accountManager
+        self.deviceUID = deviceUID
     }
     
     deinit {
@@ -65,59 +64,63 @@ private final class MicroListenerContextObject {
             paused = false
             self.always = always
             self.onSpeaking = onSpeaking
-            let signal = combineLatest(queue: queue, devices.signal, voiceCallSettings(accountManager), requestMicrophonePermission())
-            
-            devicesDisposable.set(signal.start(next: { [weak self] devices, settings, permission in
-                let device = settings.audioInputDeviceId == nil ? devices.audioInput.first : devices.audioInput.first(where: { $0.uniqueID == settings.audioInputDeviceId })
-
-                if let device = device, permission {
-                    self?.start(device)
+            let signal = combineLatest(queue: queue, devices.signal, requestMicrophonePermission())
+            devicesDisposable.set(signal.start(next: { [weak self] _, permission in
+                guard let self, !self.paused else { return }
+                if permission, let device = Self.audioDeviceID(for: self.deviceUID) {
+                    self.start(device)
                 } else {
-                    self?.tearDownEngine()
+                    self.tearDownEngine()
                 }
             }))
         }
     }
-    
-    
-    private func start(_ device: AVCaptureDevice) {
-        if self.device != device {
-            self.device = device
-            
-            
-            self.stopEngine()
-            
-            let engine = VoiceRecorderAudioEngine(inputDeviceUID: device.uniqueID, voiceProcessing: false)
-            self.engine = engine
-            guard let converter = VoiceRecorderInputConverter(inputFormat: engine.inputFormat) else {
-                return
-            }
-            self.converter = converter
-            self.inputGeneration += 1
-            let generation = self.inputGeneration
-            let queue = self.queue
-            do {
-                try engine.start { [weak self] buffer in
-                    guard let copy = buffer.copy() as? AVAudioPCMBuffer else {
-                        return
-                    }
-                    queue.async {
-                        self?.processInput(copy, generation: generation)
-                    }
-                }
-            } catch {
-                self.tearDownEngine()
-            }
+
+    private static func audioDeviceID(for deviceUID: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let uid = deviceUID as CFString
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafePointer(to: uid) { qualifier in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), qualifier, &size, &device
+            )
         }
+        guard status == noErr, size == MemoryLayout<AudioDeviceID>.size, device != kAudioObjectUnknown else { return nil }
+        return device
     }
-    
-    private func stopEngine() {
+
+    private func start(_ device: AudioDeviceID) {
+        guard activeDevice != device else { return }
+        tearDownEngine()
+        let engine = VoiceRecorderAudioEngine(inputDeviceUID: self.deviceUID, voiceProcessing: false)
+        guard let converter = VoiceRecorderInputConverter(inputFormat: engine.inputFormat) else { return }
+        self.engine = engine
+        self.converter = converter
         self.inputGeneration += 1
-        self.engine?.stop()
-        self.engine = nil
-        self.converter = nil
+        let generation = self.inputGeneration
+        let queue = self.queue
+        do {
+            try engine.start { [weak self] buffer in
+                guard let copy = buffer.copy() as? AVAudioPCMBuffer else {
+                    return
+                }
+                queue.async {
+                    self?.processInput(copy, generation: generation)
+                }
+            }
+        } catch {
+            self.tearDownEngine()
+            return
+        }
+        activeDevice = device
     }
-    
+
     public func stop() {
         assert(queue.isCurrent())
         self.paused = true
@@ -126,13 +129,20 @@ private final class MicroListenerContextObject {
     }
 
     private func tearDownEngine() {
-        device = nil
-        self.stopEngine()
+        let wasListening = activeDevice != nil
+        activeDevice = nil
+        micLevelPeak = 0
+        micLevelPeakCount = 0
+        self.inputGeneration += 1
+        self.engine?.stop()
+        self.engine = nil
+        self.converter = nil
+        if wasListening && !paused && always { onSpeaking?(0) }
     }
-    
+
     private func processInput(_ buffer: AVAudioPCMBuffer, generation: Int) {
         assert(queue.isCurrent())
-        guard generation == self.inputGeneration, let converter = self.converter else {
+        guard !paused, activeDevice != nil, generation == self.inputGeneration, let converter = self.converter else {
             return
         }
         converter.convert(buffer) { samples, count in
@@ -177,9 +187,9 @@ private final class MicroListenerContextObject {
 
 public final class MicroListenerContext {
     private let contextRef: QueueLocalObject<MicroListenerContextObject>
-    public init(devices:DevicesContext, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+    public init(devices: DevicesContext, deviceUID: String) {
         contextRef = .init(queue: queue, generate: {
-            return MicroListenerContextObject(queue: queue, devices: devices, accountManager: accountManager)
+            return MicroListenerContextObject(queue: queue, devices: devices, deviceUID: deviceUID)
         })
     }
     

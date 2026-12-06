@@ -1,4 +1,5 @@
 import Cocoa
+import FoundationUtils
 import TelegramCore
 import ObjcUtils
 import Postbox
@@ -14,8 +15,6 @@ import TelegramContext
 import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
-import DiceCache
-import EmojiReplacements
 import TelegramMediaUtils
 import InputView
 
@@ -178,7 +177,7 @@ public class Sender: NSObject {
         
         
         if FastSettings.isPossibleReplaceEmojies {
-            let text = input.attributedString().stringEmojiReplacements
+            let text = ChatHistoryModelHooks.shared.replaceEmojis(input.attributedString())
             if text != input.attributedString() {
                 input = ChatTextInputState(inputText: text.string, selectionRange: 0 ..< text.string.length, attributes: chatTextAttributes(from: text))
             }
@@ -187,8 +186,8 @@ public class Sender: NSObject {
         var mediaReference: AnyMediaReference? = nil
         
         
-        let dices = InteractiveEmojiConfiguration.with(appConfiguration: context.appConfiguration)
-        if dices.emojis.contains(input.inputText), peerId.namespace != Namespaces.Peer.SecretChat {
+        let diceEmojis = ChatHistoryModelHooks.shared.interactiveDiceEmojis(context.appConfiguration)
+        if diceEmojis.contains(input.inputText), peerId.namespace != Namespaces.Peer.SecretChat {
             mediaReference = AnyMediaReference.standalone(media: TelegramMediaDice(emoji: input.inputText, value: nil))
             input = ChatTextInputState(inputText: "")
         }
@@ -598,10 +597,10 @@ public class Sender: NSObject {
         if let sendAsPeerId = sendAsPeerId {
             attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
         }
+        
         if let sendPaidMessageStars {
             attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
         }
-        
         return enqueueMessages(account: context.account, peerId: peerId, messages: [EnqueueMessage.message(text: "", attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
     

@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 import Foundation
@@ -28,6 +28,7 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -35,7 +36,6 @@ let deps: [(String, String)] = [
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatUI", "../ChatUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("GeneralRows", "../GeneralRows"),
     ("InputDataUI", "../InputDataUI"),
     ("AlertsUI", "../AlertsUI"),
     ("SelectPeersUI", "../SelectPeersUI"),
@@ -49,20 +49,29 @@ let package = Package(
         .library(name: "PeerModerationUI", targets: ["PeerModerationUI"]),
     ],
     dependencies: [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "PeerModerationUI",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomUI", package: "Loom")
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/PeerModerationUI"),
+            path: "Sources/PeerModerationUI",
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PeerModerationUITests",
             dependencies: [
                 "PeerModerationUI",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatUI", package: "ChatUI"),
+                .product(name: "InputDataUI", package: "InputDataUI"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "rnoise", package: "rnoise"),
             ],
             path: "Tests/PeerModerationUITests",

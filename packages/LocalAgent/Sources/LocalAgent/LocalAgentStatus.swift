@@ -56,6 +56,7 @@ public struct LocalAgentStatus: Equatable {
     public var deepMemory: Bool?
     public var hooks: Int
     public var hooksVersion: Int
+    public var editableTurnQueue = false
     public var features: Set<String>
     public var localModel: LocalAgentModelHealth?
 
@@ -103,6 +104,7 @@ public struct LocalAgentStatus: Equatable {
             features: Set(object["features"] as? [String] ?? []),
             localModel: LocalAgentModelHealth(object["modelStatus"])
         )
+        self.editableTurnQueue = object["editableTurnQueue"] as? Bool == true
         self.appUpdate = LocalAgentAppUpdate(object["appUpdate"])
         self.lockdown = object["lockdown"] as? Bool
         self.pairing = (object["pairing"] as? String).flatMap(Pairing.init(rawValue:))
@@ -186,13 +188,13 @@ public struct LocalAgentAppUpdate: Equatable {
         var text = "\(version) (\(build))"
         switch state {
         case "available", "verifying":
-            text += strings().localAgentStatusUpdateAvailable
+            text += L.localAgent.statusUpdateAvailable
         case "ready":
-            text += strings().localAgentStatusUpdateReady
+            text += L.localAgent.statusUpdateReady
         case "installing":
-            text += strings().localAgentStatusUpdating
+            text += L.localAgent.statusUpdating
         case "failed":
-            text += strings().localAgentStatusUpdateFailed
+            text += L.localAgent.statusUpdateFailed
         default:
             break
         }
@@ -326,23 +328,23 @@ public struct LocalAgentModelInfo: Equatable {
 
     public static func effortTitle(_ effort: String) -> String {
         switch effort {
-        case "none": return strings().localAgentStatusNone
-        case "minimal": return strings().localAgentStatusMinimal
-        case "low": return strings().localAgentStatusLow
-        case "medium": return strings().localAgentStatusMedium
-        case "high": return strings().localAgentStatusHigh
-        case "xhigh": return strings().localAgentStatusExtraHigh
-        case "max": return strings().localAgentStatusMax
-        case "": return strings().localAgentStatusDefault
+        case "none": return L.localAgent.statusNone
+        case "minimal": return L.localAgent.statusMinimal
+        case "low": return L.localAgent.statusLow
+        case "medium": return L.localAgent.statusMedium
+        case "high": return L.localAgent.statusHigh
+        case "xhigh": return L.localAgent.statusExtraHigh
+        case "max": return L.localAgent.statusMax
+        case "": return L.localAgent.statusDefault
         default: return effort.prefix(1).uppercased() + effort.dropFirst()
         }
     }
 
     public static func effortDetail(_ effort: String) -> String {
         switch effort {
-        case "low": return strings().localAgentStatusLowDescription
-        case "medium": return strings().localAgentStatusMediumDescription
-        case "high": return strings().localAgentStatusHighDescription
+        case "low": return L.localAgent.statusLowDescription
+        case "medium": return L.localAgent.statusMediumDescription
+        case "high": return L.localAgent.statusHighDescription
         default: return ""
         }
     }

@@ -6,8 +6,8 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
-import LocationUI
 import InputView
+import LoomCore
 
 public struct NewPollSchedule {
     public var date: Date
@@ -19,7 +19,7 @@ public struct NewPollSchedule {
     }
 }
 
-public protocol NewPollChatInteraction: LocationChatInteraction {
+public protocol NewPollChatInteraction: AnyObject {
     var pollContext: (any AccountContextProtocol) { get }
     var pollPeerId: PeerId { get }
     var pollMainPeer: Peer? { get }
@@ -27,18 +27,27 @@ public protocol NewPollChatInteraction: LocationChatInteraction {
     func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption)
 }
 
+public extension AppAction where Input == PeerId, Output == Void {
+    static var pollResultsOpenPeerInfo: Self { .init("pollResults.openPeerInfo") }
+}
+
+public extension AppAction where Input == (PeerId, any NewPollChatInteraction, (TelegramMediaFile) -> Void), Output == ViewController? {
+    static var pollResultsMakeStickersPicker: Self { .init("pollResults.makeStickersPicker") }
+}
+
+public protocol PollStatsChartBuilder: AnyObject {
+    func setSkeleton(_ id: String, seriesCount: Int) -> Value
+    func updateLines(_ id: String, graph: StatsGraph?, seriesCount: Int) -> Value
+}
+
 public struct PollResultsHooks {
-    public let openPeerInfo: (any AccountContextProtocol, PeerId) -> Void
-    public let makeStickersPicker: (any AccountContextProtocol, PeerId, any NewPollChatInteraction, @escaping (TelegramMediaFile) -> Void) -> ViewController
     public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
     public var agentRewrite: ((PeerId, String) -> Signal<String, NoError>?)? = nil
     public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
+    public var makeLocationPickerModal: ((any NewPollChatInteraction, @escaping (TelegramMediaMap) -> Void) -> ModalViewController?)? = nil
+    public var makeStatsChartBuilder: (() -> any PollStatsChartBuilder)? = nil
 
-    public init(openPeerInfo: @escaping (any AccountContextProtocol, PeerId) -> Void,
-                makeStickersPicker: @escaping (any AccountContextProtocol, PeerId, any NewPollChatInteraction, @escaping (TelegramMediaFile) -> Void) -> ViewController,
-                generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
-        self.openPeerInfo = openPeerInfo
-        self.makeStickersPicker = makeStickersPicker
+    public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia
     }
 
@@ -62,8 +71,6 @@ public struct PollResultsHooks {
     }
 
     public static let placeholder = PollResultsHooks(
-        openPeerInfo: { _, _ in },
-        makeStickersPicker: { _, _, _, _ in ViewController() },
         generateMedia: { _, _, _ in .complete() }
     )
 }

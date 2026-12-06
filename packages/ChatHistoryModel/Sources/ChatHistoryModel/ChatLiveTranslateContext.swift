@@ -1,9 +1,9 @@
 import Foundation
+import FoundationUtils
 import NaturalLanguage
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Translate
 import InAppSettings
 import TGUIKit
 import TelegramContext
@@ -130,7 +130,7 @@ private func chatTranslationLanguageCode(_ code: String) -> String {
     case "iw":
         return "he"
     default:
-        return Translate.normalizeLanguageCode(language)
+        return ChatHistoryModelHooks.resolveNormalizeLanguageCode(language)
     }
 }
 
@@ -584,7 +584,7 @@ public final class ChatLiveTranslateContext {
         shouldDisposable.set(should.start(next: { [weak self] state, appearance, isPremium, autoTranslate in
             self?.updateState { current in
                 var current = current
-                let to = Translate.normalizeLanguageCode(state?.toLang ?? appearance.languageCode)
+                let to = ChatHistoryModelHooks.resolveNormalizeLanguageCode(state?.toLang ?? appearance.languageCode)
                 let toUpdated = current.to != to
                 current.tone = state?.tone ?? .neutral
                 if let state = state, state.fromLang != to, state.fromLang != "" {
@@ -719,11 +719,11 @@ public final class ChatLiveTranslateContext {
             DispatchQueue.main.async {
                 switch error {
                 case .limitExceeded:
-                    showModalText(for: context.window, text: strings().loginFloodWait)
+                    showModalText(for: context.window, text: L.login.floodWait)
                 case .generic, .invalidMessageId, .invalidLanguage:
-                    showModalText(for: context.window, text: strings().unknownError)
+                    showModalText(for: context.window, text: L.unscoped.unknownError)
                 case .limitExceededPremium:
-                    showModalText(for: context.window, text: strings().unknownError)
+                    showModalText(for: context.window, text: L.unscoped.unknownError)
                 }
             }
         }, completed: { [weak self] in
@@ -1046,7 +1046,7 @@ private func mostFrequentLanguage(in messages: [Message], minimumCount: Int) -> 
                 continue
             }
 
-            let fromLang = Translate.detectLanguage(for: text)
+            let fromLang = ChatHistoryModelHooks.shared.detectLanguage(text)
             if let fromLang = fromLang {
                 fromLangs[fromLang] = (fromLangs[fromLang] ?? 0) + 1
                 count += 1

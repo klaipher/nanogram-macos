@@ -3,6 +3,7 @@ import Postbox
 import CodeHighlightXPC
 import InstantPageUI
 import InAppSettings
+import ChatHistoryModel
 
 final class SyntaxterTheme {
     let dark: Bool

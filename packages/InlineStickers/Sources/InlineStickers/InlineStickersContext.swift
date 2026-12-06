@@ -111,7 +111,6 @@ public final class InlineStickersContext {
         
     }
     
-    private let postbox: Postbox
     private let engine: TelegramEngine
     private let unusedLimit: Int
     private var dataContexts: [Key : InlineFileDataContext] = [:]
@@ -121,13 +120,8 @@ public final class InlineStickersContext {
     private var unusedOrder: Int = 0
     
     public init(postbox: Postbox, engine: TelegramEngine, unusedLimit: Int = 2048) {
-        self.postbox = postbox
         self.engine = engine
         self.unusedLimit = unusedLimit
-    }
-    
-    var storedCount: Int {
-        return self.dataContexts.count
     }
     
     private func markUnused(_ key: Key) {

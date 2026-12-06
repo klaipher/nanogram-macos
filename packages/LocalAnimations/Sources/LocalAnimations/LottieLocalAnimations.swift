@@ -2,9 +2,8 @@ import Cocoa
 import TelegramCore
 import TelegramMedia
 import Postbox
+import SwiftSignalKit
 import TelegramMediaResources
-
-private let version = 1
 
 public enum LocalAnimatedSticker : String {
     case brilliant_static
@@ -86,7 +85,6 @@ public enum LocalAnimatedSticker : String {
 
     case group_call_minmax
     case group_call_maxmin
-    case group_call_stream_empty
     
     case cameraon
     case cameraoff
@@ -330,7 +328,6 @@ public enum LocalAnimatedSticker : String {
     case menu_article
     case menu_message
     
-    case emoji_category_arrow_to_search
     case emoji_category_search_to_arrow
     
     case menu_tag_filter
@@ -354,11 +351,6 @@ public enum LocalAnimatedSticker : String {
     
     case fragment_username
     case fragment
-    
-    case chatlist_game
-    case chatlist_music
-    case chatlist_poll
-    case chatlist_voice
     
     case star_currency_new
     case star_currency_part_new
@@ -392,13 +384,18 @@ public enum LocalAnimatedSticker : String {
     }
     
     
-    private static var cachedData:[String: Data] = [:]
+    private static let cachedData = Atomic<[String: Data]>(value: [:])
     public var data: Data? {
-        if let data = LocalAnimatedSticker.cachedData[self.rawValue] {
+        let name = self.rawValue
+        if let data = LocalAnimatedSticker.cachedData.with({ $0[name] }) {
             return data
         }
-        if let data = LocalBundleResources.bytes(name: self.rawValue, ext: "tgs") {
-            LocalAnimatedSticker.cachedData[self.rawValue] = data
+        if let data = LocalBundleResources.bytes(name: name, ext: "tgs") {
+            _ = LocalAnimatedSticker.cachedData.modify { current in
+                var current = current
+                current[name] = data
+                return current
+            }
             return data
         }
         return nil

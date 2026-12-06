@@ -21,8 +21,10 @@ opus="$root/core-xprojects/libopus/build/libopus/lib/libopus.a"
 if [[ -f "$webrtc" && -f "$opus" ]]; then
     owt="$root/core-xprojects/webrtc/build/src"
     headers=(-I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus")
-    defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1)
-    xcrun clang++ -std=c++20 -O2 -w "${defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
+    define_list=$(python3 -I "$directory/webrtc_defines.py" "$root")
+    read -r -a defines <<< "$define_list"
+    neteq_defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1)
+    xcrun clang++ -std=c++20 -O2 -w "${neteq_defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
         -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$output/neteq_impl.o"
     xcrun clang++ -std=c++20 -O2 -fobjc-arc -Wno-deprecated-builtins "${defines[@]}" -DCALLS_REMOTE_AUDIO_LAB=1 "${headers[@]}" \
         "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" "$package/src/CallsHelperService.mm" \
@@ -34,6 +36,9 @@ if [[ -f "$webrtc" && -f "$opus" ]]; then
     if [[ -n "${OPUS_DNN_WEIGHTS:-}" ]]; then
         echo "audio suite: DRED weights blob from OPUS_DNN_WEIGHTS=$OPUS_DNN_WEIGHTS"
     fi
+    for helper in "$package/remote/Service.mm" "$package/service/MediaHelper.mm" "$package/remote/SoftwareDecoder.cpp"; do
+        xcrun clang++ -x objective-c++ -std=c++20 -fobjc-arc -fsyntax-only -w "${defines[@]}" -DCALLS_REMOTE_VIDEO_SERVICE=1 -DRTC_ENABLE_VP9=1 "${headers[@]}" "$helper"
+    done
 else
     echo "SKIP audio suite: build WebRTC and libopus in core-xprojects first"
 fi

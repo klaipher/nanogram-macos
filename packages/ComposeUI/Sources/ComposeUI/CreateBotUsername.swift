@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Localization
 
 struct CreateBotUsernameEndings: Equatable {
     static let freeEnding = "bot"
@@ -154,33 +153,4 @@ enum CreateBotUsernameFooter: Equatable {
 
 func createBotCanCreate(name: String, username: CreateBotUsername, status: CreateBotUsernameStatus?) -> Bool {
     return !name.isEmpty && username.validationError == nil && status == .valid
-}
-
-func createBotUsernameEndingsList(_ endings: [String]) -> String {
-    let items = endings.map { "'\($0)'" }
-    guard let last = items.last else {
-        return ""
-    }
-    if items.count == 1 {
-        return last
-    }
-    return strings().createBotUsernameEndingsOr(items.dropLast().joined(separator: ", "), last)
-}
-
-func createBotUsernamePremiumHint(endings: CreateBotUsernameEndings, premiumLink: Bool) -> String? {
-    if endings.premium.isEmpty {
-        return nil
-    }
-    let premium = premiumLink ? strings().createBotUsernamePremiumLink : strings().createBotUsernamePremium
-    return strings().createBotUsernamePremiumHint(createBotUsernameEndingsList([CreateBotUsernameEndings.freeEnding]), createBotUsernameEndingsList(endings.premium), premium)
-}
-
-func createBotUsernamePremiumRequiredText(ending: String) -> String {
-    return strings().createBotUsernamePremiumRequired(createBotUsernameEndingsList([ending]))
-}
-
-func createBotUsernameSuffixLimitText(limit: Int32?, endings: CreateBotUsernameEndings) -> String {
-    let value = limit ?? CreateBotUsername.defaultSuffixLimit
-    let count = strings().createBotUsernameCountOther(Int(value))
-    return strings().createBotUsernameSuffixLimit(count, createBotUsernameEndingsList(endings.premium))
 }

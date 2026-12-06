@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import SwiftSignalKit
+import FoundationUtils
 import TelegramTheme
 
 final class PrepareQueueQosTests: XCTestCase {

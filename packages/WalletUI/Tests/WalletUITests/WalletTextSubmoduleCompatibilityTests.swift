@@ -1,8 +1,14 @@
 import XCTest
 import Cocoa
+import LoomCompiler
+import LoomCore
+import LoomTelegram
 import WalletContext
 import TelegramCore
 import Localization
+import LoomCompiler
+import LoomCore
+import LoomTelegram
 @testable import WalletUI
 
 private func repositoryRoot() -> URL {
@@ -149,7 +155,7 @@ private func applyEnglish(_ strings: [String: String]) {
     applyUILocalization(LocalizationSettings(primaryComponent: component, secondaryComponent: nil))
 }
 
-final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
+final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
     override func setUp() {
         super.setUp()
         applyMacEnglishStrings()
@@ -216,9 +222,28 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
 
     func testSigningExplanationsMatchSubmodule() throws {
         let strings = try submoduleStrings()
-        XCTAssertEqual(WalletTransferPresentation.SigningContent.text("hello").explanation, strings["Wallet.Sign.TextExplanation"])
-        XCTAssertEqual(WalletTransferPresentation.SigningContent.message([]).explanation, strings["Wallet.Sign.MessageExplanation"])
-        XCTAssertNil(WalletTransferPresentation.SigningContent.binary.explanation)
+        let url = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.tonconnect.loom")
+        let libraries = LoomTelegramLibraries.registry()
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let build = try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)
+        let document = try Document(data: XCTUnwrap(build.binary))
+        let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: try nativeEnglishStrings()), libraries: libraries, trust: .app)
+        func paragraphs(_ content: WalletTransferPresentation.SigningContent) -> [String] {
+            runtime.set("data", ["ready": true, "kind": "operation", "signing": WalletTonConnectLoomSession.signingRecord(content)])
+            _ = runtime.flush()
+            var paragraphs: [String] = []
+            runtime.root.forEachDescendant { element in
+                if element.kind == .text { paragraphs += element.style.text.components(separatedBy: "\n\n") }
+            }
+            return paragraphs
+        }
+        let text = try XCTUnwrap(strings["Wallet.Sign.TextExplanation"])
+        let message = try XCTUnwrap(strings["Wallet.Sign.MessageExplanation"])
+        XCTAssertTrue(paragraphs(.text("hello")).contains(text))
+        XCTAssertTrue(paragraphs(.message([])).contains(message))
+        let binary = paragraphs(.binary)
+        XCTAssertFalse(binary.contains(text))
+        XCTAssertFalse(binary.contains(message))
     }
 
     func testTransferPreviewRowsMatchSubmodule() throws {
@@ -243,23 +268,28 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         }
     }
 
-    func testEarningsBannerNeedsTenGramsLikeSubmodule() {
+    func testEarningsBannerNeedsTenGramsLikeSubmodule() throws {
+        let home = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom")
+        let libraries = LoomTelegramLibraries.registry()
+        let document = try LoomCompiler.compile(home, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
         for earnings: Int64? in [nil, 0, 1, 9_999_999_999, 10_000_000_000, 25_000_000_000] {
-            var state = WalletHomeState()
-            state.availableEarnings = earnings
-            XCTAssertEqual(walletHomeBanners(state).contains(.earnings), submoduleShowsEarningsBanner(availableEarnings: earnings), "\(String(describing: earnings))")
+            runtime.set("home", .record(["ready": true, "earnings": earnings.map { .int(Int($0)) } ?? .null]))
+            _ = runtime.flush()
+            var visible = false
+            runtime.root.forEachDescendant { if $0.style.id == "banner_earnings" { visible = true } }
+            XCTAssertEqual(visible, submoduleShowsEarningsBanner(availableEarnings: earnings), String(describing: earnings))
         }
     }
 
     func testPastedPhraseLengthsMatchSubmoduleInEveryImportMode() {
         for count in [2, 11, 12, 13, 18, 23, 24, 25] {
-            var state = WalletImportState(words: Array(repeating: "", count: 12), displayNumbers: Array(1 ... 12))
+            var state = WalletImportState(words: Array(repeating: "", count: 12))
             let words = (0 ..< count).map { "word\($0)" }
             let result = walletDistributeRecoveryWords(&state, index: 3, words: words, verification: false)
             if submoduleAcceptsPastedPhrase(wordCount: count) {
                 XCTAssertEqual(result, .inserted(0 ..< count), "\(count)")
                 XCTAssertEqual(state.words, words, "\(count)")
-                XCTAssertEqual(state.displayNumbers, Array(1 ... count), "\(count)")
             } else {
                 XCTAssertEqual(result, .invalidCount, "\(count)")
                 XCTAssertEqual(state.words.count, 12, "\(count)")
@@ -281,7 +311,7 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         ] {
             XCTAssertTrue(submodule.contains(line), line)
         }
-        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletWordsController.swift")
+        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletWordsLoomLibrary.swift").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         let title = try XCTUnwrap(strings["Wallet.Backup.CancelDisablingTitle"])
         let text = try XCTUnwrap(strings["Wallet.Backup.CancelDisablingText"])
         let confirm = try XCTUnwrap(strings["Wallet.Backup.CancelDisabling"])
@@ -291,7 +321,7 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(english["Wallet.WordsController.CancelDisablingInfo"], text)
         XCTAssertEqual(english["Wallet.WordsController.CancelDisabling"], confirm)
         XCTAssertEqual(english["Wallet.WordsController.Continue"], stay)
-        XCTAssertTrue(actual.contains("header: strings().walletWordsControllerCancelDisablingTitle, information: strings().walletWordsControllerCancelDisablingInfo, ok: strings().walletWordsControllerCancelDisabling, cancel: strings().walletWordsControllerContinue"))
+        XCTAssertTrue(actual.contains("header: L.wallet.wordsControllerCancelDisablingTitle, information: L.wallet.wordsControllerCancelDisablingInfo, ok: L.wallet.wordsControllerCancelDisabling, cancel: L.wallet.wordsControllerContinue"))
     }
 
     func testWithdrawalMinimumMessageMatchesSubmodule() throws {
@@ -303,7 +333,11 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         let submoduleStars = try source("submodules/telegram-ios/submodules/TelegramUI/Components/Stars/StarsWithdrawalScreen/Sources/StarsRevenueWithdrawalController.swift")
         XCTAssertFalse(submoduleStars.contains("AmountTooSmallError"))
 
-        for (path, tonFlows) in [("packages/StarsUI/Sources/StarsUI/Star_ListScreen.swift", 1), ("packages/MonetizationUI/Sources/MonetizationUI/FragmentMonetizationController.swift", 2), ("packages/MonetizationUI/Sources/MonetizationUI/FragmentStarMonetizationController.swift", 0)] {
+        let english = try nativeEnglishStrings()
+        for (path, tonFlows) in [
+            ("packages/StarsUI/Sources/StarsUI/Star_ListScreenLoomLibrary.swift", 1),
+            ("packages/MonetizationUI/Sources/MonetizationUI/FragmentStarMonetizationLoomLibrary.swift", 0)
+        ] {
             let actual = try source(path)
             let requests = actual.components(separatedBy: "requestStarsRevenueWithdrawalUrl(").dropFirst()
             let ton = requests.filter { $0.prefix(while: { $0 != "\n" }).contains("ton: true") }
@@ -311,16 +345,22 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
             for request in ton {
                 let mapping = try XCTUnwrap(request.components(separatedBy: "default:").first, path)
                 XCTAssertTrue(mapping.contains("case .amountTooSmall:"), path)
-                let accessor = path.contains("Star_ListScreen") ? "strings().starListScreenWithdrawMinimumGrams" : "strings().fragmentMonetizationControllerWithdrawMinimum"
-                XCTAssertTrue(mapping.contains("return .custom(\(accessor))"), path)
-                let key = path.contains("Star_ListScreen") ? "Star.ListScreen.WithdrawMinimumGrams" : "FragmentMonetization.Controller.WithdrawMinimum"
-                XCTAssertEqual(try nativeEnglishStrings()[key], message, path)
+                XCTAssertTrue(mapping.contains("return .custom(L.star.listScreenWithdrawMinimumGrams)"), path)
+                XCTAssertEqual(english["Star.ListScreen.WithdrawMinimumGrams"], message, path)
             }
             for request in requests where !request.prefix(while: { $0 != "\n" }).contains("ton: true") {
                 let mapping = request.components(separatedBy: "default:").first ?? ""
                 XCTAssertFalse(mapping.contains("case .amountTooSmall:"), path)
             }
         }
+        let monetization = try source("packages/MonetizationUI/Sources/MonetizationUI/FragmentMonetizationLoomLibrary.swift")
+        let monetizationRequests = monetization.components(separatedBy: "requestStarsRevenueWithdrawalUrl(").dropFirst()
+        let unified = monetizationRequests.filter { $0.prefix(while: { $0 != "\n" }).contains("ton: amount == nil") }
+        XCTAssertEqual(unified.count, 1)
+        let mapping = try XCTUnwrap(unified.first?.components(separatedBy: "default:").first)
+        XCTAssertTrue(mapping.contains("case .amountTooSmall:"))
+        XCTAssertTrue(mapping.contains("return .custom(amount == nil ? L.fragmentMonetization.controllerWithdrawMinimum :"))
+        XCTAssertEqual(english["FragmentMonetization.Controller.WithdrawMinimum"], message)
     }
 
     func testDisableBackupConfirmationMatchesSubmodule() throws {
@@ -332,19 +372,23 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         let submoduleConfirmation = try XCTUnwrap(submodule.components(separatedBy: "let text = prepared.updateSecretPhrase").dropFirst().first?.components(separatedBy: "let alertController = AlertScreen(").first)
         XCTAssertTrue(submoduleConfirmation.contains("strings.Wallet_Backup_DisableWithNewPhraseText"))
         XCTAssertFalse(submoduleConfirmation.contains("NetworkFee"))
-        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletSettingsController.swift")
-        let actualConfirmation = try XCTUnwrap(actual.components(separatedBy: "presentFinalDisableBackupConfirmation = {").dropFirst().first?.components(separatedBy: "environment.verifyAlert(").first)
+        let actual = try source("packages/WalletUI/Sources/WalletUI/WalletSettingsLoomLibrary.swift")
+        let actualConfirmation = try XCTUnwrap(actual.components(separatedBy: "func presentFinalDisableBackupConfirmation(").dropFirst().first?.components(separatedBy: "environment.verifyAlert(").first)
         XCTAssertTrue(actualConfirmation.contains("let information = walletDisableBackupConfirmationText(updateSecretPhrase: prepared.updateSecretPhrase)"))
         XCTAssertFalse(actualConfirmation.contains("disableBackupFeeText"))
     }
 
     func testRecipientNoResultsTextsMatchSubmodule() throws {
         let strings = try submoduleStrings()
+        let english = try nativeEnglishStrings()
+        func texts(_ query: String) throws -> [String] {
+            try WalletRecipientTestTree(WalletRecipientState(address: query, resolveFailed: true), strings: english).texts
+        }
         for query in ["alice", "@bob", "Alice Example"] {
-            XCTAssertEqual(walletRecipientNoResultsText(query: query), submoduleFormat(try XCTUnwrap(strings["Wallet.Recipient.NoResultsText"]), query))
+            XCTAssertTrue(try texts(query).contains(submoduleFormat(XCTUnwrap(strings["Wallet.Recipient.NoResultsText"]), query)), query)
         }
         for query in ["UQ" + String(repeating: "x", count: 40), "0:abc", "ton://transfer/x", String(repeating: "a", count: 48)] {
-            XCTAssertEqual(walletRecipientNoResultsText(query: query), try XCTUnwrap(strings["Wallet.Recipient.InvalidAddressText"]))
+            XCTAssertTrue(try texts(query).contains(XCTUnwrap(strings["Wallet.Recipient.InvalidAddressText"])), query)
         }
     }
 
@@ -355,6 +399,6 @@ final class WalletTextSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: "]()").count, 2)
         let template = try XCTUnwrap(try nativeEnglishStrings()["Wallet.Controller.TermsAgreement"])
         XCTAssertEqual(template.replacingOccurrences(of: "%1$@", with: url), text.replacingOccurrences(of: "]()", with: "](\(url))"))
-        XCTAssertTrue(try source("packages/WalletUI/Sources/WalletUI/WalletController.swift").contains("var walletTermsText: String {\n    return strings().walletControllerTermsAgreement(walletTermsOfServiceUrl)\n}"))
+        XCTAssertTrue(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom").contains("l10n(\"Wallet.Controller.TermsAgreement\", \"\(url)\")"))
     }
 }

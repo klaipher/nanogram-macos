@@ -1,24 +1,19 @@
-import Cocoa
-import TGUIKit
+import Foundation
 import TelegramCore
-import Postbox
 import TelegramContext
-import GeneralRows
+
+public extension AppAction where Input == Void, Output == String {
+    static var chatPanelsMeUrlHost: Self { .init("chatPanels.meUrlHost") }
+}
 
 public struct ChatPanelsHooks {
-    public let stringForGroupPermission: (TelegramChatBannedRightsFlags, TelegramChannel?) -> String
+    public let groupPermissionTitleKey: (TelegramChatBannedRightsFlags) -> String
     public let groupPermissionDependencies: (TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags
-    public let makeTextAndLabelItem: (NSSize, AnyHashable, String, String, String, any AccountContextProtocol, GeneralViewType, Bool, @escaping () -> Void) -> TableRowItem
-    public let meUrlHost: (any AccountContextProtocol) -> String
 
-    public init(stringForGroupPermission: @escaping (TelegramChatBannedRightsFlags, TelegramChannel?) -> String,
-                groupPermissionDependencies: @escaping (TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags,
-                makeTextAndLabelItem: @escaping (NSSize, AnyHashable, String, String, String, any AccountContextProtocol, GeneralViewType, Bool, @escaping () -> Void) -> TableRowItem,
-                meUrlHost: @escaping (any AccountContextProtocol) -> String) {
-        self.stringForGroupPermission = stringForGroupPermission
+    public init(groupPermissionTitleKey: @escaping (TelegramChatBannedRightsFlags) -> String,
+                groupPermissionDependencies: @escaping (TelegramChatBannedRightsFlags) -> TelegramChatBannedRightsFlags) {
+        self.groupPermissionTitleKey = groupPermissionTitleKey
         self.groupPermissionDependencies = groupPermissionDependencies
-        self.makeTextAndLabelItem = makeTextAndLabelItem
-        self.meUrlHost = meUrlHost
     }
 
     private static var _shared: ChatPanelsHooks?
@@ -40,13 +35,9 @@ public struct ChatPanelsHooks {
         _shared = hooks
     }
 
-    public static let placeholder = ChatPanelsHooks(stringForGroupPermission: { _, _ in
+    public static let placeholder = ChatPanelsHooks(groupPermissionTitleKey: { _ in
         ""
     }, groupPermissionDependencies: { _ in
         []
-    }, makeTextAndLabelItem: { initialSize, stableId, _, _, _, _, _, _, _ in
-        GeneralRowItem(initialSize, stableId: stableId)
-    }, meUrlHost: { _ in
-        ""
     })
 }

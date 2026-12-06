@@ -1,5 +1,4 @@
 import ImageDecodeXPC
-import DocumentXPC
 import Foundation
 import Postbox
 import TelegramCore
@@ -97,10 +96,22 @@ private func wallpaperImage(_ image: CGImage, draw: (CGSize, CGContext) -> Void)
 }
 
 public func imageChannelDepth(atPath path: String) -> Int? {
+    if let header = MediaBoxContent.read(path: path, offset: 0, count: 33), let depth = pngHeaderChannelDepth(header) {
+        return depth
+    }
     guard let data = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(data as CFData, nil), let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
         return nil
     }
     return properties[kCGImagePropertyDepth] as? Int
+}
+
+func pngHeaderChannelDepth(_ header: Data) -> Int? {
+    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52]
+    guard header.count >= 25, header.prefix(signature.count).elementsEqual(signature) else {
+        return nil
+    }
+    let depth = Int(header[header.startIndex + 24])
+    return [1, 2, 4, 8, 16].contains(depth) ? depth : nil
 }
 
 @discardableResult
@@ -210,15 +221,14 @@ public func moveWallpaperToCache(postbox: Postbox, path: String, resource: Teleg
         }
         
         if let gift, let image, let data = MediaBoxContent.read(path: postbox.mediaBox.resourceStoragePath(resource)) {
-            let request = DocumentClient.fast.wallpaperSVG(data: data, size: image.size, render: false) { value in
-                if let json = value?.metadata?.jsonData() {
+            return MediaRenderHooks.shared.wallpaperSVGMetadata(data, image.size) { json in
+                if let json {
                     let path = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)-\(gift.slug)-metadata.json"
                     let _ = MediaBoxContent.write(json, to: path)
                 }
                 subscriber.putNext(out)
                 subscriber.putCompletion()
             }
-            return ActionDisposable { request.cancel() }
         }
 
         subscriber.putNext(out)
