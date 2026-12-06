@@ -42,8 +42,8 @@ final class AnimatableContentHubTests: XCTestCase {
             observers.append(observer)
             targets.append(target)
         }
-        // key, resign, occlusion, hide, unhide, playback visibility, content bounds, document frame
-        XCTAssertEqual(AnimatableContentHub.shared.centerObserverCount - baseline, 8)
+        // key, resign, occlusion, hide, unhide, content bounds, document frame
+        XCTAssertEqual(AnimatableContentHub.shared.centerObserverCount - baseline, 7)
 
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
         XCTAssertTrue(targets.allSatisfy { $0.calls == 1 })

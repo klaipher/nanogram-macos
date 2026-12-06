@@ -115,6 +115,16 @@ public final class SharedDisplayLinkDriver {
                 self?.updateDisplay()
             }))
         }
+        let rebuilder = SharedDisplayLinkRebuilder(driver: self)
+        self.observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main, using: { _ in
+            rebuilder.rebuild()
+        }))
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
+            self.observers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: .main, using: { _ in
+                rebuilder.rebuild()
+            }))
+        }
     }
     
     init(makeSource: @escaping () -> SharedDisplayLinkSource?) {
@@ -141,6 +151,15 @@ public final class SharedDisplayLinkDriver {
         self.source?.isPaused = true
         self.source = nil
         self.makeSource = enabled ? { TimerDisplayLinkSource() } : makeDefaultSharedDisplayLinkSource
+        self.requestUpdate()
+    }
+
+    func rebuildSource() {
+        if let source = self.source {
+            source.onFrame = nil
+            source.isPaused = true
+            self.source = nil
+        }
         self.requestUpdate()
     }
 
@@ -501,3 +520,14 @@ public final class ConstantDisplayLinkAnimator {
     }
 }
 
+private final class SharedDisplayLinkRebuilder: @unchecked Sendable {
+    private weak var driver: SharedDisplayLinkDriver?
+
+    init(driver: SharedDisplayLinkDriver) {
+        self.driver = driver
+    }
+
+    func rebuild() {
+        self.driver?.rebuildSource()
+    }
+}

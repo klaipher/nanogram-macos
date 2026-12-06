@@ -15,24 +15,18 @@ final class PlaybackVisibilityTests: XCTestCase {
         TGUIKitTestBootstrap.install()
     }
 
-    override func tearDown() {
-        PlaybackVisibility.setScreenAvailable(true)
-        super.tearDown()
-    }
-
-    func testPlaybackNeedsAKeyVisibleWindowAShownAppAndAnAwakeUnlockedScreen() {
-        XCTAssertTrue(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: true, isAppHidden: false, isScreenAvailable: true))
-        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: false, isWindowVisible: true, isAppHidden: false, isScreenAvailable: true))
-        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: false, isAppHidden: false, isScreenAvailable: true))
-        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: true, isAppHidden: true, isScreenAvailable: true))
-        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: true, isAppHidden: false, isScreenAvailable: false))
+    func testPlaybackNeedsAKeyVisibleWindowAndAShownApp() {
+        XCTAssertTrue(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: true, isAppHidden: false))
+        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: false, isWindowVisible: true, isAppHidden: false))
+        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: false, isAppHidden: false))
+        XCTAssertFalse(PlaybackVisibility.isVisible(isKeyWindow: true, isWindowVisible: true, isAppHidden: true))
     }
 
     func testAViewWithoutAWindowIsNotPlaybackVisible() {
         XCTAssertFalse(NSView(frame: NSMakeRect(0, 0, 10, 10)).isPlaybackVisible)
     }
 
-    func testObserversReevaluateOnOcclusionHideAndScreenChanges() {
+    func testObserversReevaluateOnOcclusionAndHideChanges() {
         let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 300), styleMask: [.titled], backing: .buffered, defer: true)
         let root = NSView(frame: NSMakeRect(0, 0, 300, 300))
         window.contentView = root
@@ -54,16 +48,10 @@ final class PlaybackVisibilityTests: XCTestCase {
         NotificationCenter.default.post(name: NSApplication.didUnhideNotification, object: NSApp)
         XCTAssertEqual(target.calls, 3)
         XCTAssertEqual(tokenCalls, 3)
-        PlaybackVisibility.setScreenAvailable(false)
-        XCTAssertEqual(target.calls, 4)
-        XCTAssertEqual(tokenCalls, 4)
-        PlaybackVisibility.setScreenAvailable(false)
-        XCTAssertEqual(target.calls, 4)
-        XCTAssertFalse(observed.isPlaybackVisible)
 
         let otherWindow = NSWindow(contentRect: NSMakeRect(0, 0, 100, 100), styleMask: [.titled], backing: .buffered, defer: true)
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: otherWindow)
-        XCTAssertEqual(target.calls, 4)
+        XCTAssertEqual(target.calls, 3)
         withExtendedLifetime(observer) {}
         withExtendedLifetime(tokenObserver) {}
     }

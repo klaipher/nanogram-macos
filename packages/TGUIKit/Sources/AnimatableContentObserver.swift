@@ -184,7 +184,6 @@ public final class AnimatableContentObserver {
         add(NSWindow.didChangeOcclusionStateNotification, window)
         add(NSApplication.didHideNotification, nil)
         add(NSApplication.didUnhideNotification, nil)
-        add(PlaybackVisibility.didChangeNotification, nil)
         if options.contains(.contentBounds), let contentView {
             add(NSView.boundsDidChangeNotification, contentView)
         }
@@ -280,8 +279,7 @@ public final class AnimatableContentTokenObserver {
             (NSWindow.didResignKeyNotification, window),
             (NSWindow.didChangeOcclusionStateNotification, window),
             (NSApplication.didHideNotification, nil),
-            (NSApplication.didUnhideNotification, nil),
-            (PlaybackVisibility.didChangeNotification, nil)
+            (NSApplication.didUnhideNotification, nil)
         ]
         if let contentView {
             observed.append((NSView.boundsDidChangeNotification, contentView))

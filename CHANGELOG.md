@@ -4,6 +4,27 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **GIFs keep playing in the GIF panel, inline results and shared media, as upstream** (2026-12-06; owner report: in
+  the Emoji/Stickers/GIFs panel the GIFs played once and then hung; "make it like upstream and check every place where
+  we added such timers"). An inventory of every Nanogram gate, cap and timer on visual playback (Mac and the shared
+  core, each item checked against upstream 13.3.0 580fadbd by a second reader) found four Nanogram changes on the GIF
+  tile path and no single proven cause, so the path is upstream's again: `SoftwareVideoLayerFrameManager.swift` and
+  `SampleBufferPool.swift` restored from 580fadbd (VideoToolbox for every non-VP9 tile instead of 16 process-wide slots
+  for tiles of 320 px and more, H5 28d0503e/8edbc7ef: software tiles go through the media service's 32 B/px working
+  budget and a busy answer is retried forever without a failover, so a tile can stop on its frame; a fresh display
+  layer per tile instead of up to 16 reused, flushed layers, H25 b0fbff29/fba12dc9: a stale reused layer looks exactly
+  like a frozen tile from the second opening of the panel); `GIFContainerView.accept` back to `window.isKeyWindow ||
+  ignoreWindowKey` (R2-3 1dbe5649 for GIF tiles); `SampleBufferLayerPoolTests` removed with the pool. `PlaybackVisibility`
+  drops `isScreenAvailable` (the screen-sleep/lock flag fed from `SharedWakeupManager` and the screen-lock notification,
+  cleared only by `screensDidWake`), which could stay set after a missed notification and stop every GIF, autoplay
+  video, round video and video avatar until relaunch; occlusion and hidden-app checks stay. `SharedDisplayLinkDriver`
+  rebuilds its CADisplayLink source on `didBecomeActive`, `screensDidWake` and `didWake` (`rebuildSource()`), since a
+  link on an unchanged display ID was never rebuilt. Tests: `PlaybackVisibilityTests` (updated), `DisplayLinkRebuildTests`
+  (new: a rebuild replaces and resumes the source, the old one no longer ticks; nothing requested, nothing made).
+  Found, not changed here: since the 13.3 merge follow-up fd524f5f the Mac FFmpeg has no `mpeg4`, `mjpeg`, `mjpegb` or
+  `prores` decoder (upstream 13.3 added them for this path), so a GIF stored as MPEG-4 Part 2 shows only its thumbnail;
+  bringing them back needs the shared flag-parity allowance in nanogram-deps and all three pins.
+
 ## 13.3.0 (202612060114) — 2026-12-06
 
 Source: `nanogram/integration` @ 2c20b95e · core 97b98c462 (nanogram-deps 65546a3), tgcalls da525a7, webrtc 948b3b61e.

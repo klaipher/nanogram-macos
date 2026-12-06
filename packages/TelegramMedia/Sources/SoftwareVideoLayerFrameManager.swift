@@ -10,7 +10,7 @@ import TelegramMediaPlayer
 import MediaDecodeXPC
 
 private let applyQueue = Queue()
-private let workers = ThreadPool(threadCount: 3, qos: .utility)
+private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
 private var nextWorker = 0
 
 public final class SoftwareVideoLayerFrameManager {
@@ -21,8 +21,6 @@ public final class SoftwareVideoLayerFrameManager {
     private let openCancelled = Atomic<Bool>(value: false)
     private var sourceFailed = false
     private var path: String?
-    private var pathDimensions: PixelDimensions?
-    private var hardwareSlot: HardwareDecoderSlot?
     private var openGeneration = 0
     private var reopenScheduled = false
     private var hasRendered = false
@@ -44,8 +42,6 @@ public final class SoftwareVideoLayerFrameManager {
     private var aspect: CGFloat = 1.0
     
     private let hintVP9: Bool
-    private let primaryDimensions: PixelDimensions?
-    private let secondaryDimensions: PixelDimensions?
     
     public var onRender:(()->Void)?
     public var onFailure:(()->Void)?
@@ -53,21 +49,15 @@ public final class SoftwareVideoLayerFrameManager {
     public init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
         var resource = fileReference.media.resource
         var secondaryResource: MediaResource?
-        var primaryDimensions = fileReference.media.dimensions
-        var secondaryDimensions: PixelDimensions?
         self.hintVP9 = fileReference.media.mimeType == "video/webm"
         for attribute in fileReference.media.attributes {
             if case .Video = attribute {
                 if let thumbnail = fileReference.media.videoThumbnails.first {
                     resource = thumbnail.resource
                     secondaryResource = fileReference.media.resource
-                    secondaryDimensions = primaryDimensions
-                    primaryDimensions = thumbnail.dimensions
                 }
             }
         }
-        self.primaryDimensions = primaryDimensions
-        self.secondaryDimensions = secondaryDimensions
         
         nextWorker += 1
         self.account = account
@@ -97,42 +87,31 @@ public final class SoftwareVideoLayerFrameManager {
             secondarySignal = .single(nil)
         }
         
-        let firstReady: Signal<(String, Bool), NoError> = combineLatest(
+        let firstReady: Signal<String, NoError> = combineLatest(
             self.account.postbox.mediaBox.resourceData(self.resource, option: .complete(waitUntilFetchStatus: false)),
             secondarySignal
             )
-            |> mapToSignal { first, second -> Signal<(String, Bool), NoError> in
+            |> mapToSignal { first, second -> Signal<String, NoError> in
                 if let second = second {
-                    return .single((second, true))
+                    return .single(second)
                 } else if first.complete {
-                    return .single((first.storagePath, false))
+                    return .single(first.storagePath)
                 } else {
                     return .complete()
                 }
             }
         
-        self.dataDisposable.set((firstReady |> deliverOn(applyQueue)).start(next: { [weak self] path, isSecondary in
-            guard let strongSelf = self else {
-                return
-            }
-            strongSelf.open(path: path, dimensions: isSecondary ? strongSelf.secondaryDimensions : strongSelf.primaryDimensions)
+        self.dataDisposable.set((firstReady |> deliverOn(applyQueue)).start(next: { [weak self] path in
+            self?.open(path: path)
         }))
     }
     
-    private func open(path: String, dimensions: PixelDimensions?) {
+    private func open(path: String) {
         self.path = path
-        self.pathDimensions = dimensions
         self.openGeneration += 1
         let generation = self.openGeneration
         let openCancelled = self.openCancelled
-        self.hardwareSlot = nil
-        var hardware = false
-        if SoftwareVideoLayerFrameManager.usesHardwareDecoding {
-            let options = GifTileHardwareDecoding.decoderOptions(width: dimensions.map { Int($0.width) }, height: dimensions.map { Int($0.height) }, hintVP9: self.hintVP9)
-            self.hardwareSlot = options.slot
-            hardware = options.slot != nil
-        }
-        IsolatedVideoSource.open(path: path, hardware: hardware, capacity: 3, isCancelled: { openCancelled.with { $0 } }) { [weak self] source in
+        IsolatedVideoSource.open(path: path, hardware: SoftwareVideoLayerFrameManager.usesHardwareDecoding && !self.hintVP9, capacity: 3, isCancelled: { openCancelled.with { $0 } }) { [weak self] source in
             applyQueue.async {
                 guard let strongSelf = self, generation == strongSelf.openGeneration else {
                     return
@@ -181,7 +160,7 @@ public final class SoftwareVideoLayerFrameManager {
             }
             strongSelf.reopenScheduled = false
             if strongSelf.sourceFailed, let path = strongSelf.path {
-                strongSelf.open(path: path, dimensions: strongSelf.pathDimensions)
+                strongSelf.open(path: path)
             }
         })
     }
@@ -193,15 +172,24 @@ public final class SoftwareVideoLayerFrameManager {
             }
             
             if let baseTimestamp = self.baseTimestamp {
-                let due = GifTileFrameSchedule.framesToEnqueue(self.frames, baseTimestamp: baseTimestamp, timestamp: timestamp)
-                if due.consumedCount > 0 {
-                    self.frames.removeFirst(due.consumedCount)
+                var index = 0
+                var latestFrameIndex: Int?
+                while index < self.frames.count {
+                    if baseTimestamp + self.frames[index].position.seconds + self.frames[index].duration.seconds <= timestamp {
+                        latestFrameIndex = index
+                        //print("latestFrameIndex = \(index)")
+                    }
+                    index += 1
+                }
+                if let latestFrameIndex = latestFrameIndex {
+                    let frame = self.frames[latestFrameIndex]
+                    for i in (0 ... latestFrameIndex).reversed() {
+                        self.frames.remove(at: i)
+                    }
                     if self.layerHolder.layer.status == .failed {
                         self.layerHolder.layer.flush()
                     }
-                    for frame in due.enqueue {
-                        self.layerHolder.layer.enqueue(frame.sampleBuffer)
-                    }
+                    self.layerHolder.layer.enqueue(frame.sampleBuffer)
                     self.hasRendered = true
                     DispatchQueue.main.async {
                         self.onRender?()
