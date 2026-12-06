@@ -23,7 +23,43 @@ Nanogram for macOS releases, newest first.
   (new: a rebuild replaces and resumes the source, the old one no longer ticks; nothing requested, nothing made).
   Found, not changed here: since the 13.3 merge follow-up fd524f5f the Mac FFmpeg has no `mpeg4`, `mjpeg`, `mjpegb` or
   `prores` decoder (upstream 13.3 added them for this path), so a GIF stored as MPEG-4 Part 2 shows only its thumbnail;
-  bringing them back needs the shared flag-parity allowance in nanogram-deps and all three pins.
+  bringing them back needs the shared flag-parity allowance in nanogram-deps and all three pins. Resolved by the FFmpeg
+  entry below (3cf40209).
+- **GIFs stored as MPEG-4 Part 2 play again; edited videos are written by the streaming writer again** (2026-12-06,
+  branch `chore/deps-update`, 3cf40209). `core-xprojects/ffmpeg/ffmpeg/build.sh` takes upstream 13.3's (580fadbd) extra
+  decoders as Mac extras again, `--enable-decoder=aac,alac_at,gsm_ms_at,mjpeg,mjpegb,prores,mpeg4` (fd524f5f dropped them
+  only because nanogram-deps' flag-parity test had no allowance for them), so `MediaDecodeFFmpeg.c`'s
+  `AV_CODEC_ID_MPEG4` path has a decoder. It also adds `--enable-muxer=mp4`: `EditVideoStreamingWriter` (ImageCanvasUI)
+  creates `FFMpegMP4StreamWriter`, which calls `avformat_alloc_output_context2(..., "mp4", ...)`; since R2-27
+  (8559624b) removed every muxer that init returned nil, `setupVideoInput` failed with "Failed to create muxer" and
+  `exportProgressively` fell back silently to the AVAssetWriter `reencode` path, without the progressive file growth.
+  Still no encoders, no other muxers and no network. `FF_VERSION` is unchanged here (it moves with the core bump). Tests:
+  `test_frameworks` `NativeBuildFlagTests` (exactly `--enable-muxer=mp4`; the decoder extras contain mpeg4, mjpeg,
+  mjpegb, prores). Needs, with the core bump: the nanogram-deps Mac allowance in `test_ffmpeg_flags_parity` and the Mac
+  `ffmpeg.flags` in `native-libs.json` (both shared tests fail until then), and a framework rebuild (`tg frameworks`),
+  since the configure flags changed.
+- **SVG parser: upstream nanosvg security fixes** (2026-12-06, branch `chore/deps-update`, d599cfd6). The Mac-only
+  `packages/Svg/Sources/nanosvg.h` (memononen/nanosvg 3e2a632c of 2019 plus Telegram's patches; DocumentXPC and
+  ImageDecodeXPC parse remote wallpaper patterns and favicons with it) gets nanosvg 419782d (CVE-2019-1000032: rgb() and
+  hex colors read with bounded `sscanf` formats instead of an unbounded `%[` scan into `char[32]`), 402437f (`url()`
+  stops at the end of the string), ddd39e9 (empty and self-referencing gradient ids, at most 32 references), dac455f
+  (transforms always advance), e7f5981 (paths need a moveTo and known commands, cubic segments need a start point) with
+  its follow-up 45eb9f8 (coordinates that start with a dot, which e7f5981 alone rejects), 44e5e4c (arcs without a
+  division by zero) and 239e102 (`nsvgParseFromFile` checks `fseek`/`ftell`). Not taken: 5ed2222 (it fixes the later
+  decimal rgb() parser, which this copy does not have). Telegram's patches (allocationFailed, `nsvg__parseAttribs` in the
+  shape handlers, the commented-out closing lineTo, the gradient-stop realloc order) and the `nanosvg.c` allocation limit
+  are unchanged; the e7f5981 point-count check in `nsvg__addPath` was already there. Test:
+  `tools/dev/tests/test_svg_parser_hardening.py`. Behaviour: an unparsable color (including a decimal `rgb()`, which
+  gave garbage before) is gray (128,128,128) instead of black or garbage, as in upstream nanosvg at 419782d.
+- **Zip writing: minizip from zlib v1.4** (2026-12-06, branch `chore/deps-update`, 4a71659f). `submodules/minizip` (a 2010
+  minizip 1.1 copy without the CVE-2023-45853 length checks) is replaced by zlib v1.4 `contrib/minizip` (99623ef7, tag
+  v1.4) byte for byte. v1.4's `skipset.h` needs `set_key_t` defined first, so the public headers (`zip.h`, `unzip.h`,
+  `ioapi.h`, `ints.h`) move to `Sources/include` (`publicHeadersPath: "include"`) and `skipset.h`/`crypt.h` stay
+  private; the package links the SDK libz (1.2.12, which has every zlib function the new files call). `tm_zip` fields are
+  `int` in v1.4, so the 12 date assignments in `submodules/Zip/Sources/Zip.swift` use `Int32(clamping:)` (the zipFiles
+  ones without force unwraps). Callers (ArchiveUtils `ArchiverContext`, NanogramLogExport) use only `Zip.zipFiles`, whose minizip calls
+  keep their signatures. Test: `tools/dev/tests/test_minizip_copy.py`. Not built here: the combined build must confirm
+  the package compiles and that the minizip warning count stays at or below its baseline of 1.
 
 ## 13.3.0 (202612061842) — 2026-12-06
 
