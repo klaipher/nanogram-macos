@@ -23,9 +23,12 @@ let package = Package(
             name: "minizip",
             dependencies: [],
             path: "Sources",
-            publicHeadersPath: "",
+            publicHeadersPath: "include",
             cSettings: [
-                .headerSearchPath("")
+                .headerSearchPath("include")
+            ],
+            linkerSettings: [
+                .linkedLibrary("z")
             ]),
     ]
 )
