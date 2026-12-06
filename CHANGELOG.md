@@ -60,6 +60,70 @@ Nanogram for macOS releases, newest first.
   ones without force unwraps). Callers (ArchiveUtils `ArchiverContext`, NanogramLogExport) use only `Zip.zipFiles`, whose minizip calls
   keep their signatures. Test: `tools/dev/tests/test_minizip_copy.py`. Not built here: the combined build must confirm
   the package compiles and that the minizip warning count stays at or below its baseline of 1.
+- **Dependency round 2026-12-06: FFmpeg 9.1, call crash fixes, SQLCipher 4.21.0, Opus DRED hardening, newer codecs,
+  widgets and stickers** (2026-12-06, branch `chore/deps-update`; not built, pure-Python checks only; the round's
+  combined build verifies it). The forks were moved in round 1 (pushed `nanogram` branches of the klaipher forks); this
+  repository moves its own gitlinks now, and the libraries it builds from the core arrive with the core bump that
+  follows the iOS push (`tg core-bump`; `submodules/telegram-ios` is not moved here).
+  - Mac pins (770c8900): `submodules/webrtc` 948b3b61 -> c83a2b94 (klaipher/webrtc `nanogram`): nested libsrtp v2.8.2
+    (448c27f9) -> cisco v2.8.3 (64e5ecf1; #857: `srtp_unprotect_aead` refuses a cryptex packet while RFC 6904
+    header-extension encryption is on, instead of walking header elements past the packet, an out-of-bounds read),
+    `libsrtp_config/config.h` 2.8.3, and the nested `third_party/libsrtp` checkout follows, since
+    `core-xprojects/webrtc` builds from that tree; macOS audio capture ignores an empty input buffer (port of tg_owt
+    `macos-m159` 5f2a66e2 from Telegram for macOS 13.4.0: `AudioDeviceMac::implInDeviceIOProc` returns when the device
+    hands it no buffer or a null one instead of copying from it, a crash in calls); and
+    `VideoDecoderFactory::ShouldParseReceiveQp()` (port of 6b8027bb, true by default). `submodules/tgcalls` da525a7e ->
+    73eaf859: Telegram for macOS 13.4.0's crash fixes: recording restarts when the output device changes (dae910e),
+    malformed HEVC encoder output fails the frame instead of being read out of bounds (425af3e), call video views are
+    made without Metal when Metal is unavailable instead of asserting (b328ce7), screen-share frames whose fitted size
+    rounds to 0 px are dropped instead of aborting (55fad0c, without its DRED part), `VideoSinkImpl` guards its sink
+    list with a mutex in 1:1 calls (port of 4d3f50e), and `api/scoped_refptr.h` includes (b676377, build only); f0b3358
+    (group-call RTCP after teardown) was already in as upstream ffbf1c8. `third-party/twidget` 8a76284b -> 724c7f42:
+    Telegram-Android 13.4.4's d6eabf2 (bot profile page: the host's `surface` and `deviceSafeArea`, device safe-area
+    insets, `--tg-viewport-height`) and 3b6c9b1 (a scripted layer keeps the overflow clip it moves under), and
+    21f54c1's image bounds (1024 URLs and 4 MiB of URL bytes per widget, was 4096 and 32 MiB). `submodules/tlottie`
+    92df98dc (v1.0.6) -> 59164037 (v1.0.7 plus upstream's Cargo.lock and AVX-kernel commits: x and y rotations of 3D
+    layers in perspective like rlottie, 6b9288a; more parser checks and lower render limits, decc484: repeater product
+    per group 4096 -> 256, render pixels 64 Mi -> 16 Mi; no C API change), kept equal to the core's pin (the build
+    compiles the core's copy).
+  - Sandboxed call video (5aaaee55): `packages/CallsMediaIsolation/remote/Proxy.mm`'s wrapping decoder factory
+    overrides `ShouldParseReceiveQp()` with false again, as upstream 13.3.0 does (b5fe7ce3 had dropped it for M159,
+    which lacked the hook). With sandboxed video on, `VideoReceiveStream2::OnEncodedFrame` no longer runs `vp8::GetQp`
+    on remote VP8 frames in the app (QP -1 in the receive statistics); the helper is the only code that parses remote
+    VP8 bitstreams. Off, the factory is not wrapped and nothing changes. Records and docs (calls-isolation.md,
+    STATE_MACHINES.md) lose the open gap.
+  - FFmpeg 9.1 (d241c39e): the core moves to klaipher/FFmpeg 2952fc32 (official n9.1, merged `-s ours` over the 9.0.2
+    series e9e26f08), with our patches carried (mov `stsd_count` reset, VideoToolbox attachment rewrites skipped,
+    libopusdec `osce_complexity`/`osce_bwe`) and three backports (hevc drops pending output frames on flush, 2df6dab;
+    hevc inverse quantization tables through QP 75, 4a598d8451; chained Ogg Vorbis with headers over 64 KiB,
+    d7643a0fe3). `core-xprojects/ffmpeg/ffmpeg/build.sh` `FF_VERSION="9.1"` (it builds
+    `submodules/ffmpeg/Sources/FFMpeg/ffmpeg-$FF_VERSION` from the core and reads no VERSION file; since n9.1 FFmpeg
+    reads its version from `FF_VERSION`, upstream 72e5fc4b80); the doctor marker, the `lib ffmpeg` line of
+    `docs/mac-core-paths.txt` and the media-lab `prepare_codecs.py` configure path (still `ffmpeg-8.1.2`) name
+    `ffmpeg-9.1`. The Mac decoder and muxer extras above (3cf40209) are unchanged.
+  - From the core bump (built from `submodules/telegram-ios`; only the tests here name the versions): dav1d 1.5.4
+    (54706fc6) -> 1.5.5 (6c7bee68: allocation-failure paths fixed, plus an AVX-512 out-of-bounds read that is x86 only); libvpx main
+    83cecfe8 -> 7455465e (VP9 realtime NEWMV `mv_limits` out-of-bounds read 61cd13437, scaling phase overflow
+    a533e17b3); libwebp v1.6.0 (4fa21912) -> 991170bb (upstream's 1.6.0 branch: thread-safe DSP init 166968b8); Opus
+    klaipher 80d0c3d1 -> 11d5f9a6 (v1.6.1 plus 36 DRED, DNN and packet-extension hardening commits from xiph main: DRED
+    latents bounded, `opus_dred_parse()` offset handling, FARGAN pitch clamp, sparse DNN weight validation, extension
+    and repacketizer length checks, `opus_encode()` rejects an overflowing `frame_size`); SQLCipher 4.20.0 -> 4.21.0
+    on SQLite 3.54.1 (klaipher/sqlcipher-amalgamation fdc3aca9: exit no longer tears down codec state under open keyed
+    connections, sqlcipher#637; `ROLLBACK TO` after a schema change no longer leaves pages that fail with
+    `SQLITE_CORRUPT`, sqlcipher#635; a page-size mismatch with a plaintext header stops with an I/O error; the new
+    `SQLITE_EXTRA_INIT_MUTEXED` hook, which the core's `submodules/sqlcipher/Package.swift` should define next to
+    `SQLITE_EXTRA_INIT`); mtproto-engine 5a2d65fe -> abaf05e3 (Telegram-Android 13.4.4's 0ba93d87: a connect racer
+    that has not connected after 2 s while the primary has not either gives way to the next address instead of holding
+    the slot until the 12 s timeout; the additive `mt_set_init_connection_flags` is not called, ABI stays 5); tinyasr
+    654ded34 -> 95bf70ab (dkaraush 5144cc9: streaming words no longer hang after the second pass; library version 6),
+    which `scripts/build-on-device-speech.sh` compiles from the core for on-device speech. The WAMR 2.4.6 pin does not
+    reach the Mac (no Mac consumer).
+  - Tests: `tools/dev/tests/test_versions.py` (ffmpeg-9.1 `FF_VERSION`, ffmpeg-9.0.2 absent, dav1d 6c7bee68/1.5.5,
+    SQLCipher 4.21.0/fdc3aca9). Until the core bump these fail, as do the webrtc, tgcalls and twidget equality checks
+    and `test_parity`'s identical `mac-core-paths.txt` (the iOS copy changes the same way). The combined build must
+    rebuild the frameworks (webrtc, ffmpeg, dav1d, libvpx, libwebp, libopus, nanogram-rust), compile `Proxy.mm`
+    against the refreshed `core-xprojects/webrtc/build/src`, and re-check the `sqlcipher` (194) and `tgcalls` (413)
+    warning baselines, since `sqlite3.c` and tgcalls changed.
 
 ## 13.3.0 (202612061842) — 2026-12-06
 
