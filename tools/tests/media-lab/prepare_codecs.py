@@ -44,7 +44,7 @@ for architecture in architectures:
     directory.mkdir(exist_ok=True)
     log_path = cache / f'{architecture}.log'
     with log_path.open('w') as log:
-        configure = source / 'ffmpeg-8.1.2/configure'
+        configure = source / 'ffmpeg-9.1/configure'
         for command in [[str(configure)] + flags, ['make', '-j4', 'install']]:
             result = subprocess.run(command, cwd=directory, stdout=log, stderr=subprocess.STDOUT)
             if result.returncode:

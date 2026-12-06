@@ -104,9 +104,9 @@ class PinnedVersionsTests(unittest.TestCase):
 
     def test_ffmpeg(self):
         sources = TG_IOS / "submodules" / "ffmpeg" / "Sources" / "FFMpeg"
-        self.assertEqual(read(sources / "ffmpeg-9.0.2" / "VERSION").strip(), "9.0.2")
-        self.assertFalse((sources / "ffmpeg-8.1.2").exists())
-        self.assertIn('FF_VERSION="9.0.2"', read(CORE / "ffmpeg" / "ffmpeg" / "build.sh"))
+        self.assertEqual(read(sources / "ffmpeg-9.1" / "FF_VERSION").strip(), "9.1")
+        self.assertFalse((sources / "ffmpeg-9.0.2").exists())
+        self.assertIn('FF_VERSION="9.1"', read(CORE / "ffmpeg" / "ffmpeg" / "build.sh"))
 
     def test_ffmpeg_assembles_arm64_with_clang_keeping_i8mm(self):
         script = read(CORE / "ffmpeg" / "ffmpeg" / "build.sh")
@@ -114,10 +114,10 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertNotIn("GASPP_FIX_XCODE5", script)
 
     def test_dav1d(self):
-        self.assertEqual(gitlink(TG_IOS, "third-party/dav1d/dav1d"), "54706fc6bc0cdecab7e9593974a4039cc038fca7")
+        self.assertEqual(gitlink(TG_IOS, "third-party/dav1d/dav1d"), "6c7bee685677fd997a431302be4fea8ea4017606")
         meson = TG_IOS / "third-party" / "dav1d" / "dav1d" / "meson.build"
         if meson.is_file():
-            self.assertRegex(read(meson), r"version\s*:\s*'1\.5\.4'")
+            self.assertRegex(read(meson), r"version\s*:\s*'1\.5\.5'")
 
     def test_dav1d_cross_file_enables_dotprod_and_i8mm(self):
         cross = read(CORE / "dav1d" / "dav1d" / "build.sh")
@@ -128,8 +128,8 @@ class PinnedVersionsTests(unittest.TestCase):
         sources = TG_IOS / "submodules" / "sqlcipher"
         amalgamation = sources / "amalgamation"
         self.assertIn('#define SQLITE_VERSION        "3.54.1"', read(amalgamation / "headers" / "sqlcipher" / "sqlite3.h"))
-        self.assertIn("#define CIPHER_VERSION_NUMBER 4.20.0", read(amalgamation / "sqlite3.c"))
-        self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "010c1b1174ac79856766b9ece9179c784645053b")
+        self.assertIn("#define CIPHER_VERSION_NUMBER 4.21.0", read(amalgamation / "sqlite3.c"))
+        self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "fdc3aca95237f01d19626d92dd4c0e4b0dcaa4a5")
 
     def test_tde2e(self):
         self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "0e88653dcbf4e44c73cb655a05b58cd749a91169")

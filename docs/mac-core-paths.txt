@@ -43,7 +43,7 @@ pin webrtc ios=third-party/webrtc/webrtc mac=submodules/webrtc android=TMessages
 
 # Libraries pinned by shared/shared-libraries.json (klaipher/nanogram-deps), one commit for iOS, Mac and Android.
 # `tools/dev/native/check_shared.py` (pre-push) verifies the pins; parity only checks that the names exist there.
-lib ffmpeg ios=submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.0.2 mac=submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.0.2 android=TMessagesProj/jni/third_party/ffmpeg
+lib ffmpeg ios=submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.1 mac=submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.1 android=TMessagesProj/jni/third_party/ffmpeg
 lib boost-regex ios=third-party/boost_regex/regex mac=third-party/boost_regex/regex android=TMessagesProj/jni/third_party/boost-regex
 lib wamr ios=third-party/wamr/wamr android=TMessagesProj/jni/third_party/wamr
 lib ogg ios=third-party/ogg/ogg mac=third-party/ogg/ogg android=TMessagesProj/jni/third_party/xiph/ogg

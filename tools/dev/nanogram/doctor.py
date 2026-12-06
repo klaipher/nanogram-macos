@@ -24,7 +24,7 @@ SUBMODULE_MARKERS = {
     "opus source": "submodules/telegram-ios/third-party/opus/opus/CMakeLists.txt",
     # The shared single sources live in the core as submodules; an empty one makes a library script fail late.
     "shared tooling": "submodules/telegram-ios/shared/shared-libraries.json",
-    "ffmpeg source": "submodules/telegram-ios/submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.0.2/configure",
+    "ffmpeg source": "submodules/telegram-ios/submodules/ffmpeg/Sources/FFMpeg/ffmpeg-9.1/configure",
     "libwebp source": "submodules/telegram-ios/third-party/webp/libwebp/CMakeLists.txt",
     "openh264 source": "submodules/telegram-ios/third-party/openh264/openh264/codec/api/wels/codec_ver.h",
     "libprisma source": "submodules/telegram-ios/third-party/libprisma/libprisma/apple/Syntaxer.mm",

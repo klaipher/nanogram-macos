@@ -29,7 +29,7 @@ LIBOPUS_PATH="${BUILD_DIR}../../libopus/build/libopus"
 LIBVPX_PATH="${BUILD_DIR}../../libvpx/build/libvpx"
 LIBDAV1D_PATH="${BUILD_DIR}../../dav1d/build/dav1d"
 
-FF_VERSION="9.0.2"
+FF_VERSION="9.1"
 if [ ! -r "$SOURCE_DIR/ffmpeg-$FF_VERSION" ]; then
 	DETECTED_SOURCES=`find "$SOURCE_DIR" -maxdepth 1 -type d -name 'ffmpeg-*'`
 	if [ `echo "$DETECTED_SOURCES" | grep -c .` -eq 1 ]; then
