@@ -7,7 +7,7 @@ final class AboutFlowTests: XCTestCase {
     static let legacyBehaviour = [
         "the name (appName), the version (APP_VERSION_STRING) and About.Description, the copyright line with the current year",
         "a click on the name or the version (the copy link) copies APP_VERSION_STRING and shows Share.Link.Copied: about.copyVersion() + ui.toast",
-        "a fixed 300 x 190 modal without a header bar, one at a time (opening it again replaces it)",
+        "a fixed 300 x 220 modal without a header bar, one at a time (opening it again replaces it)",
         "legacy's other link branch (AboutInAppLink -> executeInAppLink and close) is unreachable: the texts carry no in-app links",
         "legacy's Copy in the selectable description copies the version instead of the selection: Loom Text has no copy override (noted in notes/polish/S-242.md)",
     ]
@@ -36,7 +36,7 @@ final class AboutFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["presentation"]?.asString, "modal")
         XCTAssertEqual(doc.meta["size"]?.asString, "fixed")
         XCTAssertEqual(doc.meta["width"]?.asInt, 300)
-        XCTAssertEqual(doc.meta["height"]?.asInt, 190)
+        XCTAssertEqual(doc.meta["height"]?.asInt, 220)
         XCTAssertEqual(doc.meta["border"]?.isTruthy, true)
         XCTAssertEqual(doc.meta["background"]?.asString, "clear")
         XCTAssertEqual(doc.meta["modalBackground"]?.asString, "card")
@@ -49,11 +49,11 @@ final class AboutFlowTests: XCTestCase {
         let runtime = LoomRuntime(document: doc, initialState: ["info": info], libraries: libraries, trust: .app)
         _ = runtime.flush()
         let copyright = try XCTUnwrap(element("copyright", in: runtime))
-        XCTAssertEqual(copyright.style.text, "Copyright © 2016 - 2026 TELEGRAM MESSENGER")
+        XCTAssertEqual(copyright.style.text, "© 2026 klaipher\nBased on Telegram for macOS, © 2016 - 2026 Telegram Messenger (GPL-2.0)")
         let description = try XCTUnwrap(element("description", in: runtime))
         guard case let .list(spans) = description.style.spans else { return XCTFail("no spans") }
         func field(_ key: String) -> [String] { spans.map { span in if case let .record(r) = span { return r[key]?.asString ?? "" }; return "" } }
-        XCTAssertEqual(field("text"), ["Telegram", "\n12.3.1.283598 Beta", "\n\n", "About.Description"])
+        XCTAssertEqual(field("text"), ["Telegram", "\n12.3.1.283598 Beta", "\n\n", "Nanogram.About.Description"])
         XCTAssertEqual(field("link"), ["copy", "copy", "", ""])
 
         runtime.perform(action: try XCTUnwrap(description.style.onLink), on: description, arguments: [.string("copy")])

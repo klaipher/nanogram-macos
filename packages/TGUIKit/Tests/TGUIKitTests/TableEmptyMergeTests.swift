@@ -12,6 +12,21 @@ private final class MergeResultItem: TableRowItem {
     }
 }
 
+final class TableMergeResultTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        TGUIKitTestBootstrap.install()
+    }
+
+    func testMergeReportsWhetherItAppliedAnything() {
+        let table = TableView(frame: NSMakeRect(0, 0, 300, 400))
+        let item = TableRowItem(table.frame.size, stableId: AnyHashable(1))
+        XCTAssertTrue(table.merge(with: TableUpdateTransition(deleted: [], inserted: [(0, item)], updated: [], state: .none(nil))))
+        XCTAssertFalse(table.merge(with: TableUpdateTransition(deleted: [], inserted: [], updated: [], state: .none(nil))))
+        XCTAssertTrue(table.merge(with: TableUpdateTransition(deleted: [0], inserted: [], updated: [], state: .none(nil))))
+    }
+}
+
 extension TableMergeResultTests {
     private func withTable(_ body: (TableView) -> Void) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
@@ -27,7 +42,7 @@ extension TableMergeResultTests {
     }
 
     private func emptyGeneric() -> TableUpdateTransition {
-        return TableUpdateTransition(deleted: [], inserted: [], updated: [], animated: true, state: .none(TableAnimationInterface(true, true, { _ in })))
+        return TableUpdateTransition(deleted: [], inserted: [], updated: [], animated: true, state: .none(TableAnimationInterface(true, { _ in })))
     }
 
     func testEmptyGenericTransitionsWithFreshAnimationInterfacesShortCircuit() {
@@ -41,7 +56,7 @@ extension TableMergeResultTests {
     func testNonEmptyGenericTransitionStillMerges() {
         withTable { table in
             table.merge(with: emptyGeneric())
-            let insert = TableUpdateTransition(deleted: [], inserted: [(0, MergeResultItem(id: 100))], updated: [], animated: true, state: .none(TableAnimationInterface(true, true, { _ in })))
+            let insert = TableUpdateTransition(deleted: [], inserted: [(0, MergeResultItem(id: 100))], updated: [], animated: true, state: .none(TableAnimationInterface(true, { _ in })))
             XCTAssertTrue(table.merge(with: insert))
             XCTAssertNotNil(table.item(stableId: AnyHashable(100)))
         }

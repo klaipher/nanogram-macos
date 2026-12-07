@@ -53,7 +53,7 @@ final class DataAndStorageFlowTests: XCTestCase {
                 }
                 return { self.pushSpeech = nil }
             }
-            for name in ["refreshUsage", "open", "openCategory", "setAutoDownload", "reset", "selectFolder", "setAutoplayGifs", "setAutoplayVideos", "setSensitive",
+            for name in ["refreshUsage", "open", "openCategory", "setAutoDownload", "setRespectLowDataMode", "reset", "selectFolder", "setAutoplayGifs", "setAutoplayVideos", "setSensitive",
                          "refreshSpeech", "setSpeechAutoDetect", "setSpeechVoice", "setSpeechLanguage", "downloadSpeechModel", "deleteSpeechModels"] {
                 libraries.implementAction("dataStorage." + name) { [unowned self] args, _ in
                     self.calls.append(([name] + args.map { $0.text }).joined(separator: " "))
@@ -104,7 +104,7 @@ final class DataAndStorageFlowTests: XCTestCase {
             if speechFirst { h.push?(preferences) } else { h.pushSpeech?(speech) }
             pump(runtime)
             XCTAssertEqual(runtime.value(of: "loaded"), .bool(true))
-            XCTAssertEqual(ids(runtime), ["storage", "network", "autoDownload", "photo", "video", "file", "reset", "folder", "autoplayGifs", "autoplayVideos", "proxy", "export"])
+            XCTAssertEqual(ids(runtime), ["storage", "network", "autoDownload", "photo", "video", "file", "respectLowDataMode", "reset", "folder", "autoplayGifs", "autoplayVideos", "proxy", "export"])
         }
     }
 
@@ -112,7 +112,7 @@ final class DataAndStorageFlowTests: XCTestCase {
         let h = Harness()
         let runtime = try runtime(h)
         h.push?(Self.state())
-        XCTAssertEqual(ids(runtime), ["storage", "network", "autoDownload", "photo", "video", "file", "reset", "folder", "autoplayGifs", "autoplayVideos", "proxy", "export"])
+        XCTAssertEqual(ids(runtime), ["storage", "network", "autoDownload", "photo", "video", "file", "respectLowDataMode", "reset", "folder", "autoplayGifs", "autoplayVideos", "proxy", "export"])
         for description in ["On for all chats", "Up to 10 MB for all chats", "Off for all chats"] {
             let label = try XCTUnwrap(elements(runtime, { $0.kind == .text && $0.style.text == description }).first)
             XCTAssertEqual(label.style.foreground, .token("secondary"))

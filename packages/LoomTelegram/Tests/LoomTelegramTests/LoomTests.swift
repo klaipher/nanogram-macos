@@ -452,11 +452,17 @@ final class BundledScreensTests: XCTestCase {
     func testBundledScreenFixtures() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
-        let report = try LoomDeveloperTools(root: root).test(root.appendingPathComponent("packages"))
-        for result in report.tests {
-            XCTAssertNil(result.error, "\(result.file):\(result.line) \(result.name)")
+        let tools = LoomDeveloperTools(root: root)
+        let files = try LoomDeveloperTools.testFiles(root.appendingPathComponent("packages")).filter { !$0.path.contains("/Devkit/Templates/") }
+        var passed = 0
+        for file in files {
+            let report = try tools.test(file)
+            for result in report.tests {
+                XCTAssertNil(result.error, "\(result.file):\(result.line) \(result.name)")
+            }
+            passed += report.passed
         }
-        XCTAssertGreaterThanOrEqual(report.passed, 3)
+        XCTAssertGreaterThanOrEqual(passed, 3)
     }
 }
 

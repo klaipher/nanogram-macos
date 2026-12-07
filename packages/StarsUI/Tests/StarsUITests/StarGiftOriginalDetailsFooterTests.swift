@@ -10,6 +10,7 @@ final class StarGiftOriginalDetailsFooterTests: XCTestCase {
     override class func setUp() {
         super.setUp()
         EnglishCatalog.install()
+        StarsTestTheme.install()
     }
 
     func testOriginalDetailsFooterHostsGiftLinksAndMessageEntities() throws {

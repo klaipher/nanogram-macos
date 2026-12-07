@@ -63,6 +63,10 @@ private final class ControlledWorker: NSObject, NSXPCListenerDelegate, MediaDeco
 
     func ping(reply: @escaping (Bool) -> Void) { reply(true) }
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) { reply(0, nil, nil) }
+    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) { reply(0, nil, nil) }
+    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, options: Data, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
+        openInput(input, size: size, board: board, slot: slot, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, ring: ring, reply: reply)
+    }
     func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {
         lock.lock()
         let id = Int64(pending.count + 1)

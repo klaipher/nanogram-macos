@@ -60,8 +60,10 @@ final class ScreenResponderPriorityTests: XCTestCase {
         "settings.litemode": "LiteModeController",
         "settings.lockdown": "LockdownSettingsController",
         "settings.network_usage": "NetworkUsageStatsController",
+        "settings.nanogramfeatures": "NanogramFeaturesController",
         "settings.notificationcategory": "NotificationCategorySettingsController",
         "settings.notifications": "NotificationPreferencesController",
+        "settings.notificationtopics": "NotificationTopicsController",
         "settings.notificationsound": "NotificationSoundController",
         "settings.privacy.messages": "MessagesPrivacyController",
         "settings.reactionnotifications": "ReactionNotificationSettingsController",
@@ -104,6 +106,7 @@ final class ScreenResponderPriorityTests: XCTestCase {
     func testScreensReplacingLegacyControllersKeepTheirResponderPriority() throws {
         var expected = Self.legacyMedium.mapValues { (controller: $0, priority: "medium") }
         expected["wallet.authorize"] = (controller: "WalletAuthorizeController", priority: "supreme")
+        expected["developer.workspace"] = (controller: "LoomDeveloperWorkspaceController", priority: "low")
         expected["webapp.popup"] = (controller: "NSAlert", priority: "supreme")
         let screens = try bundledScreens()
         XCTAssertGreaterThan(screens.count, 300)

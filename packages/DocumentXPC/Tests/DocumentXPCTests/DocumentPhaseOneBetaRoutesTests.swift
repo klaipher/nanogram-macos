@@ -87,7 +87,9 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         try assertDeferredRoutes([
             "Telegram-Mac/updater/AppUpdateViewController.swift"
         ])
-        try assertCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["plainUpdateText(itemDescription ?? \"\")"])
+        try assertCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["plainUpdateText(itemDescription ?? \"\")", "func plainUpdateText("])
+        try assertCalls("Telegram-Mac/updater/NanogramUpdater.swift", ["UpdateNotes.plainText(from: itemDescription)"])
+        try assertNoCalls("Telegram-Mac/updater/NanogramUpdater.swift", ["NSAttributedString(data:", "DocumentClient", "DocumentParser"])
         try assertNoCalls("Telegram-Mac/updater/AppUpdateViewController.swift", ["DocumentClient", "NSAttributedString(data:"])
     }
 
@@ -157,6 +159,7 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/WalletUI/Sources/WalletUI/WalletConnectedAppsController.swift",
             "packages/WalletUI/Sources/WalletUI/WalletController.swift"
         ])
+        try assertCalls("packages/NanogramAppIcons/Sources/NanogramAppIcons/NanogramAppIcon.swift", ["Bundle.module.url(forResource: name, withExtension: \"icns\", subdirectory: \"Icons\")"])
         try assertCalls("packages/TelegramMediaResources/Sources/TelegramMediaResources/MapResources.swift", ["MKMapSnapshotter"])
         try assertCalls("packages/WalletUI/Sources/WalletUI/WalletAppIcon.swift", ["isolatedCGImage(data:"])
     }
@@ -199,7 +202,9 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberFormatContext.swift",
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift"
         ])
-        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift", ["NBPhoneNumberUtil"])
+        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/FormatPhoneNumber.swift", ["NBPhoneNumberUtil"])
+        try assertNoCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/FormatPhoneNumber.swift", ["DocumentClient", "DocumentParser"])
+        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift", ["phoneNumberUtil.parse("])
     }
 
     func testSVGWallpaperAndFaviconImportsUseDocumentService() throws {
@@ -210,11 +215,13 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/WebAppUI/Package.swift",
             "packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift"
         ])
-        try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["NSImage(isolatedData:", "DocumentClient.fast.wallpaperSVG("])
+        try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["NSImage(isolatedData:", "MediaRenderHooks.shared.wallpaperSVGMetadata("])
         try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["isolatedSVGSlotsData(", "svgSlotsDataFromSVG("])
-        try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["DocumentClient.fast.wallpaperSVG("])
+        try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["MediaRenderHooks.shared.wallpaperSVGImage("])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/MediaRenderHooksInstall.swift", ["DocumentClient.fast.wallpaperSVG(data: data, size: size, pattern: preview", "DocumentClient.fast.wallpaperSVG(data: data, size: size, render: false)"])
         try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["isolatedDrawSvgImageNano("])
-        try assertCalls("packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift", ["DocumentImageImport(faviconSize:", "importer.cancel()"])
+        try assertCalls("packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift", ["BrowserHooks.shared.importFavicon("])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/BrowserHooksInstall.swift", ["DocumentImageImport(faviconSize:", "importer.cancel()"])
         try assertNoCalls("packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift", ["isolatedDrawSvgImageNano("])
     }
 }

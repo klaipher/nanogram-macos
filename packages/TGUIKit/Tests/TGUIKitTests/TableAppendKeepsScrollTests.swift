@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TGUIKit
+@testable import LoomNative
 
 private final class AppendRowItem: TableRowItem {
     init(id: Int) {
@@ -47,11 +48,7 @@ final class TableAppendKeepsScrollTests: XCTestCase {
         table.clipView.scroll(to: NSMakePoint(0, 1500))
         let origin = table.clipView.bounds.origin
         var completions = 0
-        let previous = table.clipView.scrollDidComplete
-        table.clipView.scrollDidComplete = { success in
-            completions += 1
-            previous?(success)
-        }
+        table.clipView.scrollCompletion = { _ in completions += 1 }
         table.merge(with: appendTransition(from: 60, count: 40))
         XCTAssertEqual(table.clipView.bounds.origin, origin)
         XCTAssertEqual(completions, 0)

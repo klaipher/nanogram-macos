@@ -328,7 +328,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertNil(editor.errorText)
         XCTAssertTrue(LoomCompilation.lastWarnings.isEmpty)
         let preview = try XCTUnwrap(editor.preview)
-        XCTAssertEqual(preview.runtime.value(of: "chats"), ["items": [backend.visibleChat]])
+        XCTAssertEqual(preview.runtime.value(of: "chats"), ["hasEarlier": false, "hasLater": false, "items": [backend.visibleChat], "nextCursor": .null])
         XCTAssertEqual(preview.runtime.value(of: "unreadSummary"), .null)
         XCTAssertEqual(backend.requests, [.chatsList])
         XCTAssertNil(preview.element(id: "peer:0:8"))
@@ -367,7 +367,7 @@ final class LoomCompilerXPCTests: XCTestCase {
             LoomCompilation.compileWithModules = savedWithModules
         }
         client.installCompiler()
-        XCTAssertEqual(TelegramReadLibrary.galleryPages.count, 25)
+        XCTAssertEqual(TelegramReadLibrary.galleryPages.count, 26)
         for demo in TelegramReadLibrary.galleryPages {
             let backend = TelegramReadMockBackend()
             var context = LoomUIContext(theme: .light, localize: { $0 })

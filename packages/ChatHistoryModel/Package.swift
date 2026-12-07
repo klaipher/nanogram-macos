@@ -26,6 +26,7 @@ let package = Package(
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
         .package(name: "Translate", path: "../Translate"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
     ],
     targets: [
         .target(
@@ -54,6 +55,7 @@ let package = Package(
             dependencies: [
                 "ChatHistoryModel",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable"),
                 .product(name: "rnoise", package: "rnoise"),
                 .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),

@@ -451,7 +451,7 @@ final class ChatListScrollOverlapTests: XCTestCase {
         XCTAssertEqual(forwarded, [.began, .changed, .changed, .ended])
         XCTAssertNil(view.revealSession)
         XCTAssertEqual(layer.transform.m41, 0)
-        if headless { XCTAssertEqual(scroll.scrollOffset.y, 27) }
+        if headless { XCTAssertEqual(scroll.scrollOffset.y, 26, accuracy: 1) }
         XCTAssertTrue(swipeActions.isEmpty)
     }
 

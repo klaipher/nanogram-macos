@@ -20,6 +20,7 @@ let package = Package(
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
     ],
     targets: [
         .target(
@@ -44,6 +45,7 @@ let package = Package(
                 .product(name: "rnoise", package: "rnoise"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),

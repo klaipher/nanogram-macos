@@ -71,6 +71,22 @@ final class FormattingGoldenTests: XCTestCase {
         return lines
     }
 
+    private static let environmentSensitive: Set<String> = [
+        "stringForShortTimestamp", "stringForFullDate", "stringForDate", "stringForMediumDate",
+        "stringForRelativeSymbolicTimestamp", "formatDHm", "DateSelectorUtil.formatTime", "DateSelectorUtil.shortFormatTime", "dataSizeString",
+        "autoremoveLocalized", "timeIntervalString", "timerText", "shortTimeIntervalString",
+        "formatDateTimeEntity", "formatBirthdayToString"
+    ]
+
+    private static func probeName(of line: String) -> String {
+        let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+        return parts.count > 1 ? String(parts[1]) : ""
+    }
+
+    private static func environmentMatchesRecording() -> Bool {
+        return Locale.current.identifier == "en_US" && TimeZone.current.identifier == "Asia/Dubai" && dataSizeString(0, formatting: DataSizeStringFormatting.current) == "FileSize.B"
+    }
+
     private func withTimeZone<T>(_ identifier: String, _ body: () -> T) -> T {
         let previous = NSTimeZone.default
         NSTimeZone.default = TimeZone(identifier: identifier)!
@@ -86,9 +102,15 @@ final class FormattingGoldenTests: XCTestCase {
             try lines.joined(separator: "\n").appending("\n").write(to: FormattingGoldenTests.fixture, atomically: true, encoding: .utf8)
             return
         }
-        let expected = try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.count, expected.count)
-        for (line, recorded) in zip(lines, expected) where line != recorded {
+        let recordedLines = try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(separator: "\n").map(String.init)
+        let matchesRecording = FormattingGoldenTests.environmentMatchesRecording()
+        let keep: (String) -> Bool = { line in
+            matchesRecording || !FormattingGoldenTests.environmentSensitive.contains(FormattingGoldenTests.probeName(of: line))
+        }
+        let actual = lines.filter(keep)
+        let expected = recordedLines.filter(keep)
+        XCTAssertEqual(actual.count, expected.count)
+        for (line, recorded) in zip(actual, expected) where line != recorded {
             XCTFail("\(line)\n   recorded: \(recorded)")
         }
     }

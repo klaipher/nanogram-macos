@@ -19,8 +19,6 @@ enum UITestBootstrap {
                 }
             },
             icons: { generateIcons(from: $0, bubbled: $1) },
-            sendingFrame: { generateSendingFrame($0) },
-            clockMinImage: { generateClockMinImage($0) },
             chatGroupToggleSelected: { generateChatGroupToggleSelected(foregroundColor: $0, backgroundColor: $1) },
             chatGroupToggleUnselected: { generateChatGroupToggleUnselected(foregroundColor: $0, backgroundColor: $1) },
             setDefaultTheme: { _ in },

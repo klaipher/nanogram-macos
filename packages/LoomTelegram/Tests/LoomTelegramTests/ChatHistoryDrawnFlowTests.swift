@@ -805,10 +805,10 @@ final class ChatHistoryDrawnFlowTests: XCTestCase {
         let runtime = try drawnRuntime([1: bubble(edited: false, sent: false, read: false, direct: true)])
         let row = try interactionRow(runtime, [:])
         let flow = descendants(row, .conditional) + descendants(row, .forEach)
-        XCTAssertEqual(row.subtreeCount, 22)
-        XCTAssertEqual(descendants(row, .conditional).count, 14)
+        XCTAssertEqual(row.subtreeCount, 24)
+        XCTAssertEqual(descendants(row, .conditional).count, 15)
         XCTAssertEqual(descendants(row, .forEach).count, 2)
-        XCTAssertEqual(flow.filter { $0.children.isEmpty }.count, 10)
+        XCTAssertEqual(flow.filter { $0.children.isEmpty }.count, 11)
         XCTAssertEqual(parts(row).filter { $0.kind == .image }.map(\.style.image), ["fill"])
         XCTAssertEqual(parts(row).filter { $0.kind == .text }.count, 2)
 
@@ -816,7 +816,7 @@ final class ChatHistoryDrawnFlowTests: XCTestCase {
         let full = try interactionRow(rich, [:])
         XCTAssertEqual(parts(full).filter { $0.kind == .image }.map(\.style.image), ["fill", "sent", "read"])
         XCTAssertEqual(parts(full).filter { $0.kind == .text }.count, 3)
-        XCTAssertEqual(full.subtreeCount, 28)
+        XCTAssertEqual(full.subtreeCount, 30)
     }
 
     func testDrawnDocumentsDecodeWithinTheDefaultTreeDepth() throws {

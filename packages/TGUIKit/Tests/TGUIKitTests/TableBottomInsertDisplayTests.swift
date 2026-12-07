@@ -37,7 +37,7 @@ final class TableBottomInsertDisplayTests: XCTestCase {
         }
         table.layoutSubtreeIfNeeded()
         var animated: [TableAnimationInterface.AnimateItem] = []
-        let interface = TableAnimationInterface(true, true, { items in
+        let interface = TableAnimationInterface(true, { items in
             animated = items
         })
         window.displayIfNeededCalls = 0

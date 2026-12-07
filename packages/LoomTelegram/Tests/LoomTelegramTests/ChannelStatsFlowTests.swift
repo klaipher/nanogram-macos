@@ -245,7 +245,11 @@ final class ChannelStatsFlowTests: XCTestCase {
         XCTAssertEqual(session.elements().map(\.style.id).filter { $0 == story || $0 == message }, [story, message])
         let storyRow = try XCTUnwrap(session.elements().first { $0.style.id == story })
         XCTAssertEqual(storyRow.style.accessibilityLabel, "Story")
-        XCTAssertEqual(storyRow.style.accessibilityValue, .string("Nov 20, 2026, 1,234 views, 10, 8"))
+        let grouping = NumberFormatter()
+        grouping.locale = Locale.current
+        grouping.numberStyle = .decimal
+        let viewsCount = try XCTUnwrap(grouping.string(from: 1234))
+        XCTAssertEqual(storyRow.style.accessibilityValue, .string("Nov 20, 2026, \(viewsCount) views, 10, 8"))
         for id in [message, story] {
             let row = try XCTUnwrap(session.elements().first { $0.style.id == id })
             session.runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)

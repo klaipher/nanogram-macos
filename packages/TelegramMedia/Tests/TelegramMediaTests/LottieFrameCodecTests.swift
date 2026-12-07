@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import SwiftSignalKit
 import Compression
+import LoomNative
 @testable import TelegramMedia
 
 final class LottieFrameCodecTests: XCTestCase {
@@ -19,8 +20,8 @@ final class LottieFrameCodecTests: XCTestCase {
         super.tearDown()
     }
 
-    private func stickerFrame(side: Int, phase: Int) -> Data {
-        let bytesPerRow = side * 4
+    private func stickerFrame(side: Int, phase: Int, bytesPerRow: Int? = nil) -> Data {
+        let bytesPerRow = bytesPerRow ?? side * 4
         var data = Data(count: bytesPerRow * side)
         data.withUnsafeMutableBytes { bytes in
             let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
@@ -123,10 +124,12 @@ final class LottieFrameCodecTests: XCTestCase {
         let key = LottieAnimationEntryKey(key: .bundle("codec-roundtrip-\(UUID().uuidString)"), size: CGSize(width: side / 2, height: side / 2), backingScale: 2)
         let animation = LottieAnimation(compressed: Data(), key: key)
         let bufferSize = animation.bufferSize
-        XCTAssertEqual(bufferSize, side * side * 4)
+        let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: side)
+        XCTAssertGreaterThanOrEqual(bytesPerRow, side * 4)
+        XCTAssertEqual(bufferSize, side * bytesPerRow)
         let supplyment = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
         supplyment.initialize(fps: 30, startFrame: 0, endFrame: 3)
-        let frames = (0 ..< 3).map { self.stickerFrame(side: side, phase: $0 * 7) }
+        let frames = (0 ..< 3).map { self.stickerFrame(side: side, phase: $0 * 7, bytesPerRow: bytesPerRow) }
         for (index, frame) in frames.enumerated() {
             supplyment.addFrame(nil, (frame, Int32(index)))
         }

@@ -29,6 +29,7 @@ final class ScreenKeyRoutingTests: XCTestCase {
         "premium.features": ["left", "right"],
         "premium.status": ["escape"],
         "quick.switcher": Set(["up", "down", "tab"] + (1...9).map { "cmd\($0)" }),
+        "share.modal": ["up", "down"],
         "stories.viewer": ["up", "down", "left", "right"],
         "wallet.collectible": ["left", "right"],
         "webapp.browser": Set(["cmdR", "cmdT"] + (0...9).map { "cmd\($0)" }),

@@ -17,6 +17,7 @@ def revision_source(root, revision, relative):
 IN_APP_MARKDOWN = [rb'\b(?:NS)?AttributedString\s*\(\s*markdown\s*:', rb'\bAIAssistantMarkdown\s*\.\s*parse\s*\(']
 IN_APP_RICH_TEXT = [rb'\bNSAttributedString\s*\(\s*(?:data|rtf|rtfd|html|url|docFormat)\s*:', rb'\bDispatchSemaphore\b', rb'\.wait\s*\(']
 IN_APP_IMAGES = [rb'\bNSImage\s*\(\s*(?:data|contentsOf|contentsOfFile|isolatedData|isolatedContentsOfFile)\s*:', rb'\bNSBitmapImageRep\s*\(\s*data\s*:', rb'\b(?:PDFDocument|CGPDFDocument|NSPDFImageRep|VN\w+|CGImageSourceCreate\w*)\s*\(', rb'(?i)\w*(?:svgimage|preparedimage|svgslots)\w*\s*\(', rb'\.wait\s*\(', rb'\bDispatchSemaphore\b']
+IN_APP_IMAGES_THROUGH_HOOKS = [rb'(?i)(?<!\.)\b\w*(?:svgimage|preparedimage|svgslots)\w*\s*\(' if pattern.startswith(rb'(?i)') else pattern for pattern in IN_APP_IMAGES]
 PACKAGE_DEPENDENCY = [b'        .package(name: "DocumentXPC", path: "../DocumentXPC"),\n', b'                .product(name: "DocumentXPC", package: "DocumentXPC"),\n']
 
 SERVICE_ROUTES = {
@@ -37,18 +38,15 @@ SERVICE_ROUTES = {
         (b'    private class func importImage(', b'\n    }\n', [b'public.svg-image', b'DocumentClient.fast.renderPDFNatural(', b'request.cancel()'], IN_APP_IMAGES),
         (None, None, [], IN_APP_RICH_TEXT)
     ],
-    'packages/WebAppUI/Package.swift': [
-        (None, None, PACKAGE_DEPENDENCY, [])
-    ],
     'packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift': [
-        (b'public func fetchFavicon(', b'public final class BrowserContentState', [b'DocumentImageImport(faviconSize:', b'importer.load(', b'importer.cancel()'], IN_APP_IMAGES)
+        (b'public func fetchFavicon(', b'public final class BrowserContentState', [b'BrowserHooks.shared.importFavicon('], IN_APP_IMAGES)
     ],
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift': [
-        (b'if let gift, let image, let data = MediaBoxContent.read(', b'return ActionDisposable { request.cancel() }', [b'DocumentClient.fast.wallpaperSVG(data: data, size: image.size, render: false)'], IN_APP_IMAGES),
+        (b'if let gift, let image, let data = MediaBoxContent.read(', b'\n        subscriber.putNext(out)', [b'MediaRenderHooks.shared.wallpaperSVGMetadata(data, image.size)'], IN_APP_IMAGES),
         (None, None, [], [rb'(?i)\w*svgslots\w*\s*\('])
     ],
     'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift': [
-        (b'private func fetchCachedPatternWallpaperMaskRepresentation(', b'private func accountRecordIdPathName(', [b'DocumentClient.fast.wallpaperSVG(', b'request.cancel()'], IN_APP_IMAGES)
+        (b'private func fetchCachedPatternWallpaperMaskRepresentation(', b'private func accountRecordIdPathName(', [b'MediaRenderHooks.shared.wallpaperSVGImage('], IN_APP_IMAGES_THROUGH_HOOKS)
     ]
 }
 
@@ -207,9 +205,9 @@ def verify_beta_route(root, relative, actual):
         last = actual.index(b'private func fetchCachedScaledImageRepresentation(', first)
         route = actual[first:last]
         compact = re.sub(rb'\s+', b'', route)
-        if b'{guardDocumentReceivedMedia.requiresPDFService(data,isLocal:isLocal)else{return.single(NSImage(isolatedData:data))}' not in compact:
+        if b'{guardMediaRenderHooks.shared.requiresPDFService(data,isLocal)else{return.single(NSImage(isolatedData:data))}' not in compact:
             raise ValueError('Received PDF must be classified before image import')
-        for required in [b'DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)', b'DocumentClient.shared.renderReceivedPDFPreview(data: data)', b'request.cancel()', b'deliverOn(threadPool)']:
+        for required in [b'MediaRenderHooks.shared.requiresPDFService(data, isLocal)', b'MediaRenderHooks.shared.renderReceivedPDFPreview(data)', b'deliverOn(threadPool)']:
             if required not in route:
                 raise ValueError('Received PDF route lost ' + required.decode())
         for forbidden in [rb'\bNSImage\s*\(\s*(?:data|contentsOf|contentsOfFile)\s*:', rb'\bNSBitmapImageRep\s*\(\s*data\s*:', rb'\b(?:PDFDocument|CGPDFDocument|NSPDFImageRep|VN\w+|CGImageSourceCreate\w*)\s*\(', rb'\.wait\s*\(', rb'\bDispatchSemaphore\b']:

@@ -411,7 +411,7 @@ final class ChatHistoryDrawnVisualFlowTests: XCTestCase {
         let player = try XCTUnwrap(all.firstIndex { $0.kind == .media && $0.style.image == "chatvideo:s/v" })
         let ring = try XCTUnwrap(all.firstIndex { $0.kind == .radialProgress })
         XCTAssertLessThan(player, ring)
-        XCTAssertTrue(all.contains { $0.kind == .infiniteProgress })
+        XCTAssertTrue(all.contains { $0.kind == .spinner })
         XCTAssertTrue(all.contains { $0.kind == .image && $0.style.image == "sensitive" })
         XCTAssertEqual(all.filter { $0.style.backdrop != .null }.count, 2)
     }

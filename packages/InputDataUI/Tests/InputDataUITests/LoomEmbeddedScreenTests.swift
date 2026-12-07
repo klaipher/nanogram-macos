@@ -154,8 +154,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
 
         var screen: LoomEmbeddedScreen? = try embed(source, environment: environment)
         XCTAssertEqual(screen?.document, first)
-        XCTAssertEqual(screen?.trust, resolver.overrideTrust)
-        XCTAssertEqual(screen?.view.trust, resolver.overrideTrust)
+        XCTAssertEqual(screen?.trust, resolver.documentTrust)
+        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
         XCTAssertEqual(watcher.subscriberCount, 1)
         let exported = try String(contentsOf: directory.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
         XCTAssertEqual(exported, bundledSource)
@@ -166,7 +166,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(screen?.document, second)
         XCTAssertEqual(screen?.view.runtime.document, second)
-        XCTAssertEqual(screen?.view.trust, resolver.overrideTrust)
+        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
         XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
         assertOwnLibraryOnly(try XCTUnwrap(screen?.document), allowed: [])
 
@@ -177,7 +177,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(screen?.document, second)
         XCTAssertEqual(screen?.view.runtime.document, second)
-        XCTAssertEqual(screen?.view.trust, resolver.overrideTrust)
+        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
         let rejected = try embed(source, environment: environment)
         XCTAssertEqual(rejected.document, bundled)
         XCTAssertEqual(rejected.view.trust, .app)

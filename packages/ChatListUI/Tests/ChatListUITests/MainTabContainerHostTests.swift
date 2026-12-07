@@ -7,8 +7,8 @@ import XCTest
 final class MainTabContainerHostTests: XCTestCase {
     private let legacyBehaviors = [
         "The first select mounts the page without a fade, calls willAppear/didAppear and reports the index through didChangedIndex",
-        "Switching tabs resigns the first responder, sends willDisappear/didDisappear to the old page, fades it out over 0.15 s and fades the new page in",
-        "The old page leaves the view only after its fade and only if it was not selected again; its controller keeps its state",
+        "Switching tabs resigns the first responder, sends willDisappear/didDisappear to the old page, removes it at once and shows the new page at once, with no crossfade",
+        "The old page leaves the view at once, with no opacity animation left on it; its controller keeps its state",
         "select(index:) on the selected index with its page shown does nothing; with no page shown it mounts the page; an out-of-range index is ignored",
         "Pages sit below the tab bar, and clicks outside the capsule reach the page",
         "Inserting at or before the selection shifts the selected index without a page swap; added and inserted tabs get the 64 pt bottom inset",
@@ -19,7 +19,7 @@ final class MainTabContainerHostTests: XCTestCase {
         "A pick in the tab bar selects through the container; a second click on the selected tab scrolls the page up",
         "The bar's anchor controls and frames always match the container's tabs after every operation",
         "Theme reaches the tab bar and only the loaded tab controllers, and the shown page view also through the container view walk",
-        "updateFrame resizes every page, including one that is still fading out",
+        "updateFrame resizes the shown page; a page that was switched away is already out of the view",
         "navigationController follows the current page",
         "makeMainTabContainer always returns MainTabContainerHost hosting MainTabContainerLoomBar",
     ]
@@ -123,7 +123,7 @@ final class MainTabContainerHostTests: XCTestCase {
         assertBarMatches(host)
     }
 
-    func testSwitchingFadesTheOldPageOutAndTheNewPageIn() throws {
+    func testSwitchingReplacesTheOldPageAtOnceWithoutACrossfade() {
         let pages = pages(3)
         let host = makeHost(pages: pages)
         host.select(index: 0)
@@ -132,10 +132,10 @@ final class MainTabContainerHostTests: XCTestCase {
         XCTAssertTrue(host.current === pages[2])
         XCTAssertEqual(pages[0].events, ["willDisappear", "didDisappear"])
         XCTAssertEqual(pages[2].events, ["willAppear", "didAppear"])
-        let fadeOut = try XCTUnwrap(pages[0].view.layer?.animation(forKey: "opacity"))
-        XCTAssertEqual(fadeOut.duration, 0.15, accuracy: 0.001)
-        XCTAssertNotNil(pages[2].view.layer?.animation(forKey: "opacity"))
-        XCTAssertTrue(pages[0].view.superview === host.view)
+        XCTAssertNil(pages[0].view.layer?.animation(forKey: "opacity"))
+        XCTAssertNil(pages[2].view.layer?.animation(forKey: "opacity"))
+        XCTAssertNil(pages[0].view.superview)
+        XCTAssertTrue(pages[2].view.superview === host.view)
         assertBarMatches(host)
     }
 
@@ -153,7 +153,7 @@ final class MainTabContainerHostTests: XCTestCase {
         window.contentView = nil
     }
 
-    func testReselectingAPageCancelsItsPendingRemoval() {
+    func testReselectingAPageMountsItAgainWithoutAFade() {
         let pages = pages(2)
         let host = makeHost(pages: pages)
         host.select(index: 0)
@@ -161,8 +161,8 @@ final class MainTabContainerHostTests: XCTestCase {
         host.select(index: 0)
         XCTAssertTrue(host.current === pages[0])
         XCTAssertTrue(pages[0].view.superview === host.view)
-        let fade = pages[0].view.layer?.animation(forKey: "opacity") as? CABasicAnimation
-        XCTAssertEqual((fade?.toValue as? NSNumber)?.floatValue, 1)
+        XCTAssertNil(pages[0].view.layer?.animation(forKey: "opacity"))
+        XCTAssertNil(pages[1].view.superview)
     }
 
     func testSelectGuards() {
@@ -327,14 +327,14 @@ final class MainTabContainerHostTests: XCTestCase {
         XCTAssertFalse(pages[1].isLoaded())
     }
 
-    func testUpdateFrameResizesEveryPage() {
+    func testUpdateFrameResizesTheShownPage() {
         let pages = pages(2)
         let host = makeHost(pages: pages)
         host.select(index: 0)
         host.select(index: 1)
         let frame = NSMakeRect(0, 0, 500, 800)
         host.updateFrame(frame, transition: .immediate)
-        XCTAssertEqual(pages[0].view.frame, frame)
+        XCTAssertNil(pages[0].view.superview)
         XCTAssertEqual(pages[1].view.frame, frame)
         XCTAssertEqual(host.surface.view.frame, frame)
     }

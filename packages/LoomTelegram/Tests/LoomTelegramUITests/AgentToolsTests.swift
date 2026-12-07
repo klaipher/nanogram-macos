@@ -47,7 +47,7 @@ final class AgentToolsTests: XCTestCase {
 
     func testDocsStringsAndScreens() {
         XCTAssertEqual(tools.call("loom_docs", [:])["topics"] as? [String], LoomDocs.topics)
-        XCTAssertTrue((tools.call("loom_docs", ["topic": "reference"])["text"] as? String)?.contains("## Theme colour tokens") ?? false)
+        XCTAssertTrue((tools.call("loom_docs", ["topic": "reference"])["text"] as? String)?.contains("- Theme colour tokens") ?? false)
         XCTAssertEqual(tools.call("loom_docs", ["topic": "nope"])["ok"] as? Bool, false)
         let strings = tools.call("loom_strings", ["query": "archive"])["strings"] as? [[String: String]]
         XCTAssertEqual(strings?.first?["key"], "Archive.Title")

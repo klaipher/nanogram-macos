@@ -10,7 +10,7 @@ final class ChatInputAccessoryFlowTests: XCTestCase {
         "Click on the dismiss button runs its handler: drop the reply, forward or suggested post, cancel editing, hide the link preview",
         "Click on a reply or suggested post panel runs the container's click handler (scroll to the message, edit the suggestion)",
         "Click on a link preview, edit or forward panel (no click handler) shows the context menu, as Control.mouseUp does with only a contextMenu",
-        "Right click, Control-click and long press show the context menu on every panel",
+        "Right click and Control-click show the context menu on every panel; a long press does on a panel with a click handler (a press on the others already opens it)",
         "A picked menu item runs the ContextMenuItem handler of the menu it came from",
         "VoiceOver reads the dismiss button as Discard prepared content",
         "A plain classic reply (ReplyModel, no media, solid name colour) draws as ChatAccessoryView does: the quote line 2 pt wide at the panel's leading edge from topOffset, the header at (leftInset + mediaInset, topOffset + 2) and the message under it, both one line in their measured widths, the quote icon 2 pt from the trailing and top edges",
@@ -92,12 +92,12 @@ final class ChatInputAccessoryFlowTests: XCTestCase {
         XCTAssertEqual(calls.first?.1, [.string("accessoryPicked"), items], legacyBehaviors[3])
         runtime.perform(action: try XCTUnwrap(panel.style.onMenu), on: panel)
         runtime.perform(action: try XCTUnwrap(panel.style.onLongPress), on: panel)
-        XCTAssertEqual(calls.map { $0.0 }, ["ui.menu", "ui.menu", "ui.menu"], legacyBehaviors[4])
+        XCTAssertEqual(calls.map { $0.0 }, ["ui.menu", "ui.menu"], legacyBehaviors[4])
         update(runtime, hasTap: true)
         let tappable = try XCTUnwrap(element("panel", in: runtime.root))
         runtime.perform(action: try XCTUnwrap(tappable.style.onMenu), on: tappable)
         runtime.perform(action: try XCTUnwrap(tappable.style.onLongPress), on: tappable)
-        XCTAssertEqual(calls.map { $0.0 }, ["ui.menu", "ui.menu", "ui.menu", "ui.menu", "ui.menu"], legacyBehaviors[4])
+        XCTAssertEqual(calls.map { $0.0 }, ["ui.menu", "ui.menu", "ui.menu", "ui.menu"], legacyBehaviors[4])
         XCTAssertTrue(runtime.handle("accessoryPicked", [.int(0)]))
         _ = runtime.flush()
         XCTAssertEqual(calls.last?.0, "chatAccessory.pick", legacyBehaviors[5])

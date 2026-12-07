@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import TGUIKit
 @testable import AuthUI
+@testable import PhoneInputUI
 
 final class AuthPhoneGhostRenderingTests: XCTestCase {
     private final class Backdrop: NSView {

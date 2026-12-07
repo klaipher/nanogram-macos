@@ -383,7 +383,7 @@ final class InputDataModalNavigationTests: XCTestCase {
         let info = ["CFBundleIdentifier": "test.loom.\(UUID().uuidString)", "CFBundlePackageType": "BNDL"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: bundleURL.appendingPathComponent("Contents/Info.plist"))
-        try FileManager.default.copyItem(at: binary, to: resources.appendingPathComponent(binary.lastPathComponent))
+        try LoomScreenBuild.binary(at: binary, profile: .telegram).write(to: resources.appendingPathComponent(binary.lastPathComponent))
         let bundle = try XCTUnwrap(Bundle(url: bundleURL))
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("selectPeers.initial") { _, _, update in

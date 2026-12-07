@@ -821,6 +821,7 @@ final class MediaModeTestContext: AccountContextProtocol, SharedAccountContextPr
     func beginNewAuth(testingEnvironment: Bool) {}
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
     func dropCrossCall() {}
+    func dropCrossCall(ownedBy session: AnyObject) {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(false) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(false) }
     func updateStatusBarImage(_ image: NSImage?) {}

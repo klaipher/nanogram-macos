@@ -5,6 +5,7 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+import LoomUI
 
 final class ChatListRowMenuFlowTests: XCTestCase {
     private final class MenuSelections: LoomRuntimeDelegate {
@@ -76,7 +77,7 @@ final class ChatListRowMenuFlowTests: XCTestCase {
             let libraries = LoomTelegramLibraries.registry()
             var shown: [[Value]] = []
             libraries.implementAction("ui.menu") { args, _ in shown.append(args) }
-            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: LoomModules.fileResolver(root: url.deletingLastPathComponent()))
             let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             let selections = MenuSelections()
             runtime.delegate = selections

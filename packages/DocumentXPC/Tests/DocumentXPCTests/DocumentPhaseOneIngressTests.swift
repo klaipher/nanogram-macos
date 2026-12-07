@@ -42,12 +42,14 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
         ], forbidding: nativeDecoders + [#"\bDocumentClient\b"#])
     }
 
+    private let mediaRenderInstallPath = "Telegram-Mac/packages-integration/hooks/MediaRenderHooksInstall.swift"
+
     private func wallpaperRouteViolations(_ current: String) throws -> [String] {
         var result: [String] = []
         let outsideService = nativeDecoders + [#"\bDocumentClient\b"#]
-        let insideService = nativeDecoders + [#"(?i)\w*(?:svgimage|svgslots)\w*\s*\("#, #"\bNSImage\s*\(\s*isolated\w*\s*:"#, #"\bDispatchSemaphore\b"#, #"\.wait\s*\("#]
+        let insideService = nativeDecoders + [#"(?i)(?<!\.)\b\w*(?:svgimage|svgslots)\w*\s*\("#, #"\bNSImage\s*\(\s*isolated\w*\s*:"#, #"\bDispatchSemaphore\b"#, #"\.wait\s*\("#]
         for (start, end, calls, forbidden) in [
-            ("private func fetchCachedPatternWallpaperMaskRepresentation(", "private func accountRecordIdPathName(", ["DocumentClient.fast.wallpaperSVG(data: data", "makeLottieImage(from:", "return ActionDisposable { request.cancel() }"], insideService),
+            ("private func fetchCachedPatternWallpaperMaskRepresentation(", "private func accountRecordIdPathName(", ["MediaRenderHooks.shared.wallpaperSVGImage(data", "makeLottieImage(from:"], insideService),
             ("private func accountRecordIdPathName(", "private func fetchCachedVideoFirstFrameRepresentation(", [], outsideService),
             ("private func fetchCachedAnimatedStickerRepresentation(", "private func fetchCachedStickerAJpegRepresentation(", ["isolatedWebPImage(data)", "NSImage(isolatedData:", "RemoteWebPImageDecoder(", "LottieRenderHooks.shared.makeRendererFromData("], outsideService),
             ("private func fetchCachedStickerAJpegRepresentation(", "private func cachedScaledPhotoImage(", ["isolatedWebPImage(data)", "NSImage(isolatedData:"], outsideService)
@@ -63,15 +65,26 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
         let caller = try section(current, from: "private func fetchCachedScaledImageRepresentation(", to: "private func fetchCachedVideoFirstFrameRepresentation(")
         let compact = route.components(separatedBy: .whitespacesAndNewlines).joined()
         return violations(compact, requiring: [
-            "{guardDocumentReceivedMedia.requiresPDFService(data,isLocal:isLocal)else{return.single(NSImage(isolatedData:data))}",
-            "letrequest=DocumentClient.shared.renderReceivedPDFPreview(data:data)",
-            "NSImage(cgImage:$0.image,size:$0.imageSize)", "subscriber.putCompletion()",
-            "returnActionDisposable{request.cancel()}", "|>deliverOn(threadPool)"
+            "{guardMediaRenderHooks.shared.requiresPDFService(data,isLocal)else{return.single(NSImage(isolatedData:data))}",
+            "returnMediaRenderHooks.shared.renderReceivedPDFPreview(data){imagein", "subscriber.putCompletion()",
+            "|>deliverOn(threadPool)"
         ], forbidding: nativeDecoders + [#"\bDispatchSemaphore\b"#, #"\.wait\s*\("#])
         + violations(caller, requiring: [
             "cachedScaledPhotoImage(data, isLocal: resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource, deliverOn: cacheThreadPool)",
             "runOn(cacheThreadPool)", "completed: subscriber.putCompletion"
         ], forbidding: nativeDecoders)
+    }
+
+    private func mediaRenderInstallViolations(_ current: String) -> [String] {
+        let compact = current.components(separatedBy: .whitespacesAndNewlines).joined()
+        return violations(compact, requiring: [
+            "wallpaperSVGImage:{data,size,pattern,scale,completioninletpreview=pattern.flatMap{DocumentImagePreview(image:$0.0,size:$0.1)}letrequest=DocumentClient.fast.wallpaperSVG(data:data,size:size,pattern:preview,scale:scale)",
+            "wallpaperSVGMetadata:{data,size,completioninletrequest=DocumentClient.fast.wallpaperSVG(data:data,size:size,render:false)",
+            "requiresPDFService:{data,isLocalinreturnDocumentReceivedMedia.requiresPDFService(data,isLocal:isLocal)",
+            "renderReceivedPDFPreview:{data,completioninletrequest=DocumentClient.shared.renderReceivedPDFPreview(data:data)",
+            "NSImage(cgImage:$0.image,size:$0.imageSize)"
+        ], forbidding: nativeDecoders + [#"\bDispatchSemaphore\b"#, #"\.wait\s*\("#])
+        + (compact.components(separatedBy: "returnActionDisposable{request.cancel()}").count - 1 >= 3 ? [] : ["Missing request.cancel() disposables"])
     }
 
     private func automaticRecognitionViolations(_ current: String) throws -> [String] {
@@ -104,9 +117,9 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
         XCTAssertEqual(try wallpaperRouteViolations(current + "\nprivate let unrelatedPresentationValue = 42\n"), [])
         for (before, after) in [
             ("NSImage(isolatedData:", "NSImage(data:"),
-            ("DocumentClient.fast.wallpaperSVG(", "localWallpaperSVG("),
-            ("let request = DocumentClient.fast.wallpaperSVG", "let _ = isolatedDrawSvgImageNano(data, NSMakeSize(400, 800), []); let request = DocumentClient.fast.wallpaperSVG"),
-            ("let request = DocumentClient.fast.wallpaperSVG", "let _ = NSImage(isolatedData: data); let request = DocumentClient.fast.wallpaperSVG")
+            ("MediaRenderHooks.shared.wallpaperSVGImage(", "localWallpaperSVG("),
+            ("return MediaRenderHooks.shared.wallpaperSVGImage", "let _ = isolatedDrawSvgImageNano(data, NSMakeSize(400, 800), []); return MediaRenderHooks.shared.wallpaperSVGImage"),
+            ("return MediaRenderHooks.shared.wallpaperSVGImage", "let _ = NSImage(isolatedData: data); return MediaRenderHooks.shared.wallpaperSVGImage")
         ] {
             XCTAssertTrue(current.contains(before))
             XCTAssertFalse(try wallpaperRouteViolations(current.replacingOccurrences(of: before, with: after)).isEmpty, after)
@@ -117,14 +130,22 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
         let current = try source("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift")
         XCTAssertEqual(try receivedPDFRouteViolations(current), [])
         for (before, after) in [
-            ("DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)", "false"),
-            ("DocumentClient.shared.renderReceivedPDFPreview(data: data)", "localPDFPreview(data: data)"),
+            ("MediaRenderHooks.shared.requiresPDFService(data, isLocal)", "false"),
+            ("MediaRenderHooks.shared.renderReceivedPDFPreview(data)", "localPDFPreview(data)"),
             ("NSImage(isolatedData: data)", "NSImage(data: data)"),
-            ("return ActionDisposable { request.cancel() }", "return EmptyDisposable"),
-            ("subscriber.putNext(page.map", "let _ = PDFDocument(data: data); subscriber.putNext(page.map")
+            ("subscriber.putNext(image)", "let _ = PDFDocument(data: data); subscriber.putNext(image)")
         ] {
             XCTAssertTrue(current.contains(before))
             XCTAssertFalse(try receivedPDFRouteViolations(current.replacingOccurrences(of: before, with: after)).isEmpty, after)
+        }
+        let install = try source(mediaRenderInstallPath)
+        for (before, after) in [
+            ("DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)", "false"),
+            ("DocumentClient.shared.renderReceivedPDFPreview(data: data)", "localPDFPreview(data: data)"),
+            ("wallpaperSVG(data: data, size: size, render: false)", "localWallpaperSVG(data: data)")
+        ] {
+            XCTAssertTrue(install.contains(before))
+            XCTAssertFalse(mediaRenderInstallViolations(install.replacingOccurrences(of: before, with: after)).isEmpty, after)
         }
     }
 
@@ -148,10 +169,12 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
 
     func testWallpaperAndStickerRoutesUseIsolatedDecodersAndRetainLottie() throws {
         XCTAssertEqual(try wallpaperRouteViolations(source("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift")), [])
+        XCTAssertEqual(mediaRenderInstallViolations(try source(mediaRenderInstallPath)), [])
     }
 
     func testReceivedPDFRoutingUsesDocumentServiceAndIsolatedNonPDFFallback() throws {
         XCTAssertEqual(try receivedPDFRouteViolations(source("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift")), [])
+        XCTAssertEqual(mediaRenderInstallViolations(try source(mediaRenderInstallPath)), [])
     }
 
     func testAutomaticRecognitionStillUsesCancellableServiceWithBetaVisionSettings() throws {

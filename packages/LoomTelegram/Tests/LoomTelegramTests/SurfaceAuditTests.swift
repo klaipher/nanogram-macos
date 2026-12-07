@@ -27,6 +27,7 @@ final class SurfaceAuditTests: XCTestCase {
             "LoomUI/ScreenResolver.swift": ["FileManager", "Data(contentsOf"],
             "LoomUI/OverrideWatcher.swift": ["FileManager"],
             "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "contentsOfFile", "String(contentsOf"],
+            "LoomTelegram/DesignGuide.swift": ["URL(fileURLWithPath", "String(contentsOf"],
             "LoomUI/TextSelection.swift": ["NSPasteboard"],
             "LoomUI/Drop.swift": ["NSPasteboard"],
             "LoomUI/CodeField.swift": ["NSPasteboard"],
@@ -53,6 +54,7 @@ final class SurfaceAuditTests: XCTestCase {
         let app = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac")
         guard FileManager.default.fileExists(atPath: app.path) else { throw XCTSkip("no app sources next to the package") }
         let gated = ["LoomDebugPreview", "LoomDebugEditor", "LoomPreviewWindow", "chatFile(", "LoomLiveRegistry", "LoomAgentTools", "LoomDirectoryHost", "\"Telegram Loom Screens\"", "useInProcessCompiler"]
+        let shipped: [String: Set<String>] = ["LocalAgentHooksInstall.swift": ["LoomAgentTools", "LoomDirectoryHost"]]
         var leaks: [String] = []
         var checked = 0
         for file in swiftFiles(app) {
@@ -77,7 +79,7 @@ final class SurfaceAuditTests: XCTestCase {
                 if line.hasPrefix("//") { continue }
                 guard let token = gated.first(where: { line.contains($0) }) else { continue }
                 checked += 1
-                if !frames.contains(where: { $0.debug && !$0.inverse }) {
+                if !frames.contains(where: { $0.debug && !$0.inverse }), !(shipped[file.lastPathComponent]?.contains(token) ?? false) {
                     leaks.append("\(file.lastPathComponent):\(n + 1): \(token)")
                 }
             }
@@ -104,7 +106,7 @@ final class SurfaceAuditTests: XCTestCase {
             guard let b = body(name), let e = b.range(of: "#else"), let end = b.range(of: "#endif") else { return nil }
             return b[e.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        XCTAssertEqual(release("var loomScreenOverrides"), "return nil", "Release has no override folder")
+        XCTAssertTrue(release("var loomScreenOverrides")?.contains("Telegram Loom Customizations") ?? false, "Release reads signed overrides from the customizations folder only")
         XCTAssertEqual(release("var loomRequiresSignedOverrides"), "return true", "Release requires signatures")
         let environments = text.components(separatedBy: "LoomUIEnvironment(").dropFirst()
         XCTAssertFalse(environments.isEmpty)

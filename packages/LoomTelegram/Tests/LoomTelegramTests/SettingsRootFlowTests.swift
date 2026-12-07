@@ -335,7 +335,8 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertFalse(ids(runtime).contains("account:42"))
         XCTAssertFalse(ids(runtime).contains("addAccount"))
         runtime = try make(data(["showsPremium": false, "canAdd": .bool(false), "filters": .bool(false)]))
-        for id in ["premium", "business", "gift", "addAccount", "filters"] { XCTAssertFalse(ids(runtime).contains(id), id) }
+        for id in ["premium", "business", "addAccount", "filters"] { XCTAssertFalse(ids(runtime).contains(id), id) }
+        XCTAssertTrue(ids(runtime).contains("gift"))
         runtime = try make(data(["header": .null]))
         XCTAssertFalse(ids(runtime).contains("setProfileColor"))
         XCTAssertFalse(elements(runtime.root).contains { $0.style.id == "info" })
