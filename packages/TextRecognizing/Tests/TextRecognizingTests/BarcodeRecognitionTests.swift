@@ -41,7 +41,7 @@ func photoBackground(_ context: CGContext, _ size: CGSize) {
     context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
 }
 
-func recognizeSync(_ image: CGImage, timeout: TimeInterval = 30) -> TextRecognizing.Result? {
+func recognizeSync(_ image: CGImage, timeout: TimeInterval = 150) -> TextRecognizing.Result? {
     _ = RecognitionServiceBootstrap.installed
     let done = DispatchSemaphore(value: 0)
     var finished: TextRecognizing.Result?

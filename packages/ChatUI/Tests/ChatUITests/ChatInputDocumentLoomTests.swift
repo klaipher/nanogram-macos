@@ -323,8 +323,9 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         let chrome = try XCTUnwrap(ChatScreenChromeHost(account: nil, environment: environment, frame: content.bounds, chatTheme: theme))
         chrome.layout(size: content.bounds.size)
         content.addSubview(chrome.view)
-        root.frame.origin = NSPoint(x: 0, y: 248)
-        content.addSubview(root)
+        let stage = Flipped(frame: NSRect(x: 0, y: 248, width: 600, height: 52))
+        content.addSubview(stage)
+        stage.addSubview(root)
         let host = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: root, textView: UITextView(frame: .zero), fieldHost: ChatInputDocumentFieldHost(frame: .zero)))
         root.addSubview(host.view)
         let rootGlass = try XCTUnwrap(ChatInputRootGlassLoomHost(environment: environment, size: size, chatTheme: theme))
@@ -775,9 +776,12 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 600))
         content.wantsLayer = true
         window.contentView = content
+        let stage = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52))
+        stage.wantsLayer = true
+        content.addSubview(stage)
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52))
         root.wantsLayer = true
-        content.addSubview(root)
+        stage.addSubview(root)
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let fieldHost = ChatInputDocumentFieldHost(frame: .zero)
         let host = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: root, textView: UITextView(frame: .zero), fieldHost: fieldHost))

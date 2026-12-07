@@ -39,6 +39,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
+        ChatHistoryModelHooks.install(.placeholder)
         LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() },
                                 openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text },
                                 linkPayload: { $0 as? String }, detectLinks: { _, _ in }))

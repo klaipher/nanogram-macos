@@ -70,7 +70,7 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
 
         let animatedEffect: NSView = ghost.effectView
         animatedEffect.frame = target.offsetBy(dx: -400, dy: 0)
-        ghost.customTint = .blue
+        ghost.forceAppearance = ghost.forceAppearance == .forceDark ? .forceLight : .forceDark
 
         XCTAssertFalse(ghost.effectView === animatedEffect)
         XCTAssertTrue(ghost.effectView.superview === group.glassContent)
@@ -100,8 +100,9 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
         let chrome = try XCTUnwrap(ChatScreenChromeHost(account: nil, environment: environment, frame: content.bounds, chatTheme: theme))
         chrome.layout(size: content.bounds.size)
         content.addSubview(chrome.view)
-        root.frame.origin = NSPoint(x: 0, y: 248)
-        content.addSubview(root)
+        let stage = Flipped(frame: NSRect(x: 0, y: 248, width: 600, height: 52))
+        content.addSubview(stage)
+        stage.addSubview(root)
         let host = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: root, textView: UITextView(frame: .zero), fieldHost: ChatInputDocumentFieldHost(frame: .zero)))
         root.addSubview(host.view)
         let rootGlass = try XCTUnwrap(ChatInputRootGlassLoomHost(environment: environment, size: size, chatTheme: theme))

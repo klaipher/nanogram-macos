@@ -222,7 +222,7 @@ final class ChatCompactTextMetricsTests: XCTestCase {
         }
         let below = geometry(webpageAbove: false, reactionsWidth: 90)
         let above = geometry(webpageAbove: true, reactionsWidth: 90)
-        XCTAssertEqual(below.height, above.height)
+        XCTAssertEqual(below.height + ChatCompactRowGeometry.webpageAboveInset, above.height)
         let wide = geometry(webpageAbove: false, reactionsWidth: 420)
         XCTAssertGreaterThan(wide.height, below.height)
     }
