@@ -152,54 +152,58 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         try resolver.writeOverride(id: id, source: firstSource)
         watcher.flush()
 
-        var screen: LoomEmbeddedScreen? = try embed(source, environment: environment)
-        XCTAssertEqual(screen?.document, first)
-        XCTAssertEqual(screen?.trust, resolver.documentTrust)
-        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
-        XCTAssertEqual(watcher.subscriberCount, 1)
-        let exported = try String(contentsOf: directory.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
-        XCTAssertEqual(exported, bundledSource)
-        screen?.view.runtime.set("selection", .int(42))
+        var rejectedScreen: LoomEmbeddedScreen?
+        try autoreleasepool {
+            var screen: LoomEmbeddedScreen? = try embed(source, environment: environment)
+            XCTAssertEqual(screen?.document, first)
+            XCTAssertEqual(screen?.trust, resolver.documentTrust)
+            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
+            XCTAssertEqual(watcher.subscriberCount, 1)
+            let exported = try String(contentsOf: directory.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
+            XCTAssertEqual(exported, bundledSource)
+            screen?.view.runtime.set("selection", .int(42))
 
-        try resolver.writeOverride(id: id, source: secondSource)
-        watcher.flush()
-        drainMainQueue()
-        XCTAssertEqual(screen?.document, second)
-        XCTAssertEqual(screen?.view.runtime.document, second)
-        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
-        XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
-        assertOwnLibraryOnly(try XCTUnwrap(screen?.document), allowed: [])
+            try resolver.writeOverride(id: id, source: secondSource)
+            watcher.flush()
+            drainMainQueue()
+            XCTAssertEqual(screen?.document, second)
+            XCTAssertEqual(screen?.view.runtime.document, second)
+            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
+            XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
+            assertOwnLibraryOnly(try XCTUnwrap(screen?.document), allowed: [])
 
-        try resolver.removeOverride(id: id)
-        let rejectedBinary = directory.appendingPathComponent("\(id).loomb")
-        try second.encoded().write(to: rejectedBinary)
-        watcher.flush()
-        drainMainQueue()
-        XCTAssertEqual(screen?.document, second)
-        XCTAssertEqual(screen?.view.runtime.document, second)
-        XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
-        let rejected = try embed(source, environment: environment)
-        XCTAssertEqual(rejected.document, bundled)
-        XCTAssertEqual(rejected.view.trust, .app)
+            try resolver.removeOverride(id: id)
+            let rejectedBinary = directory.appendingPathComponent("\(id).loomb")
+            try second.encoded().write(to: rejectedBinary)
+            watcher.flush()
+            drainMainQueue()
+            XCTAssertEqual(screen?.document, second)
+            XCTAssertEqual(screen?.view.runtime.document, second)
+            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
+            let rejected = try embed(source, environment: environment)
+            rejectedScreen = rejected
+            XCTAssertEqual(rejected.document, bundled)
+            XCTAssertEqual(rejected.view.trust, .app)
 
-        try resolver.removeOverride(id: id)
-        watcher.flush()
-        drainMainQueue()
-        XCTAssertEqual(screen?.document, bundled)
-        XCTAssertEqual(screen?.view.trust, .app)
-        XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
+            try resolver.removeOverride(id: id)
+            watcher.flush()
+            drainMainQueue()
+            XCTAssertEqual(screen?.document, bundled)
+            XCTAssertEqual(screen?.view.trust, .app)
+            XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
 
-        let originalRuntime = screen?.view.runtime
-        let originalSwitches = screen?.view.themeStats.switches
-        try bundled.encoded().write(to: rejectedBinary)
-        watcher.flush()
-        drainMainQueue()
-        XCTAssertTrue(screen?.view.runtime === originalRuntime)
-        XCTAssertEqual(screen?.view.themeStats.switches, originalSwitches)
-        XCTAssertEqual(screen?.view.trust, .app)
+            let originalRuntime = screen?.view.runtime
+            let originalSwitches = screen?.view.themeStats.switches
+            try bundled.encoded().write(to: rejectedBinary)
+            watcher.flush()
+            drainMainQueue()
+            XCTAssertTrue(screen?.view.runtime === originalRuntime)
+            XCTAssertEqual(screen?.view.themeStats.switches, originalSwitches)
+            XCTAssertEqual(screen?.view.trust, .app)
 
-        screen = nil
-        withExtendedLifetime(rejected) { XCTAssertEqual(watcher.subscriberCount, 1) }
+            withExtendedLifetime(screen) {}
+        }
+        withExtendedLifetime(rejectedScreen) { XCTAssertEqual(watcher.subscriberCount, 1) }
     }
 
     func testPerScreenSourceIsStartedBeforeTheFirstRender() throws {
