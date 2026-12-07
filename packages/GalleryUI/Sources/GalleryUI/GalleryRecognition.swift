@@ -37,6 +37,7 @@ public final class GalleryRecognition {
     public var openLink: ((String) -> Void)?
 
     public let view: NSView
+    private let liveTextView: LiveTextView
 
     public init?(_ item: MGalleryItem) {
         if let postbox = (item as? MGalleryPhotoItem)?.context.account.postbox {
@@ -51,6 +52,7 @@ public final class GalleryRecognition {
         self.item = item
         let liveTextView = LiveTextView(frame: .zero)
         liveTextView.openLinkMenuTitle = L.chat.messageOpenLink
+        self.liveTextView = liveTextView
         self.view = liveTextView
 
         let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
@@ -104,11 +106,6 @@ public final class GalleryRecognition {
                 transaction.updatePreferencesEntry(key: key, { _ in nil })
             }
         }.start()
-    }
-
-    @available(macOS 13.0, *)
-    private var liveTextView: LiveTextView {
-        return self.view as! LiveTextView
     }
 
     @available(macOS 13.0, *)

@@ -14,20 +14,10 @@ struct GroupCallDredSettings: Equatable {
         if let enabled = lossValue as? Bool {
             loss = enabled ? GroupCallDredSettings.defaultFixedPacketLossPercent : 0
         } else if let value = lossValue as? Double, value.isFinite {
-            loss = Int32(exactly: max(0.0, min(100.0, value)).rounded(.towardZero)) ?? GroupCallDredSettings.defaultFixedPacketLossPercent
+            loss = Int32(max(0.0, min(100.0, value)))
         }
-        let receiveEnabled = !GroupCallDredSettings.switchIsOn(receiveKillswitchValue)
+        let receiveEnabled = !GroupCallEngineSelection.appConfigSwitchIsOn(receiveKillswitchValue)
         return GroupCallDredSettings(fixedPacketLossPercent: loss, receiveEnabled: receiveEnabled)
-    }
-
-    static func switchIsOn(_ value: Any?) -> Bool {
-        if let value = value as? Double {
-            return value != 0.0
-        }
-        if let value = value as? Bool {
-            return value
-        }
-        return false
     }
 
     static let off = GroupCallDredSettings(fixedPacketLossPercent: 0, receiveEnabled: false)

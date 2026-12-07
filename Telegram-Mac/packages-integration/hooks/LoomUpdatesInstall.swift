@@ -96,12 +96,17 @@ private func loomUpdatesVerify(_ content: Data, _ signature: Data, _ key: Data) 
         return (try? Curve25519.Signing.PublicKey(rawRepresentation: key))?.isValidSignature(signature, for: content) == true
     }
     return false
+    #elseif NANOGRAM
+    return false
     #else
     return SignedUpdateFeed.verify(content, signature: signature.base64EncodedString(), publicKey: key.base64EncodedString())
     #endif
 }
 
 private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Configuration, channel: String, sources: URL)? {
+    #if NANOGRAM
+    return nil
+    #else
     let info = Bundle.main.infoDictionary ?? [:]
     var flavour = info["TGLoomFlavour"] as? String
     var abi = info["TGLoomABI"] as? String
@@ -129,6 +134,7 @@ private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Confi
         return nil
     }
     return (configuration, channel, support.appendingPathComponent(sourcesFolder, isDirectory: true))
+    #endif
 }
 
 private var loomBaselineSourcesInstance: LoomBaselineSources?

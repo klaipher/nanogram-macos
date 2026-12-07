@@ -54,9 +54,10 @@ final class SettingsRootActionTests: XCTestCase {
 
     func testPremiumRowsFollowPremiumAvailability() {
         let blocked = source(premium: false)
-        for id in ["premium", "business", "gift"] {
+        for id in ["premium", "business"] {
             XCTAssertNil(SettingsRootAction.resolve(id, source: blocked), id)
         }
+        XCTAssertEqual(SettingsRootAction.resolve("gift", source: blocked)?.name, "gift")
     }
 
     func testOptionalRowsFollowTheirSourceData() {

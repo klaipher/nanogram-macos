@@ -179,6 +179,9 @@ class FakeRunner:
     def litehtml_parser(self):
         self.calls.append(("litehtml_parser",))
 
+    def tinyasr(self):
+        self.calls.append(("tinyasr",))
+
     def write_stamp(self, unit, stamp):
         self.calls.append(("write_stamp", unit))
         self.current.add(unit)
@@ -207,6 +210,13 @@ class CacheRunTests(unittest.TestCase):
             frameworks.run(Path("/root"), True, runner)
             self.assertNotIn("configure", runner.names())
             self.assertEqual(runner.names().count("litehtml_parser"), 1)
+
+    def test_tinyasr_runs_when_configure_does_not(self):
+        for current, cached in ((ALL, ALL), ((), ALL)):
+            runner = FakeRunner(current=current, cached=cached)
+            frameworks.run(Path("/root"), True, runner)
+            self.assertNotIn("configure", runner.names())
+            self.assertEqual(runner.names().count("tinyasr"), 1)
 
     def test_configure_builds_the_litehtml_parser_itself(self):
         runner = FakeRunner(current=(), cached=())

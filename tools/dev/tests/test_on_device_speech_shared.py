@@ -38,8 +38,18 @@ class OnDeviceVoiceTranscriptionDefaultTests(unittest.TestCase):
         self.assertNotIn("?? !isPremium", models)
 
     def test_the_settings_row_shows_the_same_default(self):
-        settings = (config.ROOT / "packages/DataUsageUI/Sources/DataUsageUI/DataAndStorageViewController.swift").read_text()
-        self.assertIn(".voice(speech.voiceOverride ?? true)", settings)
+        settings = (config.ROOT / "packages/DataUsageUI/Sources/DataUsageUI/SpeechSettingsLoomLibrary.swift").read_text()
+        self.assertIn('"voice": .bool(snapshot.voiceOverride ?? true)', settings)
+
+
+class SpeechNativePrototypeTests(unittest.TestCase):
+    """SpeechNative.h re-declares the tinyasr C functions; C symbols carry no types, so a stale argument list links
+    and reads garbage. The count of arguments must match the version 7 header (session_new takes low_cpu)."""
+
+    def test_session_new_takes_low_cpu(self):
+        header = (config.ROOT / "packages/OnDeviceSpeech/Sources/SpeechNative/include/SpeechNative.h").read_text()
+        line = next(l for l in header.splitlines() if "tinyasr_session_new" in l)
+        self.assertEqual(line.count(",") + 1, 6, line)
 
 
 if __name__ == "__main__":

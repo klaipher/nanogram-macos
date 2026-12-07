@@ -565,7 +565,7 @@ public class ChatSelectText : NSObject {
             }, with: self, for: type, priority: .supreme)
         }
 
-        window.set(mouseHandler: { event -> KeyHandlerResult in
+        window.set(mouseHandler: { [weak table] event -> KeyHandlerResult in
             
             table?.selectionEnumerateVisibleViews({ view in
                 view.updateMouse(animated: true)

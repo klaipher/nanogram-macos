@@ -51,7 +51,6 @@ enum LoomPluginNetwork {
             config.httpShouldSetCookies = false
             config.urlCredentialStorage = nil
             config.urlCache = nil
-            config.connectionProxyDictionary = [:]
             config.timeoutIntervalForRequest = 8
             config.timeoutIntervalForResource = 12
             let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)

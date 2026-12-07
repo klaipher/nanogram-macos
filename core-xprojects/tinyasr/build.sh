@@ -6,7 +6,7 @@ set -x
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SOURCE_DIR="$ROOT_DIR/submodules/telegram-ios/third-party/tinyasr/tinyasr"
-ENGINE_TOOLCHAIN_FILE="$ROOT_DIR/submodules/telegram-ios/third-party/mtproto-engine/rust-toolchain.toml"
+ENGINE_TOOLCHAIN_FILE="$ROOT_DIR/core-xprojects/rust-toolchain.toml"
 BUILD_DIR="$SCRIPT_DIR/build"
 DEPLOYMENT_TARGET="10.13"
 
@@ -18,7 +18,7 @@ fi
 
 if [ ! -f "$ENGINE_TOOLCHAIN_FILE" ]; then
     echo "$ENGINE_TOOLCHAIN_FILE is missing."
-    echo "tinyasr is built with the same Rust toolchain as mtproto-engine, wallet-engine and tlottie."
+    echo "tinyasr is built with the same Rust toolchain as mtproto-engine, wallet-engine and nanogram-rust."
     exit 1
 fi
 

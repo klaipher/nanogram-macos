@@ -155,7 +155,7 @@ public final class AppMenu {
             }
         }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [self] event in
-            if menu.isShown {
+            if menu.isShown, event.window !== Self.presenter?.activeMenu()?.window {
                 Self.presenter?.closeAll()
             }
             return event

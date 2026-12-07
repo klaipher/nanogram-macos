@@ -51,7 +51,7 @@ public final class CaptionSession {
 
     public init?(models: CaptionModels, languages: [String], startLanguage: String? = nil, beam: Int = 0) {
         let joined = languages.filter { models.languages.contains($0) }.joined(separator: ",")
-        guard let opened = tinyasr_session_new(models.handle, joined, startLanguage, captionClock, UInt32(max(0, beam))) else {
+        guard let opened = tinyasr_session_new(models.handle, joined, startLanguage, captionClock, UInt32(max(0, beam)), 0) else {
             return nil
         }
         self.models = models

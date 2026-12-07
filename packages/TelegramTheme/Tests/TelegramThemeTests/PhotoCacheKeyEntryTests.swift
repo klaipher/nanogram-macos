@@ -23,14 +23,8 @@ final class PhotoCacheKeyEntryTests: XCTestCase {
         XCTAssertNotEqual(avatar(peer: 1, fileId: 10), avatar(peer: 2, fileId: 10))
     }
 
-    func testEmojiKeysCompareByValue() {
-        XCTAssertEqual(PhotoCacheKeyEntry.emoji("a", 2), PhotoCacheKeyEntry.emoji("a", 2))
-        XCTAssertNotEqual(PhotoCacheKeyEntry.emoji("a", 2), PhotoCacheKeyEntry.emoji("b", 2))
-        XCTAssertNotEqual(PhotoCacheKeyEntry.emoji("a", 2), PhotoCacheKeyEntry.emoji("a", 1))
-    }
-
     func testKeysAsAnyHashableMatchTheirOwnKind() {
         XCTAssertEqual(AnyHashable(avatar(peer: 1, fileId: 10)), AnyHashable(avatar(peer: 1, fileId: 10)))
-        XCTAssertNotEqual(AnyHashable(avatar(peer: 1, fileId: 10)), AnyHashable(PhotoCacheKeyEntry.emoji("a", 2)))
+        XCTAssertNotEqual(AnyHashable(avatar(peer: 1, fileId: 10)), AnyHashable(PhotoCacheKeyEntry.emptyAvatar(PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1)), "A", .red, NSSize(width: 40, height: 40), 2, false, false)))
     }
 }

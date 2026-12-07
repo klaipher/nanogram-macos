@@ -39,6 +39,14 @@ final class ScreenOverrideAccessTests: XCTestCase {
         XCTAssertNil(overrides.function("account.isPremium")?.sensitive)
     }
 
+    func testNanogramOptionsAreRefusedInScreenChanges() throws {
+        let registry = LoomTelegramLibraries.registry()
+        for name in ["features", "debug", "toggle", "choose", "reset", "setMessageWidgets"] {
+            let function = try XCTUnwrap(registry.function("nanogramOptions." + name), name)
+            XCTAssertNotNil(function.sensitive, name)
+        }
+    }
+
     func testSensitiveFunctionsAreRefusedWhateverTheirAccess() throws {
         let registry = LoomTelegramLibraries.registry()
         XCTAssertGreaterThan(registry.sensitiveFunctions.count, 50)

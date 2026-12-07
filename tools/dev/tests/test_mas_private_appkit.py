@@ -15,7 +15,7 @@ from nanogram import config  # noqa: E402
 
 ROOT = config.ROOT
 SITES = {
-    "packages/TGUIKit/Sources/LiquidGlassView.swift": 'NSSelectorFromString("_setWantsToHostAutolayoutEngine:")',
+    "packages/LoomNative/Sources/LoomNative/Controls/LiquidGlassView.swift": 'NSSelectorFromString("_setWantsToHostAutolayoutEngine:")',
     "packages/GalleryUI/Sources/GalleryUI/GalleryPageController.swift": "@objc(_updateTemplateImageCache)",
 }
 PRIVATE_SELECTOR = re.compile(r'NSSelectorFromString\("_|Selector\(\("_|@objc\(_')

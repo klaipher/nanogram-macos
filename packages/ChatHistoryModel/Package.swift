@@ -25,6 +25,7 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "Translate", path: "../Translate"),
     ],
     targets: [
         .target(
@@ -44,6 +45,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "Translate", package: "Translate"),
             ],
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -52,7 +54,6 @@ let package = Package(
             dependencies: [
                 "ChatHistoryModel",
                 .product(name: "SharedCore", package: "SharedCore"),
-                // tgcalls (reached through TelegramContext) needs rnnoise, which only the test bundle links.
                 .product(name: "rnoise", package: "rnoise"),
                 .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),

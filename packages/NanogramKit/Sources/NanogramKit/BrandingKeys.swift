@@ -63,6 +63,18 @@ extension BrandingStrings {
         "ShareExtension.Unauthorized.Description",
         "LiteMode.Key.animations.Info",
         "WebApp.Confirm.OpenWebapp",
+        "AppUpdate.UpdatedTo",
+        "ColdStart.ShareExtension.DataUnavailable",
+        "ColdStart.ShareExtension.DiskUnavailable",
+        "GeneralSettings.LoomDeveloper.Info",
+        "HiddenChats.About.ThisMacText",
+        "Lockdown.Blocked.Assistant",
+        "Lockdown.Intro.Footer",
+        "Lockdown.Settings.Category.rareImageFormats.Subtitle",
+        "LoomActions.Unavailable",
+        "Plugins.PreparationFailed",
+        "Plugins.RepositorySignature",
+        "Plugins.StudioUnavailable",
     ]
 
     static let eitherAppKeys: Set<String> = [

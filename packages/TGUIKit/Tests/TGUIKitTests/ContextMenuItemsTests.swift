@@ -4,8 +4,6 @@ import SwiftSignalKit
 @testable import TGUIKit
 @testable import LoomNative
 
-// AppMenuController is main-actor isolated (87dc1b4d); XCTest runs these on the main thread.
-@MainActor
 final class ContextMenuItemsTests: XCTestCase {
     override func setUp() {
         super.setUp()

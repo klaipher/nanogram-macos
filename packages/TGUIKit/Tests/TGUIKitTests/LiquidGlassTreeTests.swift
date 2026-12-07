@@ -193,6 +193,21 @@ final class LiquidGlassTreeTests: XCTestCase {
         XCTAssertEqual(glass.frame, NSMakeRect(10, 0, 40, 40))
     }
 
+    func testAnimatedGhostFrameKeepsTheReduceTransparencyFallbackInsideTheGhost() throws {
+        guard System.liquidGlassAvailable else {
+            throw XCTSkip("liquid glass is not available")
+        }
+        System.liquidGlass = true
+        forceReduceTransparency(true)
+        let container = GlassContainerView(frame: NSMakeRect(0, 0, 200, 40), flipped: true, spacing: 5)
+        let glass = LiquidGlassView(frame: NSMakeRect(0, 0, 40, 40), cornerRadius: 20)
+        container.addGhost(glass)
+        container.setGhostFrame(glass, frame: NSMakeRect(10, 0, 40, 40), transition: .immediate)
+        container.setGhostFrame(glass, frame: NSMakeRect(60, 0, 40, 40), duration: 0.2, timingFunction: .default)
+        XCTAssertTrue(glass.effectView.superview === glass)
+        XCTAssertEqual(glass.effectView.frame, glass.bounds)
+    }
+
     func testGlassInAContainerDrawsNoShadowAndFallbackToggleMovesTheSurface() throws {
         guard System.liquidGlassAvailable else {
             throw XCTSkip("liquid glass is not available")

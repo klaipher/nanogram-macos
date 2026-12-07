@@ -12,6 +12,9 @@ import ColorPalette
 import MessageTextUtils
 import LoomCore
 import LoomUI
+import TGVideoCameraMovie
+
+private let prewarmVideoMessageRenderer: Void = { TGVideoCameraMetalRenderer.prewarm() }()
 
 protocol ChatInputSendControlling: AnyObject {
     var isInField: Bool { get }
@@ -310,6 +313,7 @@ final class ChatInputSendProvider: ChatInputSendControlling {
         if cluster.isBuilt(.cancel) {
             cluster.icon(.cancel, image: theme.icons.chatInlineDismiss, size: frame(.cancel).size)
         }
+        if chatInteraction.recordingMode == .video { _ = prewarmVideoMessageRenderer }
         cluster.voice(video: chatInteraction.recordingMode == .video, color: theme.colors.text, animated: false)
         applyCapsule()
         syncSend(morph: false)
@@ -476,6 +480,7 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     }
 
     func updateVoiceIcon(animated: Bool) {
+        if chatInteraction.recordingMode == .video { _ = prewarmVideoMessageRenderer }
         cluster.voice(video: chatInteraction.recordingMode == .video, color: theme.colors.text, animated: animated)
         syncLabels()
         cluster.flush()

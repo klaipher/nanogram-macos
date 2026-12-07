@@ -62,7 +62,7 @@ private func tableFromLocalization(_ value: Localization) -> LocalizedStringTabl
 
 public typealias LocalizationTransform = ([String: String], String) -> [String: String]
 
-nonisolated(unsafe) private let _localizationTransform: Atomic<LocalizationTransform?> = Atomic(value: nil)
+private let _localizationTransform = Atomic<LocalizationTransform?>(value: nil)
 
 public func installLocalizationTransform(_ transform: @escaping LocalizationTransform) {
     _ = _localizationTransform.swap(transform)
@@ -592,7 +592,7 @@ private func resolveEnglish(_ key: String, asciiHash: UInt64? = nil) -> String {
         return edited
     }
     #endif
-    if let value = _bundledOverrides[key] {
+    if let value = _bundledOverrides?[key, asciiHash] {
         return value
     }
     return _englishFallback.resolve(key, asciiHash: asciiHash)
@@ -611,11 +611,12 @@ public func mirrorEnglishCatalog(into directory: URL) {
     try? data.write(to: target, options: .atomic)
 }
 
-private let _bundledOverrides: [String: String] = {
+private let _bundledOverrides: LocalizedStringTable? = {
     guard let directory = resolveEnglishCatalogDirectory(), let bundled = NSDictionary(contentsOf: directory.appendingPathComponent(englishCatalogFile)) as? [String: String] else {
-        return [:]
+        return nil
     }
-    return transformed(bundled, languageCode: "en").filter { bundled[$0.key] != $0.value }
+    let overrides = transformed(bundled, languageCode: "en").filter { bundled[$0.key] != $0.value }
+    return overrides.isEmpty ? nil : LocalizedStringTable(overrides)
 }()
 
 /// Single combined lookup used by `translate`. Returning `String?` lets the
@@ -656,7 +657,7 @@ public func _NSLocalizedString(_ key: String) -> String {
         let code = language.primaryLanguage.languageCode.lowercased()
         let bundleCode = code.hasPrefix("pt") ? "pt-BR" : String(code.prefix(2))
         if let value = pluginLocalizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
-           value != key { return value }
+           value != key { return transformed([key: value], languageCode: bundleCode)[key] ?? value }
         return resolveEnglish(key)
     }
     return _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key

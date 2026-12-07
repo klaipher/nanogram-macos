@@ -165,13 +165,4 @@ final class AIAssistantTemporaryChatTests: LocalAgentTestCase {
         XCTAssertFalse(received[1].contains("\"temporary\""), received[1])
         XCTAssertTrue(received[1].contains("\"title\":\"Plans\""), received[1])
     }
-
-    private static func isWholeRequest(_ request: Data) -> Bool {
-        guard let separator = request.range(of: Data("\r\n\r\n".utf8)) else {
-            return false
-        }
-        let head = String(decoding: request[request.startIndex ..< separator.lowerBound], as: UTF8.self)
-        let length = head.components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
-        return request.distance(from: separator.upperBound, to: request.endIndex) >= length
-    }
 }

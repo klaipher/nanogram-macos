@@ -12,7 +12,7 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         "invalid, flood, banned, generic, timeout and outdated errors retain their legacy labels",
         "the country code and the phone number are two native text fields (ids phoneCode, phoneNumber) that format as you type; the number field starts after the code text",
         "the country list and a phone entry state (country code, number) fill the phone fields; set(number:) from later steps refills them",
-        "header: the app name and Login.New.PhoneNumber under the login_airplane animation",
+        "header: the app name and Login.New.PhoneNumber under the Nanogram comet (auth:nanogram-comet)",
         "server calls (the confirmation alert, sendCode, the passkey login) stay in AuthController's unchanged closures",
     ]
 

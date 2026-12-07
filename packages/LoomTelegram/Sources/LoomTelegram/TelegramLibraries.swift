@@ -125,6 +125,7 @@ extension LoomTelegramLibraries {
         LoomFunction("keyboardReveal", ["id", "edge", "previous"], optional: 1, kind: .action, access: .app, summary: "Reveals the keyboard selection at the requested edge without paginating search results."),
         LoomFunction("clickMedia", ["id"], kind: .action, access: .app, summary: "Sends or opens the sticker, GIF or inline media result with this id, animating from its cell."),
         LoomFunction("mediaMenu", ["id"], kind: .action, access: .app, summary: "Shows the context menu of the media result with this id at the current menu event."),
+        LoomFunction("hashtagMenu", ["id"], kind: .action, access: .app, summary: "Shows the Remove from Recent menu of the recent hashtag suggestion with this id at the current menu event."),
         LoomFunction("peek", kind: .action, access: .app, summary: "Opens the long-press preview of the media cell under the mouse."),
     ])
 }
@@ -588,7 +589,8 @@ extension LoomTelegramLibraries {
 extension LoomTelegramLibraries {
     public static let calls = LoomLibrary(name: "calls", summary: "Call devices of this Mac, call feedback, and choosing how to appear when joining or starting a group video chat, and joining a conference call from an invitation.", functions: [
         LoomFunction("joinConference", kind: .action, access: .app, summary: "Joins the conference call from this invitation and presents its call context, or reports the request failure."),
-        LoomFunction("devices", kind: .source, access: .app, summary: "Source: a record with ready (false until the first value), camera, input and output (lists of [\"id\", \"title\", \"available\"]; available is connected and not suspended), defaultCamera and defaultInput (the system default ids, \"\" when none) and selected ([\"camera\", \"input\", \"output\"], \"\" for Default). Updates when devices are plugged in or the settings change."),
+        LoomFunction("devices", kind: .source, access: .app, summary: "Source: a record with ready (false until the first value), camera, input and output (lists of [\"id\", \"title\", \"available\"]; available is connected and not suspended), defaultCamera and defaultInput (the system default ids, \"\" when none) builtInMic (true when the built-in microphone is used with Bluetooth headphones) and selected ([\"camera\", \"input\", \"output\"], \"\" for Default). Updates when devices are plugged in or the settings change."),
+        LoomFunction("setBuiltInMicrophone", ["on"], kind: .action, access: .app, summary: "Turns recording from the Mac's built-in microphone on or off for when the input is Default and Bluetooth headphones are connected."),
         LoomFunction("setDevice", ["kind", "id"], kind: .action, access: .app, summary: "Chooses the device calls use: kind is \"camera\", \"input\" or \"output\", id a device id from calls.devices or \"\" for Default."),
         LoomFunction("requestAccess", kind: .action, access: .app, summary: "Asks macOS for camera and microphone access when the app does not have it yet, as Call Settings does when it opens."),
         LoomFunction("inputLevel", ["deviceId"], kind: .source, access: .app, summary: "Source: the microphone level, 0 to 36, for the displayed input device UID. Pass an empty string to stop listening and reset the meter."),
@@ -2394,7 +2396,7 @@ extension LoomTelegramLibraries {
 }
 
 extension LoomTelegramLibraries {
-    public static let nanogramOptions = LoomLibrary(name: "nanogramOptions", summary: "Nanogram's own switches: the Nanogram Features screen and the Nanogram section of the Developer screen. Only app-shipped screens may call them.", functions: [
+    public static let nanogramOptions = LoomLibrary(name: "nanogramOptions", summary: "Nanogram's own switches: the Nanogram Features screen and the Nanogram section of the Developer screen. Only app-shipped screens may call them.", sensitive: .security, functions: [
         LoomFunction("features", kind: .source, access: .app, summary: "Source: a record with ready, reset (true when the defaults can be restored) and sections, a list of records with title, notes and options. Each option has id, title, choice (false for a switch, true for a menu), on (the switch state), value (the chosen title of a menu) and menu (the items to pass to ui.menu, ids are optionId|index)."),
         LoomFunction("debug", kind: .source, access: .app, summary: "Source: like features() for the Developer screen, plus widgets (the message widgets switch exists), widgetsOn and logs (records with id and title of the log exports)."),
         LoomFunction("toggle", ["id"], parameterTypes: ["string"], kind: .action, access: .app, summary: "Flips the switch with this option id."),

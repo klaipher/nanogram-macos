@@ -142,8 +142,14 @@ public class ChatInputView: View {
         get { container.voiceGhost }
         set { container.voiceGhost = newValue }
     }
-    public var botMenuGhost: LiquidGlassView? { container.botMenuGhost }
-    public var keyboardGhost: LiquidGlassView? { container.keyboardGhost }
+    public var botMenuGhost: LiquidGlassView? {
+        get { container.botMenuGhost }
+        set { container.botMenuGhost = newValue }
+    }
+    public var keyboardGhost: LiquidGlassView? {
+        get { container.keyboardGhost }
+        set { container.keyboardGhost = newValue }
+    }
 
 
     private var composer: ChatInputDocumentComposer? { container as? ChatInputDocumentComposer }

@@ -74,8 +74,15 @@ final class PeerCallBackdrop {
         reapplyActive()
     }
 
+    private var isEnergySavingEnabled: Bool {
+        if #available(macOS 12.0, *) {
+            return ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        return false
+    }
+
     func update(stateIndex: Int, size: CGSize, animated: Bool) {
-        background.update(stateIndex: stateIndex, isEnergySavingEnabled: false, transition: animated ? .animated(duration: 0.2, curve: .spring) : .immediate)
+        background.update(stateIndex: stateIndex, isEnergySavingEnabled: self.isEnergySavingEnabled, transition: animated ? .animated(duration: 0.2, curve: .spring) : .immediate)
         guard self.size != size else {
             return
         }

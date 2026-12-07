@@ -1131,6 +1131,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     }
 
     private func updateStatusText(presentation: ChatPresentationInterfaceState, force: Bool = false, connectionChanged: Bool = false) {
+        let widthBefore = centerContentWidth(activityWidth: activities.preferredWidth)
         guard let result = computeTitleStatus(presentation: presentation) else {
             if titleLoom != nil {
                 titleMeasure.update(nil)
@@ -1152,6 +1153,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             && presentation.chatMode.customChatContents == nil && titleLoom.frame.height == Self.bubbleHeight
         let previousHeight = canUpdateStatusInPlace ? titleMeasure.height : nil
         updateLoomStatusText(result, presentation: presentation)
+        relayoutAnimatedIfContentWidthChanged(from: widthBefore)
         if let headerDocument, let previousHeight, !needsLayout, previousTitle == loomState.title, previousHeight == titleMeasure.height,
            ChatHeaderInlineLayout.Frames(accessory: inlineHeaderFrame(for: frame.width),
                                          pinned: inlinePinnedMessageFrame(for: frame.width)) == previousInlineFrames {

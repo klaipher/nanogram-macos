@@ -5,11 +5,9 @@ import GalleryUI
 import LocalAnimations
 import AudioPlayerUI
 import ExternalVideoUtils
-import AppAnalytics
-import ShareUI
 
 func installGalleryUIHooks() {
-    var hooks = GalleryHooks(executeLink: { link, afterComplete in
+    GalleryHooks.install(GalleryHooks(executeLink: { link, afterComplete in
         if let link = link as? inAppLink {
             execute(inapp: link, afterComplete: afterComplete)
         }
@@ -39,17 +37,5 @@ func installGalleryUIHooks() {
             }
             return .complete()
         }
-    })
-    hooks.showShareWithVideoTimestamp = { context, message, window, analyticsContext, timestamp in
-        guard let context = context as? AccountContext else { return }
-        let journey = AnalyticsShareJourney(context: analyticsContext, entry: .gallerySelection, source: .mediaViewer)
-        let object = ShareMessageObject(context, message, [])
-        object.videoStartTimestamp = timestamp
-        if let controller = ShareModalController(object, analyticsContext: analyticsContext, shareJourney: journey) {
-            showModal(with: controller, for: window)
-        } else {
-            journey.discard()
-        }
-    }
-    GalleryHooks.install(hooks)
+    }))
 }

@@ -5,6 +5,7 @@ import AudioDecodeXPC
 import ChatListUI
 import ChatUI
 import HiddenChats
+import HTMLBubbles
 import ImageDecodeXPC
 import InputDataUI
 import LockdownMode
@@ -91,6 +92,10 @@ enum TelegramLoomPlugins {
     }
 
     static func projectBubble(_ project: String, context: AccountContext, completion: @escaping (Result<AIAssistantProjectBubble, AIAssistantProjectBubble.Failure>) -> Void) {
+        guard MessageWidgetsSwitch.isEnabled else {
+            completion(.failure(.init("Message widgets are switched off")))
+            return
+        }
         guard LoomPlatform.supportsUntrustedContent else {
             completion(.failure(.init("Add-on messages need macOS 10.15 or later")))
             return
@@ -110,6 +115,7 @@ enum TelegramLoomPlugins {
     }
 
     static func installBubble(_ files: [String: String], context: AccountContext) {
+        guard MessageWidgetsSwitch.isEnabled else { return }
         loadStudio(for: context) { [weak context] studio in
             guard let context else { return }
             guard let studio else {
@@ -282,7 +288,7 @@ enum TelegramLoomPlugins {
 
     static func installDeveloperHooks() {
         LoomPluginArchive.installAssetService()
-        #if !APP_STORE
+        #if !APP_STORE && !NANOGRAM_MAS
         LoomDeveloperHooks.externalToolsEnabled = true
         #endif
         DeveloperLoomTools.showsDeveloper = true

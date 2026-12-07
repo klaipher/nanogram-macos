@@ -23,7 +23,7 @@ final class CaptionRecognizerTests: XCTestCase {
         }
         let root = URL(fileURLWithPath: directory)
         let models = try CaptionModels(recognizer: Data(contentsOf: root.appendingPathComponent("en-ru-uk.tzf")), voiceDetector: Data(contentsOf: root.appendingPathComponent("silero_vad.onnx")), threads: 4)
-        XCTAssertEqual(CaptionModels.libraryVersion, 3)
+        XCTAssertEqual(CaptionModels.libraryVersion, 7)
         XCTAssertEqual(models.languages, ["en", "ru", "uk"])
         let expected = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("expected.json"))) as? [String: String] ?? [:]
         XCTAssertFalse(expected.isEmpty)

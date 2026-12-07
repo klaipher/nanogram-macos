@@ -1239,6 +1239,18 @@ private func installGalleryAppActions() {
             journey.discard()
         }
     }
+    AppActions.register(.galleryShowShareWithVideoTimestamp) { context, input in
+        guard let context = context as? AccountContext else { return }
+        let (message, window, analyticsContext, timestamp) = input
+        let journey = AnalyticsShareJourney(context: analyticsContext, entry: .gallerySelection, source: .mediaViewer)
+        let object = ShareMessageObject(context, message, [])
+        object.videoStartTimestamp = timestamp
+        if let controller = ShareModalController(object, analyticsContext: analyticsContext, shareJourney: journey) {
+            showModal(with: controller, for: window)
+        } else {
+            journey.discard()
+        }
+    }
     AppActions.register(.galleryMakeCaption) { context, input in
         let (message, entities, text, close) = input
         guard let context = context as? AccountContext else {

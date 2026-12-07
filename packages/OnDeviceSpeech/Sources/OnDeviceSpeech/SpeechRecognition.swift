@@ -130,7 +130,7 @@ public final class SpeechRecognizer: @unchecked Sendable {
         guard let start = route.languages.first else { return nil }
         return route.languages.joined(separator: ",").withCString { languages in
             start.withCString { start in
-                tinyasr_session_new(handle, languages, start, nil, Self.beam).map {
+                tinyasr_session_new(handle, languages, start, nil, Self.beam, 0).map {
                     SpeechSession(recognizer: self, handle: $0)
                 }
             }

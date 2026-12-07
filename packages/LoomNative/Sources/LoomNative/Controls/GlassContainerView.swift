@@ -162,8 +162,9 @@ public final class GlassContainerView: FlippableView {
             return
         }
         let effect = ghost.effectView!
+        let merged = mergesGhosts && effect.superview !== ghost
         let visibleFrame: CGRect?
-        if mergesGhosts, let effectLayer = effect.layer, let presentation = effectLayer.presentation() {
+        if merged, let effectLayer = effect.layer, let presentation = effectLayer.presentation() {
             if ghostPresses[ObjectIdentifier(ghost)]?.layer === effectLayer {
                 let size = presentation.bounds.size
                 visibleFrame = CGRect(x: presentation.position.x - presentation.anchorPoint.x * size.width,
@@ -180,7 +181,7 @@ public final class GlassContainerView: FlippableView {
         defer { CATransaction.commit() }
         if removedGeometry, let visibleFrame {
             CATransaction.setDisableActions(true)
-            if mergesGhosts {
+            if merged {
                 ghost.frame = visibleFrame
                 effect.frame = visibleFrame
             } else {
@@ -188,7 +189,7 @@ public final class GlassContainerView: FlippableView {
             }
         }
         CATransaction.setDisableActions(false)
-        guard mergesGhosts else {
+        guard merged else {
             let transition = ContainedViewLayoutTransition.animated(duration: 0.22, curve: .easeOut)
             ghost.validGhostFrame = frame
             ghost.updateLayout(size: frame.size, transition: transition)
@@ -362,7 +363,7 @@ public final class GlassContainerView: FlippableView {
     @discardableResult
     private func removeGhostPlacementAnimations(_ ghost: LiquidGlassView) -> Bool {
         var removed = false
-        let views: [NSView] = [ghost] + (mergesGhosts ? [ghost.effectView] : ghost.subviews)
+        let views: [NSView] = [ghost] + ((mergesGhosts && ghost.effectView.superview !== ghost) ? [ghost.effectView] : ghost.subviews)
         for view in views {
             guard let layer = view.layer else { continue }
             for key in layer.animationKeys() ?? [] {

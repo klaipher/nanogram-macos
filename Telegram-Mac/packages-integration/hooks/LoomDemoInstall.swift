@@ -28,10 +28,14 @@ enum LoomDemoBrowser {
         LoomDemoCatalog.decodeImage = { data in
             ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(thumbnail: false, transform: false))?.image
         }
+        #if NANOGRAM
+        LoomEditorView.openDemo = {}
+        #else
         LoomEditorView.openDemo = {
             guard let account = appDelegate?.activeContext(for: nil) else { return }
             LoomDeveloperWindow.openDemos(context: account)
         }
+        #endif
     }
 
     static func previewConfiguration(_ page: LoomGalleryPage) -> LoomEditorConfiguration? {

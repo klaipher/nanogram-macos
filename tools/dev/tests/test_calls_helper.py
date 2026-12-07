@@ -231,7 +231,7 @@ class SwitchDefaultsTests(unittest.TestCase):
         self.assertIn(".storedUnder(CallSystemDebugOptions.sandboxedVideoDefaultsKey)", option.group(1))
 
     def test_developer_rows_show_the_same_defaults(self):
-        source = (ROOT / "packages" / "SettingsUI" / "Sources" / "SettingsUI" / "DeveloperViewController.swift").read_text()
+        source = (ROOT / "packages" / "SettingsUI" / "Sources" / "SettingsUI" / "DeveloperLoomLibrary.swift").read_text()
         self.assertIn(f'UserDefaults.standard.object(forKey: "{self.VIDEO_KEY}") as? Bool ?? true', source)
         self.assertIn(f'UserDefaults.standard.object(forKey: "{self.AUDIO_KEY}") as? Bool ?? true', source)
 

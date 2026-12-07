@@ -22,6 +22,9 @@ public final class PeerCallScreen : ViewController {
     private let stateDisposable = MetaDisposable()
     
     public var onCompletion: (()->Void)? = nil
+    public var onVisibilityChanged: ((Bool) -> Void)? {
+        didSet { onVisibilityChanged?(isScreenVisible) }
+    }
     
     public var contextObject: Any?
     
@@ -392,7 +395,12 @@ public final class PeerCallScreen : ViewController {
     }
     
     private func updateWindowVisibility() {
-        self.isScreenVisible = self.screen.occlusionState.contains(.visible)
+        let visible = self.screen.occlusionState.contains(.visible)
+        let changed = visible != self.isScreenVisible
+        self.isScreenVisible = visible
+        if changed {
+            self.onVisibilityChanged?(visible)
+        }
         if self.isLoaded() {
             self.genericView.setWindowVisible(self.isHostedInTransition || self.isScreenVisible)
         }

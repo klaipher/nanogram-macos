@@ -6112,7 +6112,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             self?.chatInteraction.sendMediasWithAnalytics?(medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, nil, 0)
         }
         chatInteraction.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part in
-            // Nanogram: one-shot view-once / self-destruct timeout set by the media preview
             let autoremoveTimeout = self?.chatInteraction.pendingMediaAutoremoveTimeout
             self?.chatInteraction.pendingMediaAutoremoveTimeout = nil
             let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
@@ -6622,7 +6621,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     let mediaBox = context.account.postbox.mediaBox
                     let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(messageId.peerId), userContentType: .audio, reference: .media(media: .message(message: MessageReference(message), media: file), resource: file.resource))
                     let languages = LocalAudioTranscription.localeCandidates(appLanguage: appAppearance.languageCode)
-                    // Switch on means the audio stays on this Mac: a local failure is reported, never sent to Telegram.
                     let signal = mediaBox.resourceData(file.resource)
                     |> filter { $0.complete }
                     |> take(1)
@@ -10665,7 +10663,6 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             return .invoked
         }, with: self, for: .K, priority: .medium, modifierFlags: [.command, .shift])
 
-        // viewDidAppear is an AppKit lifecycle callback, always called on the main thread.
         nonisolated(unsafe) let controller = self
         MainActor.assumeIsolated {
             controller.context.window.set(mouseHandler: { [weak controller] _ in

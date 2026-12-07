@@ -79,7 +79,7 @@ class DownloadFolderBookmarkTests(unittest.TestCase):
     def test_folder_picker_stores_a_bookmark(self):
         panels = (ROOT / "packages" / "FilePanels" / "Sources" / "FilePanels" / "FilePanels.swift").read_text()
         self.assertIn("bookmarkData(options: .withSecurityScope", panels)
-        data_ui = (ROOT / "packages" / "DataUsageUI" / "Sources" / "DataUsageUI" / "DataAndStorageViewController.swift").read_text()
+        data_ui = (ROOT / "packages" / "DataUsageUI" / "Sources" / "DataUsageUI" / "DataAndStorageLoomLibrary.swift").read_text()
         self.assertIn("selectFolderWithBookmark", data_ui)
 
 

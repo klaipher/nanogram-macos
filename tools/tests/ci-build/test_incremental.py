@@ -383,6 +383,15 @@ print(script.replace('\\\\"', '"').replace('\\\\n', '\\n'))
         self.configure()
         self.assertEqual(len(self.runs()), 16)
 
+    def test_core_opus_sources_and_shared_options_are_libopus_inputs(self):
+        self.configure()
+        write(self.root / "submodules/telegram-ios/third-party/opus/opus/fixture.c", "changed")
+        self.configure()
+        self.assertEqual(self.runs()[14:], ["libopus", "ffmpeg", "webrtc"])
+        write(self.root / "submodules/telegram-ios/shared/opus/opus-options.sh", "changed")
+        self.configure()
+        self.assertEqual(self.runs()[17:], ["libopus", "ffmpeg", "webrtc"])
+
     def test_changed_input_rebuilds_dependents_and_force_rebuilds_all(self):
         self.configure()
         write(self.root / "core-xprojects/libopus/libopus.xcodeproj/project.pbxproj", "changed")
@@ -431,6 +440,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import sys
 arguments = sys.argv[1:]
 Path(os.environ["ARCHIVE_RECORD"]).write_text(json.dumps(arguments))
@@ -440,6 +450,8 @@ if os.environ.get("ARCHIVE_RESULT"):
 root = Path(next(argument for argument in arguments if argument.startswith("DSTROOT=")).split("=", 1)[1])
 app = root / "Applications/Telegram.app/Contents"
 (app / "Frameworks/SharedCore.framework").mkdir(parents=True, exist_ok=True)
+(app / "MacOS").mkdir(parents=True, exist_ok=True)
+shutil.copyfile("/usr/bin/true", app / "MacOS/Telegram")
 (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.telegram.fixture", "CFBundleVersion": "1"}))
 products = Path(arguments[arguments.index("-derivedDataPath") + 1]) / "Build/Intermediates.noindex/ArchiveIntermediates/Release/BuildProductsPath/Release"
 for name in ["Telegram.app.dSYM", "SharedCore.framework.dSYM"]:

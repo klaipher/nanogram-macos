@@ -12,6 +12,7 @@ import ChatModeTypes
 import InputView
 import TelegramContext
 import LocalAgent
+import HTMLBubbles
 import LoomUI
 import LoomWidgets
 import TelegramUtils
@@ -1023,6 +1024,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func loomGate(_ record: AIAssistantRecord) -> LoomGate {
         guard let widget = record.widget, let source = widget.loom, !AIAssistantLockdown.isOn else { return .none }
+        guard MessageWidgetsSwitch.isEnabled else { return .failed }
         let files = widget.plugin.map { $0.sorted { $0.key < $1.key }.map { $0.key + "\u{0}" + $0.value }.joined(separator: "\u{0}") } ?? ""
         let key = source + "\u{0}" + (widget.loomState ?? "") + "\u{0}\(widget.loomVersion ?? 1)" + "\u{0}" + files
         loomLock.lock()
@@ -1075,7 +1077,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func loomWidget(_ message: Message) -> ChatCustomLoomWidget? {
-        guard !AIAssistantLockdown.isOn else {
+        guard !AIAssistantLockdown.isOn, MessageWidgetsSwitch.isEnabled else {
             return nil
         }
         let id = recordId(message.id)
@@ -1088,7 +1090,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func installLoomWidget(_ message: Message) {
-        guard !AIAssistantLockdown.isOn else {
+        guard !AIAssistantLockdown.isOn, MessageWidgetsSwitch.isEnabled else {
             return
         }
         let id = recordId(message.id)

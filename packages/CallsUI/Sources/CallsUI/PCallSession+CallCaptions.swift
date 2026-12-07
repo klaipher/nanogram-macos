@@ -16,6 +16,10 @@ public extension PCallSession {
         return session
     }
 
+    func setCaptionsSuspended(_ suspended: Bool) {
+        (captionsAttachment as? CallCaptionsSession)?.setSuspended(suspended)
+    }
+
     func setLiveCaptionsEnabled(_ enabled: Bool) {
         if enabled {
             guard canEnableLiveCaptions else { return }

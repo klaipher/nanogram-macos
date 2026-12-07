@@ -104,19 +104,23 @@ func installChatInputUIHooks() {
     }
     AppActions.register(.chatInputMakeTranslateModal) { context, input in
         let (from, toLang, draft, onUse, onSend) = input
-        return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: draft.inputText, entities: draft.messageTextEntities(), draft: draft, onUse: onUse, onSend: onSend)
+        guard let context = context as? AccountContext else { return nil }
+        return TranslateModalController(context: context, from: from, toLang: toLang, text: draft.inputText, entities: draft.messageTextEntities(), draft: draft, onUse: onUse, onSend: onSend)
     }
     AppActions.register(.chatInputMakeTranslateModalWithContext) { context, input in
         let (from, toLang, draft, alwaysUsePeerId, analyticsContext, onUse, onSend) = input
-        return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: draft.inputText, entities: draft.messageTextEntities(), draft: draft, onUse: onUse, onSend: onSend, alwaysUsePeerId: alwaysUsePeerId, analyticsContext: analyticsContext)
+        guard let context = context as? AccountContext else { return nil }
+        return TranslateModalController(context: context, from: from, toLang: toLang, text: draft.inputText, entities: draft.messageTextEntities(), draft: draft, onUse: onUse, onSend: onSend, alwaysUsePeerId: alwaysUsePeerId, analyticsContext: analyticsContext)
     }
     AppActions.register(.chatInputMakeRichTranslateModal) { context, input in
         let (from, toLang, text, entities, richBlocks, onUseRich) = input
-        return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, entities: entities, richBlocks: richBlocks, onUseRich: onUseRich)
+        guard let context = context as? AccountContext else { return nil }
+        return TranslateModalController(context: context, from: from, toLang: toLang, text: text, entities: entities, richBlocks: richBlocks, onUseRich: onUseRich)
     }
     AppActions.register(.chatInputMakeRichTranslateModalWithContext) { context, input in
         let (from, toLang, text, entities, blocks, analyticsContext, onUse) = input
-        return TranslateModalController(context: context as! AccountContext, from: from, toLang: toLang, text: text, entities: entities, richBlocks: blocks, onUseRich: onUse, analyticsContext: analyticsContext)
+        guard let context = context as? AccountContext else { return nil }
+        return TranslateModalController(context: context, from: from, toLang: toLang, text: text, entities: entities, richBlocks: blocks, onUseRich: onUse, analyticsContext: analyticsContext)
     }
     AppActions.register(.chatInputMakeStickerPackPreview) { context, input in
         let (peerId, references) = input

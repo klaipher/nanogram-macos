@@ -1931,7 +1931,7 @@ final class LocalAgentLoomTests: LocalAgentTestCase {
     }
 
     func testLockedScreensCoverSignInPaymentsAndPrivacy() {
-        for id in ["auth.phone", "passcode.unlock", "proxy.list", "recovery.email", "settings.appupdate", "settings.privacy", "settings.passcode", "payments.checkout", "stars.purchase", "wallet.home"] {
+        for id in ["auth.phone", "passcode.unlock", "proxy.list", "recovery.email", "settings.appupdate", "settings.privacy", "settings.passcode", "payments.checkout", "stars.purchase", "wallet.home", "settings.developer", "settings.nanogramfeatures", "settings.lockdown", "alerts.lockdown", "sessions.list", "passport.form", "input.password"] {
             XCTAssertTrue(LocalAgentActionDispatcher.isLockedScreen(id), id)
         }
         for id in ["chatlist.main", "settings.archive", "settings.appearance"] {

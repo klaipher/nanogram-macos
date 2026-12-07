@@ -9,9 +9,6 @@ import Sparkle
 import CrashRecoveryUI
 import NanogramKit
 
-// Direct edition updater on Sparkle 2: replaces upstream's AppUpdateViewController.swift (Sparkle 1 private
-// driver API, compiled out under NANOGRAM) with the same app-facing API, so MainViewController, SettingsHooks,
-// AppDelegate and crash recovery keep working. Feed and EdDSA key come from Info.plist (SUFeedURL, SUPublicEDKey).
 
 extension SUAppcastItem {
     var isCritical: Bool {
@@ -300,8 +297,6 @@ private final class NanogramUpdater {
     }
 }
 
-// Every caller of the app-facing functions (UI actions, AppDelegate, signals delivered on the main queue) runs
-// on the main thread, where Sparkle's updater and user driver live.
 @discardableResult
 private func onMain<T: Sendable>(_ body: @MainActor () -> T) -> T? {
     guard Thread.isMainThread else {

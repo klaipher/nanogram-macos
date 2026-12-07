@@ -656,11 +656,7 @@ final class ChatInputActionsModel {
 }
 
 
-/// Decides whether the sticker/emoji button in the chat input looks active.
 enum ChatEntertainmentButtonState {
-    /// When the user just toggled the sidebar, the sidebar view has not been shown or hidden yet at the moment the
-    /// input is updated, so asking the live view gives the old answer and leaves the button stuck. In that case the
-    /// requested state wins; otherwise the live view is the truth.
     static func isSelected(sidebarEnabled: Bool?, sidebarShown: Bool?, previousSidebarShown: Bool?, sidebarVisibleNow: () -> Bool) -> Bool {
         if sidebarShown != previousSidebarShown, let sidebarShown {
             return sidebarShown && (sidebarEnabled ?? false)

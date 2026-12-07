@@ -15,7 +15,7 @@ import Foundation
 }
 
 public enum LiveCaptionsXPCInterface {
-    public static let libraryVersion: Int32 = 3
+    public static let libraryVersion: Int32 = 7
     public static let bundleName = "LiveCaptionsService.xpc"
     public static let maximumModelBytes = 256 * 1024 * 1024
     public static let maximumVoiceDetectorBytes = 16 * 1024 * 1024

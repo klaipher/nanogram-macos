@@ -285,8 +285,8 @@ final class AppAppearanceFlowTests: XCTestCase {
     func testDockIconTapsOnlyUnselected() throws {
         record = base()
         record["dock"] = .list([
-            .record(["id": "Default.icns", "fileName": "Default.icns", "local": true]),
-            .record(["id": "Premium.icns", "fileName": "Premium.icns", "local": true]),
+            .record(["id": "Default.icns", "title": "Default", "selected": true]),
+            .record(["id": "Premium.icns", "title": "Premium", "selected": false]),
         ])
         let runtime = try makeRuntime()
         let dock = try XCTUnwrap(find(runtime, "dock_icon"))

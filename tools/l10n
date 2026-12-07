@@ -108,9 +108,11 @@ def generated_changes(root, targets, entries, references):
     changes = {}
     for target in targets:
         path = output_for(target)
+        used = entries[target]
+        if not used and not os.path.lexists(path):
+            continue
         if require_workspace_file(root, path) != path:
             raise ValueError(f"generated output must have its own path: {path.relative_to(root)}")
-        used = entries[target]
         expected = None
         if used:
             has_swift_access = any(ref.file.suffix == ".swift" and ref.required for ref in references[target])

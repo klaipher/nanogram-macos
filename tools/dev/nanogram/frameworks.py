@@ -134,6 +134,7 @@ class Runner(Protocol):
     def headers_synced(self) -> bool: ...
     def sync_headers(self) -> None: ...
     def litehtml_parser(self) -> None: ...
+    def tinyasr(self) -> None: ...
     def write_stamp(self, unit: str, stamp: str) -> None: ...
     def store(self, unit: str, key: str, stamp: str) -> None: ...
     def prune(self, keep: set[str]) -> None: ...
@@ -191,6 +192,7 @@ def run(root: Path, use_cache: bool, runner: Runner) -> Summary:
         if any(status != "current" for status in statuses.values()) or not runner.headers_synced():
             runner.sync_headers()
         runner.litehtml_parser()
+        runner.tinyasr()
     keys = {unit: cache_key(stamp, rust) for unit, stamp in stamps.items()}
     if use_cache:
         for unit in UNITS:
@@ -270,6 +272,10 @@ class RealRunner:
         twidget without it."""
         self._run(["sh", str(self.root / "scripts" / "time-step.sh"), "litehtml-parser",
                    "sh", str(self.root / "core-xprojects" / "litehtml-parser" / "build.sh")], "litehtml parser")
+
+    def tinyasr(self) -> None:
+        self._run(["sh", str(self.root / "scripts" / "time-step.sh"), "tinyasr",
+                   "sh", str(self.root / "core-xprojects" / "tinyasr" / "build.sh")], "tinyasr")
 
     def write_stamp(self, unit: str, stamp: str) -> None:
         if outputs_present(self.outputs[unit]):

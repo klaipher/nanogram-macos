@@ -251,8 +251,6 @@ final class InputContextLoomSession {
         startModalPreviewHandle(InputContextLoomPressPreview(view: view, session: self), window: window, context: context)
     }
 
-    // Nanogram: remove a single recently used hashtag from the suggestions (iOS parity,
-    // HashtagChatInputContextPanelNode removeRequested).
     func hashtagMenu(_ key: String, event: NSEvent?) {
         guard let view, let event, let chatInteraction, let (_, entry, _) = entryAndCell(key), case let .hashtag(hashtag, _) = entry else { return }
         let context = chatInteraction.interactionContext

@@ -324,7 +324,6 @@ enum ChatInputAttachMenu {
                 items.append(item)
             }
 
-            // Nanogram: send a contact from the attach menu (iOS parity)
             if canAttachLocation {
                 items.append(ContextMenuItem(L.chat.listContact, handler: {
                     if let permissionText = permissionText(from: peer, for: .banSendText) {

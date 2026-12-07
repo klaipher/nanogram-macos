@@ -9,8 +9,6 @@ arraylength=${#libs[@]}
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 ROOT_DIR="$( cd "$SCRIPT_DIR/.." >/dev/null && pwd )"
 
-. "$ROOT_DIR/buildbox/cache-paths.sh"
-telegram_configure_caches "$ROOT_DIR"
 
 sh "$ROOT_DIR/scripts/time-step.sh" telegram-api python3 "$SCRIPT_DIR/prepare-telegram-api.py"
 

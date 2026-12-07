@@ -39,8 +39,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                // PasscodeCore (WebAppKeychainNames) comes through SharedCore, like every core library since 13.3: a direct
-                // dependency made Xcode build PasscodeCore as a framework of its own and leave it out of SharedCore.
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),

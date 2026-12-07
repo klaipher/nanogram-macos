@@ -8,7 +8,7 @@ final class CallSettingsFlowTests: XCTestCase {
         .record(["id": .string(id), "title": .string(title), "available": .bool(available)])
     }
 
-    private func devices(camera: String = "", input: String = "", output: String = "", cameras: [Value]? = nil, inputs: [Value]? = nil, defaultInput: String = "mic1") -> Value {
+    private func devices(camera: String = "", input: String = "", output: String = "", cameras: [Value]? = nil, inputs: [Value]? = nil, defaultInput: String = "mic1", builtInMic: Bool = false) -> Value {
         .record([
             "ready": .bool(true),
             "camera": .list(cameras ?? [device("cam1", "FaceTime HD"), device("cam2", "Desk View", available: false)]),
@@ -16,6 +16,7 @@ final class CallSettingsFlowTests: XCTestCase {
             "output": .list([device("out1", "MacBook Speakers"), device("out2", "AirPods")]),
             "defaultCamera": .string("cam1"),
             "defaultInput": .string(defaultInput),
+            "builtInMic": .bool(builtInMic),
             "selected": .record(["camera": .string(camera), "input": .string(input), "output": .string(output)]),
         ])
     }
@@ -55,6 +56,8 @@ final class CallSettingsFlowTests: XCTestCase {
         var captionChanges: [Value] = []
         libraries.implementAction("calls.setCaptions") { args, _ in captionChanges.append(args[0]) }
         libraries.implementAction("calls.requestAccess") { _, _ in calls.append("access") }
+        var builtInMicChanges: [Value] = []
+        libraries.implementAction("calls.setBuiltInMicrophone") { args, _ in builtInMicChanges.append(args[0]) }
         libraries.implementAction("calls.setDevice") { args, _ in calls.append("set \(args[0].text) \(args[1].text)") }
         libraries.implementAction("ui.menu") { args, call in
             menus.append((args[0].text, args[1]))
@@ -94,6 +97,10 @@ final class CallSettingsFlowTests: XCTestCase {
         XCTAssertEqual(all { $0.kind == .image && $0.style.image.hasPrefix("icon.callLevel") }.count, 20, "the level meter has 20 bars")
         XCTAssertEqual(meterDevices, ["", "mic1"])
         XCTAssertEqual(texts("output").last, "CallSettings.Device.Default")
+        XCTAssertEqual(texts("builtInMic"), ["CallSettings.BuiltInMicrophone.Title"])
+        let builtInMicRow = try XCTUnwrap(row("builtInMic"))
+        runtime.perform(action: try XCTUnwrap(builtInMicRow.style.onTap), on: builtInMicRow)
+        XCTAssertEqual(builtInMicChanges, [.bool(true)])
         XCTAssertNil(row("captions"))
         captions?(.bool(false))
         XCTAssertEqual(texts("captions"), ["GroupCall.TitleView.LiveCaptions"])

@@ -18,8 +18,8 @@ ROOT = config.ROOT
 RAW_DECODE = re.compile(r"\.get\((AutomaticMediaDownloadSettings|AutoplayMediaPreferences)\.self\)")
 
 DISPLAY_ONLY = {
-    "packages/DataUsageUI/Sources/DataUsageUI/DataAndStorageViewController.swift": "shows the stored auto-download switch",
-    "packages/StickerSettingsUI/Sources/StickerSettingsUI/InstalledStickerPacksController.swift": "shows the stored loop switch",
+    "packages/DataUsageUI/Sources/DataUsageUI/DataAndStorageLoomLibrary.swift": "shows the stored auto-download switch",
+    "packages/StickerSettingsUI/Sources/StickerSettingsUI/InstalledStickerPacksLoomLibrary.swift": "shows the stored loop switch",
 }
 POLICY_HOME = {
     "packages/InAppSettings/Sources/InAppSettings/AutomaticMediaDownloadCategoryPeers.swift",

@@ -724,6 +724,9 @@ final class LoomDeveloperWorkspace {
             "source": .string("github.com/" + LoomDemoCatalog.repository), "done": .int(0), "total": .int(0),
             "sections": .list(sections.map { .record(["section": .string($0.isEmpty ? "Demos" : $0), "items": .list(items[$0] ?? [])]) }),
         ]
+        #if NANOGRAM
+        record["phase"] = .string("unavailable")
+        #endif
         switch demos.download {
         case .idle: break
         case let .loading(done, total):
@@ -1072,7 +1075,9 @@ enum LoomDeveloperLoomLibrary {
             workspace.open(LoomDeveloperDemoRunner.key(args[0].text))
         }
         libraries.implementAction("loomdev.downloadDemos") { _, _ in
+            #if !NANOGRAM
             workspace.demos.refresh()
+            #endif
         }
         libraries.implementAction("loomdev.duplicateDemo") { _, _ in
             guard let key = workspace.key, workspace.kind == .demo else { return }

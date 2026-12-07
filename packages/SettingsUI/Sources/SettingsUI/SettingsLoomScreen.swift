@@ -61,11 +61,14 @@ public enum SettingsLoomScreens {
         LoomScreenRegistry.register("settings.nanogramfeatures", bundle: .module) { context, _ in
             NanogramOptionsLoomLibrary.make(context: context)
         }
-        LoomScreenRegistry.register("settings.notificationtopics", bundle: .module) { context, arguments in
-            guard let peer = arguments.native("peer", as: EnginePeer.self) else {
+        LoomScreenRegistry.registerScreen("settings.notificationtopics", bundle: .module, requiresAccount: true) { _, arguments in
+            guard let context = arguments.context, let peer = arguments.native("peer", as: EnginePeer.self) else {
                 return nil
             }
-            return NotificationTopicsLoomLibrary.make(context: context, peer: peer)
+            return LoomScreenConfiguration(
+                title: peer._asPeer().displayTitle,
+                libraries: NotificationTopicsLoomLibrary.make(context: context, peer: peer)
+            )
         }
         LoomScreenRegistry.register("settings.language", bundle: .module) { context, _ in
             LanguageLoomLibrary.make(context: context)

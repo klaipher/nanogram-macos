@@ -1918,7 +1918,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         settings.register(LocalAudioTranscription.debugOption.userFacing("Turns voice messages into text on this Mac for every account, so the audio is not sent to Telegram. Needs a speech model for your language (about 50-150 MB, downloaded by macOS the first time; until it is ready you see a message and can try again). Off: Telegram transcribes (Premium or trial)."))
         settings.register(.toggle(id: "voice.enhancement", section: "Voice", title: "Enhance voice messages", detail: "Cleans up the voice in voice messages while they play, using Opus speech enhancement (LACE and NoLACE, plus bandwidth extension of narrow messages) on this Mac. Uses a little more CPU during playback. Applies from the next message you play. Off: unchanged sound.", defaultValue: false).userFacing())
         let applyVoiceEnhancement = {
-            // Read by the core's Opus decoders when a playback opens one (OpusSpeechEnhancement); transcription never uses it.
             OpusSpeechEnhancement.isEnabled = settings.bool("voice.enhancement")
         }
         applyVoiceEnhancement()
@@ -1981,8 +1980,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         isolatedServiceLoggerReady()
     }
     
-    /// The shared Postbox counts every write (DiskWriteAccounting); this logs the counters and keeps the per-day ledger
-    /// `logs/disk-writes.json`, which Send MetricKit Reports exports (as on iOS).
     private func startDiskWriteReports(containerPath: String) {
         let reports = DiskWriteReports(ledgerPath: DiskWriteReportSchedule.ledgerPath(containerPath: containerPath), log: { line in
             Logger.shared.log("App", line)
@@ -2060,8 +2057,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
 
     private func processURL(_ incomingUrl: String?, receivedWhileLocked: Bool = false) {
-        // Nanogram: nanogram:// (our own scheme, for launchers) only brings the app up; nanogram://x is tg://x.
-        // Same rule as iOS (NanogramFeatures/AppScheme.swift, shared through the core).
         var url = incomingUrl
         if let incomingUrl, let parsed = URL(string: incomingUrl) {
             switch NanogramAppScheme.action(for: parsed) {
@@ -2086,9 +2081,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             }
             if let context = self.contextValue?.context {
                 AppDelegate.eventProcessed = nil
-                #if !NANOGRAM
                 if TelegramLoomPlugins.link(url, context: context) { return }
-                #endif
                 if MessageWidgetPolicy.allowsDemoEntry(enabled: MessageWidgetsSwitch.isEnabled, serverAllowsDemo: context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1),
                    let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
                    let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,
@@ -2324,7 +2317,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     func applicationWillTerminate(_ notification: Notification) {
         Logger.shared.flushPendingLogsAndWait()
-        self.terminated = true
         TelegramLoomPlugins.shutdown()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()

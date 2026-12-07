@@ -335,6 +335,9 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         }
         
         session.window = screen.window
+        screen.onVisibilityChanged = { [weak session] visible in
+            session?.setCaptionsSuspended(!visible)
+        }
         
         screen.contextObject = session
         screen.setCaptionText(session.captions.state |> map { [weak session] state in

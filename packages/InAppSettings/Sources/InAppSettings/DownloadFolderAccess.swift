@@ -2,14 +2,11 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 
-/// The download folder in a sandboxed app. ~/Downloads is covered by an entitlement; any other folder is writable
-/// only through a security-scoped bookmark created when the user picked it in the open panel.
 public enum DownloadFolderAccess {
     public static var isSandboxed: Bool {
         return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
     }
 
-    /// Both spellings of ~/Downloads: the real one and the one inside the container.
     public static func downloadsRoots() -> [String] {
         var roots: [String] = []
         if let home = getpwuid(getuid())?.pointee.pw_dir {
@@ -41,7 +38,6 @@ public enum DownloadFolderAccess {
         return false
     }
 
-    /// A folder chosen before the sandbox (or without a bookmark) outside ~/Downloads cannot be written to.
     public static func needsReselection(_ settings: AutomaticMediaDownloadSettings, sandboxed: Bool = DownloadFolderAccess.isSandboxed, roots: [String] = DownloadFolderAccess.downloadsRoots()) -> Bool {
         if !sandboxed || settings.downloadFolderBookmark != nil {
             return false
@@ -53,7 +49,6 @@ public enum DownloadFolderAccess {
         return try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
-    /// Runs `body` with access to the download folder. `refreshed` gets new bookmark data when the stored one went stale.
     public static func withAccess<T>(_ settings: AutomaticMediaDownloadSettings, refreshed: ((Data) -> Void)? = nil, _ body: () -> T) -> T {
         guard let bookmark = settings.downloadFolderBookmark else {
             return body()
@@ -74,7 +69,6 @@ public enum DownloadFolderAccess {
         return body()
     }
 
-    /// Resets an unusable folder to the default. Returns true when it did, so the caller can tell the user once.
     public static func resetUnusableFolder(postbox: Postbox) -> Signal<Bool, NoError> {
         let didReset = Atomic<Bool>(value: false)
         return updateMediaDownloadSettingsInteractively(postbox: postbox, { current -> AutomaticMediaDownloadSettings in
@@ -87,7 +81,6 @@ public enum DownloadFolderAccess {
         |> map { _ in didReset.with { $0 } }
     }
 
-    /// Stores a refreshed bookmark when the folder is still the one it was made for.
     public static func storeRefreshed(_ data: Data, forFolder folder: String, postbox: Postbox) {
         _ = updateMediaDownloadSettingsInteractively(postbox: postbox, { current -> AutomaticMediaDownloadSettings in
             if current.downloadFolder == folder {

@@ -15,13 +15,17 @@ final class DeveloperFlowTests: XCTestCase {
     func testEveryRowCallsTheDeveloperLibrary() throws {
         let source = try source()
         let libraries = LoomTelegramLibraries.registry()
-        var settings: [String: Value] = ["ready": .bool(true), "logs": .bool(false), "animateInputEmoji": .bool(false), "nativeGraphicContext": .bool(false), "remoteVideo": .bool(true), "remoteAudio": .bool(true), "compactMemory": .bool(true), "debugWebApp": .bool(false), "network": .bool(false), "engine": .string("mtProtoKit"), "activeEngine": .string("mtProtoKit"), "downloads": .bool(false), "showPeerId": .bool(false), "newsSkipReadHistory": .bool(false), "accessibilityTree": .bool(true), "newsFeed": .bool(true), "debug": .bool(true)]
+        var settings: [String: Value] = ["ready": .bool(true), "logs": .bool(false), "animateInputEmoji": .bool(false), "nativeGraphicContext": .bool(false), "remoteVideo": .bool(true), "remoteAudio": .bool(true), "compactMemory": .bool(true), "debugWebApp": .bool(false), "network": .bool(false), "engine": .string("mtProtoKit"), "activeEngine": .string("mtProtoKit"), "downloads": .bool(false), "showPeerId": .bool(false), "newsSkipReadHistory": .bool(false), "accessibilityTree": .bool(true), "newsFeed": .bool(true), "debug": .bool(true), "loomTools": .bool(false), "loomMockups": .bool(false), "loomOverrides": .bool(false), "loomPermissions": .bool(false), "inspectorAvailable": .bool(false), "inspector": .bool(false), "inspectorInput": .bool(false), "loomUpdates": .string("")]
         var push: ((Value) -> Void)?
         var calls: [String] = []
         var menus: [[String]] = []
         libraries.implementSource("developer.settings") { _, _, update in
             push = update
             update(.record(settings))
+            return {}
+        }
+        libraries.implementSource("nanogramOptions.debug") { _, _, update in
+            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false), "logs": .list([])]))
             return {}
         }
         libraries.implementAction("developer.set") { args, _ in
@@ -93,6 +97,10 @@ final class DeveloperFlowTests: XCTestCase {
         let source = try source()
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("developer.settings") { _, _, _ in {} }
+        libraries.implementSource("nanogramOptions.debug") { _, _, update in
+            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false), "logs": .list([])]))
+            return {}
+        }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: doc, libraries: libraries, trust: .app)
         runtime.activateSources()

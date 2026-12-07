@@ -5,7 +5,7 @@ import AuthUI
 import SwiftSignalKit
 #if APP_STORE
 import TelegramUtils
-#else
+#elseif !NANOGRAM_MAS
 import Sparkle
 #endif
 
@@ -38,6 +38,8 @@ func installAuthUIHooks() {
         #if APP_STORE
         guard sharedContext is SharedAccountContext else { return nil }
         return makeStoreAuthUpdateContext()
+        #elseif NANOGRAM_MAS
+        return nil
         #else
         guard let context = sharedContext as? SharedAccountContext else { return nil }
         let status = appUpdateStateSignal |> map { state -> AuthUpdateLoomLibrary.Phase in

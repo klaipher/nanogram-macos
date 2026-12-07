@@ -13,7 +13,7 @@ typedef struct TinylidModel TinylidModel;
 uint32_t tinyasr_version(void);
 tinyasr_models *tinyasr_load(const uint8_t *, size_t, const uint8_t *, size_t, char *, size_t);
 void tinyasr_free(tinyasr_models *);
-tinyasr_session *tinyasr_session_new(const tinyasr_models *, const char *, const char *, double (*)(void), uint32_t);
+tinyasr_session *tinyasr_session_new(const tinyasr_models *, const char *, const char *, double (*)(void), uint32_t, int);
 const char *tinyasr_session_push(tinyasr_session *, const float *, size_t);
 const char *tinyasr_session_finish(tinyasr_session *);
 void tinyasr_session_free(tinyasr_session *);

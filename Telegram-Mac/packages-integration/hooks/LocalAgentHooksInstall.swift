@@ -215,7 +215,7 @@ func installLocalAgentHooks() {
         activateApp()
         context.window.makeKeyAndOrderFront(nil)
     }
-    #if !APP_STORE
+    #if !APP_STORE && !NANOGRAM_MAS
     hooks.newsAccess = { context in
         switch newsFeedAvailability(appConfiguration: context.appConfiguration, isPremium: context.isPremium) {
         case .available:

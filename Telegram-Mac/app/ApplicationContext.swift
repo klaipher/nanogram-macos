@@ -1040,7 +1040,11 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
             }
             return .complete()
         } |> deliverOnMainQueue).start(next: { suggestionInfo, storedCode in
-            if suggestionInfo.availableLocalizations.count >= 2, let controller = LoomScreens.modal("settings.language.suggestion", context: context, native: ["suggestionInfo": suggestionInfo]) {
+            var suggestionNative: [String: Any] = ["suggestionInfo": suggestionInfo]
+            if let storedCode, !storedCode.isEmpty {
+                suggestionNative["storedLanguageCode"] = storedCode
+            }
+            if suggestionInfo.availableLocalizations.count >= 2, let controller = LoomScreens.modal("settings.language.suggestion", context: context, native: suggestionNative) {
                 let seenCode = storedCode.flatMap { $0.isEmpty ? nil : $0 } ?? suggestionInfo.languageCode
                 _ = context.engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: seenCode).start()
                 showModal(with: controller, for: window)

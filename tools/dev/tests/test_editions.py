@@ -272,12 +272,14 @@ class MasWalletGateTests(unittest.TestCase):
                                 "StarsUI/Sources/StarsUI/StarsHooks.swift",
                                 "PasscodeUI/Sources/PasscodeUI/PasscodeCredentialHooks.swift")
     WALLET_HOOK_SITES = {
-        "PeerInfoUI/Sources/PeerInfoUI/PeerInfoHeadItem.swift":
+        "PeerInfoUI/Sources/PeerInfoUI/PeerInfoProfileHeader.swift":
             "if #available(macOS 10.15, *), PeerInfoUIHooks.shared.walletIsAvailable(item.context.appConfiguration), ",
-        "StarsUI/Sources/StarsUI/Star_ListScreen.swift":
+        "StarsUI/Sources/StarsUI/Star_ListScreenLoomLibrary.swift":
             "let walletWithdrawalAvailable = isPersonalTon && StarsHooks.shared.walletIsAvailable(context.appConfiguration)",
-        "PasscodeUI/Sources/PasscodeUI/PasscodeSettingsViewController.swift":
+        "PasscodeUI/Sources/PasscodeUI/PasscodeSettingsLoomLibrary.swift":
             "let walletAvailable = PasscodeCredentialHooks.shared.walletIsAvailable(context.appConfiguration)",
+        "WalletUI/Sources/WalletUI/WalletPeerBalanceLoomLibrary.swift":
+            "let walletAvailable = environment.walletIsAvailable(context.appConfiguration)",
     }
 
     def ungated_wallet_flag_reads(self):
@@ -322,6 +324,10 @@ class MasWalletGateTests(unittest.TestCase):
             self.assertIn(self.WALLET_HOOK_DEFAULT, (self.PACKAGES / path).read_text(), path)
         for path, call in self.WALLET_HOOK_SITES.items():
             self.assertIn(call, (self.PACKAGES / path).read_text(), path)
+        environment = (self.PACKAGES / "WalletUI/Sources/WalletUI/WalletUIEnvironment.swift").read_text()
+        self.assertIn("public func walletIsAvailable(_ appConfiguration: AppConfiguration) -> Bool { false }", environment)
+        bridge = (self.APP / "packages-integration" / "bridges" / "WalletUIIntegration.swift").read_text()
+        self.assertIn("editionWalletIsAvailable(appConfiguration)", bridge)
 
 
 class ContainerMigrationTests(unittest.TestCase):

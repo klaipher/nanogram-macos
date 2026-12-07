@@ -1,6 +1,16 @@
 {
   "height": 430,
   "libraries": {
+    "nanogramOptions.debug": {
+      "value": {
+        "ready": false,
+        "sections": [],
+        "reset": false,
+        "widgets": false,
+        "widgetsOn": false,
+        "logs": []
+      }
+    },
     "developer.settings": {
       "value": {
         "ready": true,

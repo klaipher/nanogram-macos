@@ -422,9 +422,6 @@ extension ChatControllerView {
         return tableRect
     }
 
-    private var centeredHeader = CenteredChatHeader.isEnabled
-    private var centeredHeaderObservation: AnyObject?
-
     private func currentHeaderHeight(for width: CGFloat) -> CGFloat {
         guard !centeredHeader else {
             return header.state.height
@@ -1304,6 +1301,8 @@ public class ChatControllerView : View, ChatInputDelegate {
 
     let inputContextHelper:InputContextHelper
     let bubblesView: ChatHeaderBubblesView
+    private var centeredHeader = CenteredChatHeader.isEnabled
+    private var centeredHeaderObservation: AnyObject?
     var state:ChatControllerViewState = .visible
     var searchInteractions:ChatSearchInteractions!
     let scroller:ChatNavigationScroller

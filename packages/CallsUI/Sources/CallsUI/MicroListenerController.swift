@@ -31,8 +31,8 @@ private final class MicroListenerContextObject {
     
     private var stack:[Float] = [] {
         didSet {
-            if stack.count >= 70, onSpeaking != nil {
-                onSpeaking?(stack.last!)
+            if stack.count >= 70, let last = stack.last, onSpeaking != nil {
+                onSpeaking?(last)
                 onSpeaking = nil
                 pause()
             }

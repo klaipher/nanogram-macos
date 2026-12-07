@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Sync 13.4.0 review fixes by area** (2026-12-07, not built). Setup: `tools/agent-harness` gitlink (TelegramMessenger/Dictator) and its `.gitmodules` entry added, upstream `.mcp.json` removed, `tools/dev/nanogram/frameworks.py` runs tinyasr when `configure_frameworks.sh` does not, `libraryVersion` 7, dangling libopus/webrtc/openssl paths dropped. App target: no upstream-deleted `terminated` flag, Share-from-timestamp registered, translate modals take `AccountContext` safely, `TelegramShare/icon.icns` kept for the dmg tooling, store-edition gates (`NANOGRAM_MAS`) on the Loom developer bridge and gift resale. l10n: `tools/l10n gen --check` tolerates targets without keys, 12 app-naming keys in `BrandingKeys`. Calls: seven upstream-deleted legacy files removed, built-in microphone row, Low Power Mode backdrop flag, DRED settings use upstream's resolver. Chat: sixteen upstream-deleted legacy files removed, header capsule animates again, video-message renderer prewarm back. Settings and chat list: animate-input-emoji and native-graphics settings restored, notification-topics list drops removed topics, chat list re-ported onto the prepare queue and visibility gate. UI kit: `CGWindowListCreateImage` through a `dlsym` wrapper in `LoomAppKit`, glass ghost placement under Reduce Transparency, twenty stale legacy files and tests removed. Media: Live Text accessor and recorder force unwraps removed. Payments: six upstream-deleted files removed. Widgets and AI: widget switch checked before compiling AI widgets, copy restriction honoured in translate. Open owner questions are listed in the sync report; fork pins (tgcalls, webrtc, widget-sandbox, core tinyasr 7) are still pending.
+- **13.4.0 new-module review fixes** (2026-12-07). Loom: run-time updater, demo download and plugin bubble paths gated off under NANOGRAM; store edition drops Loom Developer, bridge and MCP entry and the Sparkle update hook; `nanogramOptions` is sensitive and more screens are locked for the assistant; plugin network follows the system proxy. Captions: `SpeechNative.h` takes tinyasr 7's `low_cpu` argument; 1:1 call captions suspend when the call window is hidden. Guard tests in `tools/dev/tests/test_loom_gates.py` and `test_on_device_speech_shared.py`.
+
+- **Peer, share, widgets and agent features ported onto 13.4.0 Loom** (2026-12-07). Where: bot profile widget follows the message-widgets switch (`PeerInfoUI`), admins-subscription release fix in `PeerMediaDeleteMessages.swift` and `ChannelEventLogLoomLibrary`, forward options and Start at in `ShareObjects.swift` and `ShareModalLoomLibrary.swift`, send with timer in `PreviewSenderLoomLibrary.swift`. The AI assistant's Loom widget compile and install now honor the message-widgets switch (`AIAssistantChatContents`), and a copy-protected message's translation can no longer be copied from the primary button (`TranslateLoomLibrary`, `translate.modal.loom`). Legacy controllers replaced by Loom libraries were dropped.
+
 - **Merged Telegram for macOS 13.4.0 (8e79bed4)** (2026-12-07; owner rule: always take upstream, port our changes on
   top). The UI is now Loom (`packages/Loom`, taken as part of Telegram's GPL-2.0 release); our features and fixes are
   carried into the Loom documents and libraries. Localization uses the generated `L.<target>` accessors from
@@ -11,17 +16,21 @@ Nanogram for macOS releases, newest first.
   run-time Nanogram branding. Live captions in calls ship (on-device, off by default, own XPC service) with tinyasr
   library 7 from the shared fork; Opus DRED weights stay built in (upstream's download is replaced). Nanogram never
   downloads Loom screens or plugins; AppStoreUpdateCheck stays off in the direct edition. Upstream's `.mcp.json` is not
-  added (owner decides). Details: NANOGRAM-CHANGES.md "Merge of Telegram for macOS 13.4.0". Commit: the merge commit
-  of nanogram/upstream-13.4.0.
+  added (owner decides; removed from the integration commit). Details: NANOGRAM-CHANGES.md "Merge of Telegram for macOS 13.4.0". Commit: 24e91c9c
+  (merge commit of nanogram/upstream-13.4.0).
   Conflicts by area: build scripts and `.gitmodules` (ours for libopus, webrtc and BoringSSL builds; upstream's new
   sync-source, time-step and lean-sync structure; tinyasr built from the core's `third-party/tinyasr`; `submodules/tg_owt`,
-  `submodules/tinyasr` and `tools/agent-harness` gitlinks dropped, `packages/Loom` added over https); app shell and hooks
+  `submodules/tinyasr` gitlink dropped, `tools/agent-harness` kept as upstream's submodule 3fab3e72 with its `.gitmodules` entry, `packages/Loom` added over https); app shell and hooks
   (upstream base, our security guards re-applied: `MessageWidgetsSwitch`, `StorePurchasePolicy`, wallet gate,
   Lockdown, `WindowSaver` secure coding); calls (upstream Loom surfaces with our DRED, trial forwarding, voice
   recorder engine and power policy ported on top); chat, chat list, settings, gallery, media, stars, wallet, share,
   news and widgets (upstream Loom replacements; each Nanogram fix carried into the Loom libraries and documents).
-  Dropped with the legacy code they optimised (per bucket reports): table-pipeline chat list perf work, sticky date
-  headers, legacy chat title bar and glass chrome reuse on deleted views, Telegram login icons in the share extension.
+  Dropped with the legacy code they optimised (per bucket reports): the calls 30-60 Hz hints on the deleted CallsUI, GroupCallScreenUI and PeerCallStatusView views, the legacy NSVisualEffectView call video backdrop, the dead `rtc_servers` code (no behaviour change), the chat list table-pipeline row diffing (the Loom list replaces it; the hidden-window gate with catch-up, the user-initiated prepare queue and the launch-trace ends were re-ported onto the Loom pipeline), sticky date
+  headers (owner question: feature or performance), legacy chat title bar and glass chrome reuse on deleted views, Telegram login icons in the share extension (owner question: branding).
+  Also dropped (owner to confirm): the settings-pane prewarm (`PrewarmedSlot<GeneralSettingsViewController>` in MainViewController),
+  upstream's Dictator harness crash card and the Telegram crash-bot send path in ChatListUIHooksInstall (Nanogram keeps its own
+  crash card on NanogramLogExport, for branding and crash-report privacy); DockControl keeps the bundled NanogramAppIcon instead of
+  upstream's server icon list.
   Pins kept ours for now: telegram-ios 97b98c46, tgcalls 73eaf859, twidget 724c7f42, widget-sandbox 204de742, nova
   a0d05eaa. Pending: tgcalls 55fad0c0, webrtc tg_owt 33fb26b6 commits, widget-sandbox d010eb0c and the core with
   tinyasr library 7 must land in the klaipher forks first; `tools/l10n gen` and the `strings()` to `L.<target>`
@@ -329,7 +338,7 @@ round (`AccountManagerSetup` `ScopeMigration`, `ShareFixtureApiEnvironment.prefi
     next call), stored directly in the `CallsRemoteSoftwareVideo` user default the client reads (Reset to Defaults
     removes it): `CallSystemDebugOptions.sandboxedVideo` and a new `NanogramDebugOption.storedUnder(_:)`/`defaultsKey`,
     with which `NanogramDebugSettings.storageKey` uses a raw key instead of `nanogram.debug.<id>`. The DEBUG developer
-    row "Sandbox Call Audio (next call)" shows off when unset (`DeveloperViewController.swift`).
+    row "Sandbox Call Audio (next call)" shows off when unset (`DeveloperLoomLibrary.swift`).
   - Docs: `docs/security/calls-isolation.md` (service id, switches, "Nanogram stage 1", the VP8 QP header parse that
     stays in the app, the current lab tests); `docs/STATE_MACHINES.md` "Sandboxed call media" (service id, defaults,
     QP parse, the engines that wrap the factory: InstanceV2Impl, InstanceV2ReferenceImpl, GroupInstanceCustomImpl).

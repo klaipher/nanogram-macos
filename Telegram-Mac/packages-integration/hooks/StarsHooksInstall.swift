@@ -49,7 +49,7 @@ func installStarsUIHooks() {
     hooks.forceSendStarReactions = { context in
         context.reactions.forceSendStarReactions?()
     }
-    #if APP_STORE
+    #if APP_STORE || NANOGRAM_MAS
     hooks.restrictGiftResaleToStars = true
     #endif
     hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)

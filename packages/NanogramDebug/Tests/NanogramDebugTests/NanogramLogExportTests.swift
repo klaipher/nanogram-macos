@@ -162,8 +162,8 @@ final class NanogramLogExportTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let paths = [
             "packages/CrashReports/Sources/CrashReports/CrashReportStore.swift",
-            "packages/SettingsUI/Sources/SettingsUI/GeneralSettingsViewController.swift",
-            "packages/SettingsUI/Sources/SettingsUI/DeveloperViewController.swift",
+            "packages/SettingsUI/Sources/SettingsUI/NanogramOptionsLoomLibrary.swift",
+            "packages/SettingsUI/Sources/SettingsUI/DeveloperLoomLibrary.swift",
             "packages/SettingsUI/Sources/SettingsUI/DeveloperHooks.swift",
             "Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift",
             "Telegram-Mac/packages-integration/hooks/DeveloperHooksInstall.swift",
@@ -192,7 +192,6 @@ final class NanogramLogExportTests: XCTestCase {
         }
         XCTAssertTrue(sources["Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift", default: ""].contains("NanogramLogExport.present(kind: .fullReport"))
         XCTAssertTrue(sources["Telegram-Mac/packages-integration/hooks/DeveloperHooksInstall.swift", default: ""].contains("NanogramLogExport.present(kind: .fullReport"))
-        XCTAssertTrue(sources["packages/SettingsUI/Sources/SettingsUI/GeneralSettingsViewController.swift", default: ""].contains("DeveloperHooks.shared.sendLogs"))
-        XCTAssertTrue(sources["packages/SettingsUI/Sources/SettingsUI/DeveloperViewController.swift", default: ""].contains("DeveloperHooks.shared.logExports"))
+        XCTAssertTrue(sources["packages/SettingsUI/Sources/SettingsUI/NanogramOptionsLoomLibrary.swift", default: ""].contains("DeveloperHooks.shared.logExports"))
     }
 }

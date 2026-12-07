@@ -237,15 +237,13 @@ public class SVideoController: GenericViewController<SVideoView>, PictureInPictu
 
     private func activateMediaControls() {
         guard mediaControlsActive else { return }
-        // Runs inline on the main queue and hops to it otherwise, so the view access below is on main.
         Queue.mainQueue().async { [weak self] in
             guard let self, self.mediaControlsActive else { return }
-            nonisolated(unsafe) let controller = self
             MainActor.assumeIsolated {
-                controller.mediaControls.activate()
-                controller.mediaControls.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
-                if let status = controller.genericView.status {
-                    controller.mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
+                self.mediaControls.activate()
+                self.mediaControls.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
+                if let status = self.genericView.status {
+                    self.mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
                 }
             }
         }

@@ -55,13 +55,15 @@ enum NotificationTopicsLoomLibrary {
 
         libraries.implementSource("notificationTopics.state") { _, _, update in
             let disposable = combineLatest(queue: .mainQueue(), context.engine.peers.forumChannelTopicNotificationExceptions(id: peerId), changes.get()).start(next: { exceptions, _ in
-                holder.exceptions = exceptions
-                holder.loaded = true
+                if !holder.loaded {
+                    holder.exceptions = exceptions
+                    holder.loaded = true
+                }
                 let now = Int32(clamping: Int64(Date().timeIntervalSince1970))
                 update(.record([
                     "ready": .bool(true),
                     "title": .string(peer._asPeer().displayTitle),
-                    "exceptions": .list(exceptions.map { exception in
+                    "exceptions": .list(holder.exceptions.map { exception in
                         .record([
                             "id": .string(String(exception.threadId)),
                             "title": .string(exception.info.title),

@@ -3,7 +3,7 @@ import PackageDescription
 import Foundation
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../..").standardized.path
-let headers = ["core-xprojects/webrtc/build/src", "core-xprojects/webrtc/build/src/third_party/abseil-cpp", "core-xprojects/libopus/build/libopus/include/opus", "core-xprojects/libopus/build/libopus/webrtc"]
+let headers = ["core-xprojects/webrtc/build/src", "core-xprojects/webrtc/build/src/third_party/abseil-cpp", "core-xprojects/libopus/build/libopus/include/opus"]
 let webrtcDefines: KeyValuePairs<String, String> = [
     "WEBRTC_POSIX": "1",
     "WEBRTC_MAC": "1",

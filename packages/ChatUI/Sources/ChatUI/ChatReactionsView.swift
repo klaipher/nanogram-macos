@@ -1832,8 +1832,6 @@ final class ChatReactionsView : ChatLayerSceneView {
     
     public func update(with layout: ChatReactionsLayout, animated: Bool) {
         if ChatReactionsUpdatePlan.make(sameLayoutObject: self.currentLayout === layout, viewCount: self.views.count, reactionCount: layout.reactions.count) == .relayoutOnly {
-            // The row re-measures the same layout object in place on resize (rects change), so
-            // chips must still be re-framed.
             self.updateLayout(size: layout.size, transition: .immediate)
             return
         }

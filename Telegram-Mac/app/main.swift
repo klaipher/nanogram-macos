@@ -15,7 +15,7 @@ import SharedCore
 import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
-#if !APP_STORE
+#if !APP_STORE && !NANOGRAM_MAS
 import SettingsUI
 
 LoomDeveloperMCPLaunch.runIfRequested()

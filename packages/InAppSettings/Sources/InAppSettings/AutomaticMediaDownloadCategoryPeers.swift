@@ -133,7 +133,6 @@ public struct AutomaticMediaDownloadSettings: Codable, ValueEquatable {
     public let downloadFolder: String
     public let automaticSaveDownloadedFiles: Bool
     public let respectLowDataMode: Bool
-    /// Security-scoped bookmark of `downloadFolder`. A sandboxed app can write outside ~/Downloads only through it.
     public let downloadFolderBookmark: Data?
     private static let storedDefaultSettings: AutomaticMediaDownloadSettings = {
         let categories = AutomaticMediaDownloadCategories(photo: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: nil), video: AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 10 * 1024 * 1024), files: AutomaticMediaDownloadCategoryPeers(privateChats: false, groupChats: false, channels: false, fileSize: 10 * 1024 * 1024))

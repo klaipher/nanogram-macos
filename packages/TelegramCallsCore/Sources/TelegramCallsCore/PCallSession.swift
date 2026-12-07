@@ -230,7 +230,7 @@ func socksCallProxy(from proxy: ProxySettings) -> ProxyServerSettings? {
 }
 
 public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId, timeout timeoutSeconds: Double? = nil) -> Signal<PCallSession.InitialData, NoError> {
-    let settings = combineLatest(voiceCallSettings(accountManager), proxySettings(accountManager: accountManager)) |> take(1)
+    let settings = combineLatest(voiceCallSettings(accountManager), accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings }) |> take(1)
     let stored: Signal<(PreferencesView, Peer?), NoError> = combineLatest(
         account.postbox.preferencesView(keys: [PreferencesKeys.voipConfiguration, ApplicationSpecificPreferencesKeys.voipDerivedState]),
         account.postbox.transaction { transaction -> Peer? in
@@ -446,7 +446,7 @@ public class PCallSession {
         self.isOutgoing = isOutgoing
         self.incomingConferenceSource = incomingConferenceSource
         if isOutgoing {
-            PerformanceSignposts.beginPending(.callConnect)
+            NanogramSignposts.beginPending(.callConnect)
         }
         
         if let _ = incomingConferenceSource {
@@ -622,7 +622,7 @@ public class PCallSession {
     
     public func acceptCallSession() {
         CallDiagnostics.log("call \(self.internalId) answer requested")
-        PerformanceSignposts.beginPending(.callConnect)
+        NanogramSignposts.beginPending(.callConnect)
         let window = self.alertWindow
         requestMicroAccessDisposable.set((requestMicrophonePermission() |> deliverOnMainQueue).start(next: { [weak self] access in
             if access {
@@ -827,7 +827,7 @@ public class PCallSession {
                     CallDiagnostics.log("call \(self.internalId) the call context failed to start or lost its connection, dropping as disconnect")
                     self.callSessionManager.drop(internalId: self.internalId, reason: .disconnect, debugLog: .single(nil))
                 case .connected:
-                    PerformanceSignposts.endPending(.callConnect)
+                    NanogramSignposts.endPending(.callConnect)
                     let timestamp: Double
                     if let activeTimestamp = self.activeTimestamp {
                         timestamp = activeTimestamp

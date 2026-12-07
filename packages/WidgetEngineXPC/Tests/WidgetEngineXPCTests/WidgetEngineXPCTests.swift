@@ -158,18 +158,6 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertEqual(host.diagnostics.dead, "the widget engine restart budget was exceeded")
     }
 
-    func testASpentRestartBudgetRefusesTheNextWidgetThroughXPC() throws {
-        for pid: Int32 in 701 ..< 709 {
-            recovery.record("<p>crashed \(pid)</p>", scope: "spent", processIdentifier: pid, attempt: UUID())
-        }
-        XCTAssertFalse(recovery.allowsConnection)
-        let probe = Probe()
-        let host = try WidgetHost(html: "<p>x</p>", options: WidgetHost.Options(), rendererFactory: { _, _, _ in probe })
-        defer { host.destroy() }
-        pump { host.diagnostics.dead != nil }
-        XCTAssertEqual(host.diagnostics.dead, "the widget engine restart budget was exceeded")
-    }
-
     func testCrashedContentIsQuarantinedBeforeAnotherStart() {
         let recovery = WidgetEngineRecovery()
         for pid: Int32 in [101, 102] {

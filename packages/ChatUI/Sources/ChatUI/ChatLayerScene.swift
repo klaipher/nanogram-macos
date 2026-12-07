@@ -772,8 +772,6 @@ class ChatLayerSceneView: View {
         return (enclosingScrollView as? TableView)?.liveScrolling == true
     }
 
-    /// Every scene in the subtree of `view`, including `view` itself. Rows host nested scenes
-    /// (reactions, message text, floating avatar) that skip pointer events during a live scroll.
     static func scenes(in view: NSView) -> [ChatLayerSceneView] {
         var result: [ChatLayerSceneView] = []
         var stack: [NSView] = [view]

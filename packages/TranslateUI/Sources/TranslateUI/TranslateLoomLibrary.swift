@@ -910,6 +910,7 @@ enum TranslateLoomLibrary {
         }
 
         func copyTranslation() {
+            guard state.canCopy else { return }
             let presentation = capture().beginPresentation()
             defer { presentation.end() }
             if let text = state.translatedAttr(context: context) {

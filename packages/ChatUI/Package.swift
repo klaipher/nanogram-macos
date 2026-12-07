@@ -71,6 +71,7 @@ let deps: [(String, String)] = [
     ("StarsUI", "../StarsUI"),
     ("SystemPermissions", "../SystemPermissions"),
     ("Translate", "../Translate"),
+    ("TGVideoCameraMovie", "../TGVideoCameraMovie"),
     ("InlineMediaGrid", "../InlineMediaGrid"),
     ("RichTextEditorUI", "../RichTextEditorUI"),
     ("ArchiveUtils", "../ArchiveUtils"),

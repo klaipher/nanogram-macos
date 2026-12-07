@@ -225,7 +225,7 @@ final class ManagedAudioRecorderContext {
         self.pcmTap?.consume(Data(bytes: packet, count: count * 2))
         self.liveUploading?.fileDidChangedSize(false)
         let timestamp = CACurrentMediaTime()
-        if self.recordingStateUpdateTimestamp == nil || self.recordingStateUpdateTimestamp! + 0.1 < timestamp {
+        if self.recordingStateUpdateTimestamp.map({ $0 + 0.1 < timestamp }) ?? true {
             self.recordingStateUpdateTimestamp = timestamp
             self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
         }

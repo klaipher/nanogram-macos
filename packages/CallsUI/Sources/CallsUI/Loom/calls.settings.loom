@@ -76,8 +76,8 @@ SettingsScreen {
         SectionGap()
         Device(kind: "input", list: devices.input, selected: devices.selected.input, fallback: devices.defaultInput)
         SectionGap()
-        Card { SwitchRow(title: "Use the Mac's microphone with Bluetooth headphones", on: devices.builtInMic, id: "builtInMic") }
-        Footer(text: "When the microphone is Default and AirPods or other Bluetooth headphones are connected, calls, voice messages and video messages record from the Mac's microphone, so the headphones keep playing in high quality.")
+        Card { SwitchRow(title: l10n("CallSettings.BuiltInMicrophone.Title"), on: devices.builtInMic, id: "builtInMic") }
+        Footer(text: l10n("CallSettings.BuiltInMicrophone.Footer"))
         SectionGap()
         Header(text: l10n("VoiceChat.Settings.Output"))
         Card { SelectorRow(title: l10n("VoiceChat.Settings.Output.Device"), value: first(filterEq(devices.output, "id", devices.selected.output)).title ?? l10n("CallSettings.Device.Default"), id: "output") }

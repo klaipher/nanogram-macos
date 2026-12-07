@@ -121,7 +121,11 @@ private final class StartupAlertSession {
 
     func run(activates: Bool) -> Int {
         if activates {
-            NSApp.activate(ignoringOtherApps: true)
+            if #available(macOS 14.0, *) {
+                NSApp.activate()
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+            }
         }
         window.center()
         let response = NSApp.runModal(for: window)

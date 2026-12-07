@@ -1,5 +1,6 @@
 import Cocoa
 import FoundationUtils
+import NanogramRuntime
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -840,6 +841,13 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     private let loomShownList: Atomic<EngineChatList?> = Atomic(value: nil)
     private let first = Atomic(value:true)
     private let animated = Atomic(value: false)
+    private let chatListVisibility = ValuePromise<Bool>(true, ignoreRepeated: true)
+    private lazy var chatListVisibilityObserver = WindowVisibilityObserver(onChange: { [weak self] visible in
+        self?.chatListVisibility.set(visible)
+    })
+    private let chatListAppliedOnce = Atomic<Bool>(value: false)
+    private let chatListSkippedWhileHidden = Atomic<Bool>(value: false)
+    private let launchTraceEnded = Atomic<Bool>(value: false)
     private let downloadsDisposable = MetaDisposable()
     private let removalUndoDisposable = MetaDisposable()
     private let disposable = MetaDisposable()
@@ -886,6 +894,9 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         let groupId = self.mode.groupId
         let mode = self.mode
         let animated: Atomic<Bool> = self.animated
+        let chatListAppliedOnce = self.chatListAppliedOnce
+        let chatListSkippedWhileHidden = self.chatListSkippedWhileHidden
+        let chatListVisibility = self.chatListVisibility
         let animateGroupNextTransition = self.animateGroupNextTransition
         var scroll:TableScrollState? = nil
         var appliedLoomTopRequest: ChatListIndexRequest?
@@ -1186,7 +1197,12 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         
         
         let loomPreparation = loomRows?.preparation
-        let list: Signal<Void, NoError> = combineLatest(queue: prepareQueue, chatHistoryView, appearanceSignal, stateUpdater |> map(ChatListStateProjection.init) |> distinctUntilChanged, appNotificationSettings(accountManager: context.sharedContext.accountManager), additionalSettings(accountManager: context.sharedContext.accountManager), storyState, suspiciousSession, suggestions, birthdays, myBirthday, subState, appConfiguration, context.giftAuctionsManager.state, PendingChatRemovals.get(context).hiddenPeerIds) |> mapToQueue { [weak loomPreparation] value, appearance, state, inAppSettings, additionalSettings, storyState, suspiciousSession, suggestionsAndCrashReport, birthdays, myBirthday, missingBalanceState, appConfiguration, activeAuctions, pendingRemovals -> Signal<Void, NoError> in
+        let list: Signal<Void, NoError> = combineLatest(queue: chatListPrepareQueue, chatHistoryView, appearanceSignal, stateUpdater |> map(ChatListStateProjection.init) |> distinctUntilChanged, appNotificationSettings(accountManager: context.sharedContext.accountManager), additionalSettings(accountManager: context.sharedContext.accountManager), storyState, suspiciousSession, suggestions, birthdays, myBirthday, subState, appConfiguration, context.giftAuctionsManager.state, PendingChatRemovals.get(context).hiddenPeerIds, chatListVisibility.get()) |> mapToQueue { [weak loomPreparation] value, appearance, state, inAppSettings, additionalSettings, storyState, suspiciousSession, suggestionsAndCrashReport, birthdays, myBirthday, missingBalanceState, appConfiguration, activeAuctions, pendingRemovals, isVisible -> Signal<Void, NoError> in
+            if !HistoryVisibilityGate.shouldApply(visible: isVisible, isPlainGenericUpdate: !value.2 && !scrollUp.with { $0 }, hasScrollPosition: scroll != nil, appliedOnce: chatListAppliedOnce.with { $0 }) {
+                _ = chatListSkippedWhileHidden.swap(true)
+                return .complete()
+            }
+            let catchesUpAfterHidden = isVisible && chatListSkippedWhileHidden.swap(false)
             let (suggestions, crashReportCard, aiAssistant, aiChats) = suggestionsAndCrashReport
                                 
             let filterData = value.1
@@ -1401,6 +1417,9 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             
             
             var animated = animated.swap(true)
+            if catchesUpAfterHidden {
+                animated = false
+            }
                         
             if value.2 {
                 animated = false
@@ -1733,6 +1752,14 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
         }
         _ = loomShownList.swap(loomPreparedList.with { $0 })
         loomRows.flush()
+        _ = chatListAppliedOnce.swap(true)
+        if let shown = loomShownList.with({ $0 }), ChatListReadiness.isReady(isLoading: shown.isLoading, hasContent: !shown.items.isEmpty), !launchTraceEnded.swap(true) {
+            LaunchTrace.end(.chatListFirstData)
+            Queue.mainQueue().async {
+                LaunchTrace.end(.firstFrame)
+            }
+            LaunchUsableSignpost.endAfterNextCommit()
+        }
         self.readyOnce()
         self.updateVisibleMessageCounters()
         let needPreload = previousChatList.with { $0?.hasLater == false }
@@ -1746,7 +1773,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
             }
         }
         if self.isOnScreen {
-            context.account.viewTracker.chatListPreloadItems.set(.single(preloadItems) |> delay(0.2, queue: prepareQueue))
+            context.account.viewTracker.chatListPreloadItems.set(.single(preloadItems) |> delay(0.2, queue: chatListPrepareQueue))
         }
     }
 
@@ -1865,6 +1892,7 @@ public class ChatListController<Context: AccountContextProtocol> : PeersListCont
     }
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        chatListVisibilityObserver.window = genericView.window
         updateVisibleMessageCounters()
         visibleMessageCounters.appeared(in: genericView)
         
