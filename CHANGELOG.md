@@ -4,6 +4,14 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Sync 13.4.0: two tool tests that failed the pre-push gate** (2026-12-07). `test_tglint.OverflowTrapsStayOnTests`
+  found upstream's `unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))` on the
+  ChatHistoryPosition and ChatHistoryChanges targets of `packages/ChatHistoryPosition/Package.swift`; both are removed
+  (Release turns exclusivity checks off for every package through `SWIFT_ENFORCE_EXCLUSIVE_ACCESS=off`, M17, so Release
+  code is the same; Debug and `swift test` keep the checks as before). `test_versions.PinnedVersionsTests.test_ffmpeg`
+  failed only because the worktree's core checkout kept an untracked `ffmpeg-9.0.2` source folder from before the
+  FFmpeg 9.1 bump; the folder was deleted, nothing in the repository changed for it. Recorded in NANOGRAM-CHANGES.md
+  (Strictness and guardrails).
 - **Sync 13.4.0: two upstream package tests that failed the pre-push gate** (2026-12-07, test-only).
   - `LoomEmbeddedScreenTests.testOverrideTrustReloadRejectionAndUnsubscribe` (InputDataUI) failed in about 1 run in 5:
     the watcher still had 2 subscribers after `screen = nil`. A `leaks --traceTree` of the retained screen showed that

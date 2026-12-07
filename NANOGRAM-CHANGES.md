@@ -87,6 +87,11 @@ not re-verified against the code; correct them on the next change in that area.
 - What: `packages/Nanogram*` build in Swift 6 with warnings as errors; upstream code may only lower its warning count;
   `tg check` as pre-push gate (crash-risk lint on changed lines, warning baseline, package tests).
 - Where: `nanogram/warnings-baseline.json`, `tools/dev/lint/`, `tools/dev/tests/`.
+- Upstream 13.4.0's `packages/ChatHistoryPosition` turned runtime exclusivity checks off per target
+  (`unsafeFlags(["-enforce-exclusivity=unchecked"])` in Release on ChatHistoryPosition and ChatHistoryChanges); the
+  flags are removed because Release already turns the checks off for every package through
+  `SWIFT_ENFORCE_EXCLUSIVE_ACCESS=off` (M17, `release.py` settings, verified by `buildcheck --release`), and the trap
+  lint (`tglint.find_trap_removing_flags`) keeps such flags out of package manifests. Release behaviour is the same.
 
 ### Security hardening
 - What: sandboxed direct edition and hardened Sparkle updates, an isolated XPC sticker decoder (superseded by

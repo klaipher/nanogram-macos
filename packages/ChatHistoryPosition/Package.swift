@@ -16,16 +16,14 @@ var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(
         name: "ChatHistoryPosition",
-        path: "Sources/ChatHistoryPosition",
-        swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))]),
+        path: "Sources/ChatHistoryPosition"),
     .target(
         name: "ChatHistoryPositionLab",
         dependencies: ["ChatHistoryPosition"],
         path: "Sources/ChatHistoryPositionLab"),
     .target(
         name: "ChatHistoryChanges",
-        path: "Sources/ChatHistoryChanges",
-        swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))]),
+        path: "Sources/ChatHistoryChanges"),
     .testTarget(
         name: "ChatHistoryChangesTests",
         dependencies: ["ChatHistoryChanges"],
