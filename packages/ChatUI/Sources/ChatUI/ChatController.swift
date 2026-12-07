@@ -10433,7 +10433,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             if failure.opensStarsTopUp, let price = self.chatInteraction.presentation.sendPaidMessageStars {
                 context.starsContext.load(force: true)
                 if !hasModals(context.window) {
-                    FeatureNavigationHooks.shared.showStarsPurchaseWithContext(context, context.window, .stars, nil, price.value, self.chatInteraction.captureAnalyticsContext())
+                    AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, price.value, self.chatInteraction.captureAnalyticsContext()))
                 }
                 return
             }

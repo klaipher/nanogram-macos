@@ -227,3 +227,16 @@ class FindAppTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AppleBackDeploymentLibraryTests(unittest.TestCase):
+    def test_swift_compatibility_dylibs_in_frameworks_are_exempt(self):
+        app = Path("/tmp/Nanogram.app")
+        self.assertTrue(buildcheck.is_apple_back_deployment_library(app / "Contents/Frameworks/libswiftCompatibilitySpan.dylib", app))
+
+    def test_other_binaries_are_not_exempt(self):
+        app = Path("/tmp/Nanogram.app")
+        self.assertFalse(buildcheck.is_apple_back_deployment_library(app / "Contents/Frameworks/SharedCore.framework/SharedCore", app))
+        self.assertFalse(buildcheck.is_apple_back_deployment_library(app / "Contents/MacOS/libswiftCompatibilitySpan.dylib", app))
+        self.assertFalse(buildcheck.is_apple_back_deployment_library(app / "Contents/Frameworks/libOther.dylib", app))
+

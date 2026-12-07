@@ -8,6 +8,7 @@ import Postbox
 import Sparkle
 import CrashRecoveryUI
 import NanogramKit
+import TelegramUtils
 
 extension SUAppcastItem {
     var isCritical: Bool {

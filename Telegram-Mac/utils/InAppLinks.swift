@@ -1152,7 +1152,7 @@ private func executeConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         return LinkHygiene.isTelegramLink(inapp.link)
     }()
     if needsTelegramLinkConfirmation {
-        confirmExternalLink(window: window ?? mainWindow, information: L.inAppLinks.confirmOpenExternalNew(inapp.link), origin: InAppLinkOrigin(analyticsContext), success: {
+        confirmExternalLink(window: window ?? mainWindow, information: L.inAppLinks.confirmOpenExternalNew(inapp.link), origin: InAppLinkOrigin(analyticsContext), useLoomCaption: isExternal, success: {
             executeConfirmedLink(inapp, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext, telegramLinkConfirmed: true)
         }, cancel: {
             afterComplete(false)

@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class VisibilityGatedSignalTests: XCTestCase {
     func testThePollIsSubscribedOnlyWhileVisibleAndRestartsOnReveal() {

@@ -17,6 +17,7 @@ from pathlib import Path
 
 MIN_OS = "15.0"
 ALLOWED_ARCHS = ("arm64", "air64")
+APPLE_BACK_DEPLOYMENT_PREFIX = "libswiftCompatibility"
 COMPILERS = {"clang", "clang++", "swiftc", "swift-frontend", "metal", "ld"}
 CHECKED_ACTIONS = ("CompileC", "SwiftDriver", "SwiftCompile", "CompileMetalFile", "Ld")
 MACHO_MAGICS = {
@@ -205,6 +206,15 @@ def main_executable(app: Path) -> Path:
     return app / "Contents" / "MacOS" / name
 
 
+def is_apple_back_deployment_library(path: Path, app: Path) -> bool:
+    """Swift back-deployment runtime libraries Xcode copies prebuilt from the toolchain into Contents/Frameworks
+    (libswiftCompatibilitySpan.dylib since the 13.4.0 merge uses Span below macOS 26). Apple ships them universal and
+    no target setting can thin them, so the arm64-only rule does not apply to them."""
+    relative = Path(path).relative_to(Path(app))
+    return relative.parts[:2] == ("Contents", "Frameworks") and len(relative.parts) == 3 \
+        and relative.name.startswith(APPLE_BACK_DEPLOYMENT_PREFIX) and relative.suffix == ".dylib"
+
+
 def check_binary(app: Path, min_os: str = MIN_OS) -> list[str]:
     """Problems in a built .app: any Mach-O that is not arm64-only, a main binary not built for `min_os`,
     or a Metal shader shipped as source."""
@@ -221,6 +231,8 @@ def check_binary(app: Path, min_os: str = MIN_OS) -> list[str]:
             continue
         archs = _archs(path)
         if archs is None:
+            continue
+        if is_apple_back_deployment_library(path, app):
             continue
         if archs != ["arm64"]:
             problems.append(f"{path.relative_to(app.parent)}: architectures {' '.join(archs)} (want arm64)")

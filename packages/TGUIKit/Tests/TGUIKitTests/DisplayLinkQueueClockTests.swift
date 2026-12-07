@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import SwiftSignalKit
 @testable import TGUIKit
+@testable import LoomNative
 
 final class DisplayLinkQueueClockTests: XCTestCase {
     private func drain(_ queue: Queue) {

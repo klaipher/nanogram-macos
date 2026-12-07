@@ -2339,16 +2339,21 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     private func holdDatabaseQueuesUntilExit() {
-        let queues = [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue]
         let held = DispatchSemaphore(value: 0)
-        for queue in queues {
-            queue.async {
+        var holds = 1
+        Postbox.sharedQueue.async {
+            held.signal()
+            DispatchSemaphore(value: 0).wait()
+        }
+        if let accountManager = self.sharedApplicationContextValue?.sharedContext.accountManager {
+            holds += 1
+            _ = accountManager.transaction(ignoreDisabled: true, { _ -> Void in
                 held.signal()
                 DispatchSemaphore(value: 0).wait()
-            }
+            }).start()
         }
         let deadline = DispatchTime.now() + 2.0
-        for _ in queues {
+        for _ in 0 ..< holds {
             if held.wait(timeout: deadline) == .timedOut {
                 _exit(0)
             }

@@ -13,6 +13,7 @@ import ApiCredentials
 import NanogramLogExport
 import NanogramDebug
 import NanogramDebugUI
+import InputView
 
 let nanogramCrashReportStore = CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix)
 
@@ -218,9 +219,13 @@ func installNanogramLogExportHooks() {
             send.track(ids, context: context)
         })
         context.window.makeKeyAndOrderFront(nil)
-        showModal(with: ShareModalController(share, completion: { sent in
+        guard let modal = ShareModalController(share, completion: { sent in
             send.pickerClosed(sent: sent)
-        }), for: context.window)
+        }) else {
+            send.pickerClosed(sent: false)
+            return
+        }
+        showModal(with: modal, for: context.window)
     }, showProgress: { window in
         guard let window = window as? Window else {
             return {}

@@ -116,7 +116,7 @@ public final class AppMenu {
     }
     
     public var dismissOnPointerExit: Bool = false
-    private var pointerWatcher: Timer?
+    private var pointerWatcher: Foundation.Timer?
     private var scrollMonitor: Any?
     private var pointerAnchor: NSPoint?
 
@@ -146,7 +146,7 @@ public final class AppMenu {
         pointerAnchor = NSEvent.mouseLocation
         let startedAt = Date()
         var wasShown = false
-        pointerWatcher = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [self] _ in
+        pointerWatcher = Foundation.Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [self] _ in
             if menu.isShown {
                 wasShown = true
                 closeIfPointerOutside()

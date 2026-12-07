@@ -5,6 +5,8 @@ import TGUIKit
 import TelegramCore
 import NanogramRuntime
 import PrivateCallScreen
+import TelegramCallsCore
+import TelegramUtils
 
 // Main-thread confined: begin and end assert it, respond hops to the main queue.
 final class IncomingCallPresenter: @unchecked Sendable {
