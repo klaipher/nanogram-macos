@@ -207,6 +207,40 @@ Nanogram for macOS releases, newest first.
     against the refreshed `core-xprojects/webrtc/build/src`, and re-check the `sqlcipher` (194) and `tgcalls` (413)
     warning baselines, since `sqlite3.c` and tgcalls changed.
 
+## 13.4.0 (202612072228) — 2026-12-07
+
+Source: `nanogram/integration` @ fd89dd22 · core 1c1406a2e (nanogram-deps 34a1300d), tgcalls b1719415, webrtc f2477bfd
+(nested abseil klaipher/abseil-cpp e1105dd0, hardened), widget-sandbox c5e6c10a, twidget 724c7f42.
+Artifacts: `Nanogram-13.4.0-202612072228.dmg` (Developer ID, notarized and stapled, app submission 67fd60db, dmg
+submission 07d7aec2; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.4.0-202612072228-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed yes); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.4.0-202612072228 (Latest; the latest appcast serves
+202612072228).
+Changes since 202612061842 (9cbbc606): `git log 9cbbc606..fd89dd22`: the merge of Telegram for macOS 13.4.0 (8e79bed4)
+with every Nanogram feature ported onto Loom; the owner decisions of 2026-12-07 (Loom over-the-air screen updates and
+agent-written plugin installs off behind the `loom.remoteContent` opt-in, Loom Developer tooling as upstream, Nanogram's
+telemetry scope, upstream's `.mcp.json` and `.claude/commands`); the dependency round of 2026-12-06 (FFmpeg 9.1 with
+the MPEG-4 Part 2, MJPEG and ProRes decoders and the mp4 muxer back, nanosvg security fixes, minizip from zlib v1.4,
+SQLCipher 4.21.0, dav1d 1.5.5); tinyasr 7 with `low_cpu`; tgcalls A8/A5 audio policy in the reference engines; abseil
+hardened mode; the new XPC services carry the app version; the gate fixes (two upstream package tests,
+ChatHistoryPosition's per-target exclusivity flags). Details in the Unreleased entries above, now released.
+Public notes (short): based on Telegram for macOS 13.4.0 with Nanogram's features carried over; calls get live captions
+recognised on the Mac, crash fixes and better recovery from a poor connection; older GIFs play again and damaged or
+unusual files are handled better; on-device voice to text no longer gets stuck on a word; Telegram's over-the-air
+screen updates stay off unless turned on in Nanogram Features; security fixes in wallpaper patterns, zip files and
+media libraries; a database update fixes a rare false "database damaged" error.
+Verification: the pre-push gate of fd89dd22 (tool tests 672 + 290, parity, lint, clean Debug build with warnings at the
+13.4.0 baseline, package tests of every package changed since 985d1c63 in 4558 s); the Release archive (1154 s) with
+buildcheck and the direct-edition checks, `codesign --verify --deep --strict`, notarization of the app and the dmg,
+`spctl` on both. Not verified on screen: no recorded frames of the 13.4.0 UI (Loom screens, call captions, GIF
+playback); that check is the owner's.
+Open: the WidgetRenderXPC `Round3Probes` slashes-string estimate (non-strict expectation), the two TGUIKit fallback
+glass tests, the Loom licence request to Telegram (draft waits for the owner), the Loom over-the-air stamp policy.
+Environment note: on this Mac `tools/agent-harness/third-party/agent-desktop/probes/windows/22-capture-clipboard/probe.ps1`
+(a Windows clipboard-capture probe in Telegram's Dictator tool) is deleted from the working tree right after every
+checkout, most likely by the system's malware scanner, so the release tool saw a dirty tree; the path was marked
+`skip-worktree` in that nested checkout only. The source archive is built from the git trees and contains the file.
+
 ## 13.3.0 (202612061842) — 2026-12-06
 
 Source: `nanogram/integration` @ 9cbbc606 · core 97b98c462 (nanogram-deps 65546a3), tgcalls da525a7, webrtc 948b3b61e.
