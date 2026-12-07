@@ -363,4 +363,20 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
         XCTAssertNil(OpusDredWeightsLoader.weightsDocument(in: [self.model(id: 1, size: 512), self.model(id: 2, size: nil)], expected: expected))
         XCTAssertNil(OpusDredWeightsLoader.weightsDocument(in: [], expected: expected))
     }
+
+    func testWeightsProvidedByTheEngineAreAlwaysPresentAndNeverFetched() {
+        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, providedByEngine: true)
+        XCTAssertEqual(loader.inMemoryWeights(), Data())
+        XCTAssertEqual(loader.cachedWeights(), Data())
+        let fetched = Atomic<Bool>(value: false)
+        loader.prefetch(fetch: {
+            _ = fetched.swap(true)
+            return .single(nil)
+        })
+        let start = CallStart(loader, ManualFetch(), Deadline())
+        XCTAssertTrue(start.settled)
+        XCTAssertEqual(start.weights, Data())
+        XCTAssertFalse(fetched.with { $0 })
+        XCTAssertFalse(CallDredSettings.callStart(customParameters: nil, bridgeSupportsDred: true, inMemoryWeights: loader.inMemoryWeights()).prefetches)
+    }
 }

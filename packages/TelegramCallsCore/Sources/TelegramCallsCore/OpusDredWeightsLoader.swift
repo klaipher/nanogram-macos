@@ -15,6 +15,7 @@ final class OpusDredWeightsLoader {
 
     private let directory: URL
     private let expected: Expected
+    private let providedByEngine: Bool
 
     private let lock = NSLock()
     private var weights: Data?
@@ -26,9 +27,10 @@ final class OpusDredWeightsLoader {
     private let readFile: (URL) -> Data?
     private let runInBackground: (@escaping () -> Void) -> Void
 
-    init(directory: URL, expected: Expected, log: @escaping (String) -> Void = { _ in }, readFile: @escaping (URL) -> Data? = { try? Data(contentsOf: $0, options: .alwaysMapped) }, runInBackground: @escaping (@escaping () -> Void) -> Void = { Queue.concurrentDefaultQueue().async($0) }) {
+    init(directory: URL, expected: Expected, providedByEngine: Bool = false, log: @escaping (String) -> Void = { _ in }, readFile: @escaping (URL) -> Data? = { try? Data(contentsOf: $0, options: .alwaysMapped) }, runInBackground: @escaping (@escaping () -> Void) -> Void = { Queue.concurrentDefaultQueue().async($0) }) {
         self.directory = directory
         self.expected = expected
+        self.providedByEngine = providedByEngine
         self.log = log
         self.readFile = readFile
         self.runInBackground = runInBackground
@@ -53,7 +55,12 @@ final class OpusDredWeightsLoader {
         return OpusDredWeightsLoader.sha256Hex(data) == self.expected.sha256
     }
 
+    static let engineProvidedWeights = Data()
+
     func inMemoryWeights() -> Data? {
+        if self.providedByEngine {
+            return OpusDredWeightsLoader.engineProvidedWeights
+        }
         self.lock.lock()
         defer {
             self.lock.unlock()
@@ -62,6 +69,9 @@ final class OpusDredWeightsLoader {
     }
 
     func cachedWeights() -> Data? {
+        if self.providedByEngine {
+            return OpusDredWeightsLoader.engineProvidedWeights
+        }
         self.lock.lock()
         let known = self.weights
         let diskHasNoWeights = self.diskHasNoWeights
@@ -222,7 +232,7 @@ extension OpusDredWeightsLoader {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? directory.setResourceValues(values)
-        return OpusDredWeightsLoader(directory: directory, expected: .opus161, log: { Logger.shared.log("OpusDred", $0) })
+        return OpusDredWeightsLoader(directory: directory, expected: .opus161, providedByEngine: true, log: { Logger.shared.log("OpusDred", $0) })
     }()
 
     static func voipModelsFetch(engine: TelegramEngine, expected: Expected = .opus161) -> () -> Signal<Data?, NoError> {

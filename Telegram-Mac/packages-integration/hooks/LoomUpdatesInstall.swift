@@ -12,6 +12,10 @@ import TelegramCore
 
 private let loomUpdatesChannel = "loom_macos"
 
+#if NANOGRAM
+private let telegramLoomUpdatesPublicKey = "1kFPVqhl5OcffO9FgaRP375S+5Lqr6T0mIcXla57QGA="
+#endif
+
 private final class TelegramLoomUpdateChannel: LoomUpdateChannel {
     private let username: String
 
@@ -121,7 +125,7 @@ private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Confi
     var abi = info["TGLoomABI"] as? String
     var build = info["CFBundleVersion"] as? String
     #if NANOGRAM
-    var key: String? = SignedUpdateFeed.productionPublicKey
+    var key: String? = telegramLoomUpdatesPublicKey
     #else
     var key = info["SUPublicEDKey"] as? String
     #endif

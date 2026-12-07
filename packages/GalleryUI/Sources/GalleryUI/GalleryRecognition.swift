@@ -25,6 +25,7 @@ import ObjcUtils
 
 public final class GalleryRecognition {
     private static var cleanedPostboxes = Set<String>()
+    private static let dwell: Double = 1.0
 
     private let item: MGalleryPhotoItem
     private let disposable = MetaDisposable()
@@ -63,7 +64,8 @@ public final class GalleryRecognition {
                     switch image.value {
                     case let .image(image, _):
                         if let cgImage = image?._cgImage {
-                            return TextRecognizing.recognize(cgImage, postbox: nil, stableId: nil) |> map(Optional.init)
+                            let wait: Signal<TextRecognizing.Result?, TextRecognizing.Error> = Signal<TextRecognizing.Result?, TextRecognizing.Error>.complete() |> delay(GalleryRecognition.dwell, queue: Queue.concurrentDefaultQueue())
+                            return wait |> then(TextRecognizing.recognize(cgImage, postbox: nil, stableId: nil) |> map(Optional.init))
                         } else {
                             return .single(nil)
                         }
@@ -84,10 +86,10 @@ public final class GalleryRecognition {
                 self?.isFullImageLoaded = true
             }))
             
-            selectorView.openBarcode = { [weak self] barcode in
+            selectorView?.openBarcode = { [weak self] barcode in
                 self?.open(barcode)
             }
-            selectorView.barcodeMenu = { [weak self] barcode in
+            selectorView?.barcodeMenu = { [weak self] barcode in
                 return self?.menu(for: barcode)
             }
         }
@@ -166,7 +168,7 @@ public final class GalleryRecognition {
     
     @available(macOS 14.0, *)
     private func liftSubject(at windowPoint: NSPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
-        let point = windowPoint.flatMap { selectorView.normalizedPoint(fromWindow: $0) }
+        let point = windowPoint.flatMap { self.selectorView?.normalizedPoint(fromWindow: $0) }
         let signal = item.image.get()
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
@@ -187,7 +189,7 @@ public final class GalleryRecognition {
                 return
             }
             if let subject {
-                self.selectorView.showLiftedSubject(subject.image, rect: subject.rect, completion: {
+                self.selectorView?.showLiftedSubject(subject.image, rect: subject.rect, completion: {
                     completion(subject)
                 })
             } else if let window = self.view.window as? Window {
@@ -355,7 +357,7 @@ public final class GalleryRecognition {
         self.result = result as AnyObject?
         self.translation = translate as AnyObject?
         
-        self.selectorView.set(result, translate: translate)
+        self.selectorView?.set(result, translate: translate)
         
         if translate == nil {
             self.translateDisposable.set(nil)
@@ -363,13 +365,13 @@ public final class GalleryRecognition {
     }
     
     @available(macOS 10.15, *)
-    private var selectorView: TextRecognizing.ImageTextSelector {
-        return self.view as! TextRecognizing.ImageTextSelector
+    private var selectorView: TextRecognizing.ImageTextSelector? {
+        return self.view as? TextRecognizing.ImageTextSelector
     }
     
     public var hasRecognition: Bool {
         if #available(macOS 10.15, *) {
-            return self.selectorView.result != nil
+            return self.selectorView?.result != nil
         } else {
             return false
         }
@@ -377,27 +379,27 @@ public final class GalleryRecognition {
     }
     public var hasSelectedText: Bool {
         if #available(macOS 10.15, *) {
-            return self.selectorView.hasSelectedText
+            return self.selectorView?.hasSelectedText ?? false
         } else {
             return false
         }
     }
     public func cancelSelection() {
         if #available(macOS 10.15, *) {
-            self.selectorView.cancelSelection()
+            self.selectorView?.cancelSelection()
         }
     }
     
     public func copySelectedText() -> Bool {
         if #available(macOS 10.15, *) {
-            return self.selectorView.copySelectedText()
+            return self.selectorView?.copySelectedText() ?? false
         } else {
             return false
         }
     }
     public var selectedText: String? {
         if #available(macOS 10.15, *) {
-            return self.selectorView.selectedText
+            return self.selectorView?.selectedText
         } else {
             return nil
         }

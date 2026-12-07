@@ -29,11 +29,4 @@ struct GroupCallDredSettings: Equatable {
     var needsWeights: Bool {
         return self.fixedPacketLossPercent > 0 || self.receiveEnabled
     }
-
-    func logLine(serverLoss: Any?, bridgeSupportsDred: Bool) -> String {
-        let send = self.fixedPacketLossPercent > 0 ? "\(self.fixedPacketLossPercent)%" : "off"
-        let receive = self.receiveEnabled ? "on" : "off"
-        let server = serverLoss.flatMap { "\($0)" } ?? "absent"
-        return "Opus DRED: send \(send), receive \(receive) (server group_call_dred_loss: \(server), weights: built in\(bridgeSupportsDred ? "" : ", not in this build"))"
-    }
 }

@@ -73,7 +73,7 @@ public enum DictatorAssetSignature {
     static let productionPublicKey = "1kFPVqhl5OcffO9FgaRP375S+5Lqr6T0mIcXla57QGA="
 
     public static var publicKey: Data? {
-        let text = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? productionPublicKey
+        let text = Bundle.main.object(forInfoDictionaryKey: "TGDictatorAssetPublicKey") as? String ?? productionPublicKey
         guard let key = Data(base64Encoded: text), key.count == 32 else {
             return nil
         }

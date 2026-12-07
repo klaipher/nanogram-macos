@@ -1,81 +1,82 @@
 import XCTest
-import TelegramVoip
+import TelegramCore
 @testable import TelegramCallsCore
 
 final class GroupCallDredSettingsTests: XCTestCase {
-    private func resolve(_ data: [String: Any]?) -> GroupCallDredSettings {
+    private func resolve(_ data: JSON?) -> GroupCallDredSettings {
         return GroupCallDredSettings.resolve(
             lossValue: data?[GroupCallDredSettings.lossAppConfigurationKey],
             receiveKillswitchValue: data?[GroupCallDredSettings.receiveKillswitchAppConfigurationKey]
         )
     }
 
-    func testKeysAreUpstreams() {
-        XCTAssertEqual(GroupCallDredSettings.lossAppConfigurationKey, "group_call_dred_loss")
-        XCTAssertEqual(GroupCallDredSettings.receiveKillswitchAppConfigurationKey, "ios_killswitch_disable_group_call_dred_receive")
-        XCTAssertEqual(GroupCallDredSettings.defaultFixedPacketLossPercent, 25)
+    private func loss(_ value: JSON) -> Int32 {
+        return resolve(.dictionary(["group_call_dred_loss": value])).fixedPacketLossPercent
     }
 
-    func testNoConfigurationSendsTheDefaultAndReceives() {
+    private func receives(_ value: JSON) -> Bool {
+        return resolve(.dictionary(["ios_killswitch_disable_group_call_dred_receive": value])).receiveEnabled
+    }
+
+    func testNoConfigurationSendsTwentyFivePercentAndReceives() {
         XCTAssertEqual(resolve(nil), GroupCallDredSettings(fixedPacketLossPercent: 25, receiveEnabled: true))
-        XCTAssertEqual(resolve([:]), GroupCallDredSettings(fixedPacketLossPercent: 25, receiveEnabled: true))
+        XCTAssertEqual(resolve(.dictionary([:])), GroupCallDredSettings(fixedPacketLossPercent: 25, receiveEnabled: true))
+        XCTAssertEqual(resolve(.dictionary(["voice_chat_send_bitrate": .number(32.0)])), GroupCallDredSettings(fixedPacketLossPercent: 25, receiveEnabled: true))
     }
 
-    func testTrueSendsTheDefault() {
-        XCTAssertEqual(resolve(["group_call_dred_loss": true]).fixedPacketLossPercent, 25)
+    func testTrueSendsTwentyFivePercent() {
+        XCTAssertEqual(loss(.bool(true)), 25)
     }
 
     func testFalseOrZeroSendsNothingAndStillReceives() {
-        XCTAssertEqual(resolve(["group_call_dred_loss": false]).fixedPacketLossPercent, 0)
-        XCTAssertEqual(resolve(["group_call_dred_loss": 0.0]).fixedPacketLossPercent, 0)
-        XCTAssertTrue(resolve(["group_call_dred_loss": false]).receiveEnabled)
+        XCTAssertEqual(loss(.bool(false)), 0)
+        XCTAssertEqual(loss(.number(0.0)), 0)
+        XCTAssertTrue(resolve(.dictionary(["group_call_dred_loss": .bool(false)])).receiveEnabled)
     }
 
-    func testALossFigureIsClampedToAPercentage() {
-        XCTAssertEqual(resolve(["group_call_dred_loss": 40.0]).fixedPacketLossPercent, 40)
-        XCTAssertEqual(resolve(["group_call_dred_loss": 150.0]).fixedPacketLossPercent, 100)
-        XCTAssertEqual(resolve(["group_call_dred_loss": -3.0]).fixedPacketLossPercent, 0)
-        XCTAssertEqual(resolve(["group_call_dred_loss": Double.nan]).fixedPacketLossPercent, 25)
+    func testALossFigureFromTheServer() {
+        XCTAssertEqual(loss(.number(10.0)), 10)
+        XCTAssertEqual(loss(.number(1.0)), 1)
+        XCTAssertEqual(loss(.number(100.0)), 100)
+        XCTAssertEqual(loss(.number(12.7)), 12)
+    }
+
+    func testLossIsClampedToAPercentage() {
+        XCTAssertEqual(loss(.number(150.0)), 100)
+        XCTAssertEqual(loss(.number(-3.0)), 0)
+        XCTAssertEqual(GroupCallDredSettings.resolve(lossValue: Double.nan, receiveKillswitchValue: nil).fixedPacketLossPercent, 25)
+        XCTAssertEqual(GroupCallDredSettings.resolve(lossValue: Double.infinity, receiveKillswitchValue: nil).fixedPacketLossPercent, 25)
     }
 
     func testAValueOfAnotherTypeIsTheDefault() {
-        XCTAssertEqual(resolve(["group_call_dred_loss": "0"]).fixedPacketLossPercent, 25)
-        XCTAssertEqual(resolve(["group_call_dred_loss": [25.0]]).fixedPacketLossPercent, 25)
+        XCTAssertEqual(loss(.string("0")), 25)
+        XCTAssertEqual(loss(.array([.number(0.0)])), 25)
+        XCTAssertEqual(loss(.dictionary(["a": .number(0.0)])), 25)
+        XCTAssertEqual(loss(.null), 25)
     }
 
     func testTheKillswitchTurnsReceivingOff() {
-        XCTAssertFalse(resolve(["ios_killswitch_disable_group_call_dred_receive": true]).receiveEnabled)
-        XCTAssertFalse(resolve(["ios_killswitch_disable_group_call_dred_receive": 1.0]).receiveEnabled)
-        XCTAssertTrue(resolve(["ios_killswitch_disable_group_call_dred_receive": 0.0]).receiveEnabled)
-        XCTAssertTrue(resolve(["ios_killswitch_disable_group_call_dred_receive": false]).receiveEnabled)
-        XCTAssertTrue(resolve(["ios_killswitch_disable_group_call_dred_receive": "1"]).receiveEnabled)
-        XCTAssertEqual(resolve(["ios_killswitch_disable_group_call_dred_receive": true]).fixedPacketLossPercent, 25)
+        XCTAssertFalse(receives(.number(1.0)))
+        XCTAssertFalse(receives(.bool(true)))
+        XCTAssertTrue(receives(.number(0.0)))
+        XCTAssertTrue(receives(.bool(false)))
+        XCTAssertTrue(receives(.string("1")))
+        XCTAssertEqual(resolve(.dictionary(["ios_killswitch_disable_group_call_dred_receive": .bool(true)])).fixedPacketLossPercent, 25)
     }
 
-    func testABridgeWithoutDredGetsNothing() {
-        let settings = resolve(["group_call_dred_loss": 40.0])
-        XCTAssertEqual(settings.available(bridgeSupportsDred: true), settings)
-        XCTAssertEqual(settings.available(bridgeSupportsDred: false), .off)
-        XCTAssertEqual(GroupCallDredSettings.off, GroupCallDredSettings(fixedPacketLossPercent: 0, receiveEnabled: false))
+    func testOnlyACallWithDredNeedsTheWeights() {
+        XCTAssertTrue(resolve(nil).needsWeights)
+        XCTAssertTrue(resolve(.dictionary(["group_call_dred_loss": .bool(false)])).needsWeights)
+        XCTAssertTrue(resolve(.dictionary(["ios_killswitch_disable_group_call_dred_receive": .bool(true)])).needsWeights)
+        XCTAssertFalse(resolve(.dictionary(["group_call_dred_loss": .bool(false), "ios_killswitch_disable_group_call_dred_receive": .bool(true)])).needsWeights)
     }
 
-    func testTheMacBridgeSupportsDred() {
-        XCTAssertTrue(OngoingGroupCallContext.supportsOpusDred)
-        XCTAssertEqual(resolve(nil).available(bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred), GroupCallDredSettings(fixedPacketLossPercent: 25, receiveEnabled: true))
-    }
-
-    func testLogLine() {
-        XCTAssertEqual(
-            resolve(nil).logLine(serverLoss: nil, bridgeSupportsDred: true),
-            "Opus DRED: send 25%, receive on (server group_call_dred_loss: absent, weights: built in)"
-        )
-        XCTAssertEqual(
-            resolve(["group_call_dred_loss": false, "ios_killswitch_disable_group_call_dred_receive": true]).logLine(serverLoss: false, bridgeSupportsDred: true),
-            "Opus DRED: send off, receive off (server group_call_dred_loss: false, weights: built in)"
-        )
-        XCTAssertEqual(
-            GroupCallDredSettings.off.logLine(serverLoss: 40.0, bridgeSupportsDred: false),
-            "Opus DRED: send off, receive off (server group_call_dred_loss: 40.0, weights: built in, not in this build)"
-        )
+    func testABridgeWithoutDredGetsDredOffAndNeedsNoWeights() {
+        let server = resolve(.dictionary(["group_call_dred_loss": .number(40.0)]))
+        XCTAssertEqual(server.available(bridgeSupportsDred: true), GroupCallDredSettings(fixedPacketLossPercent: 40, receiveEnabled: true))
+        XCTAssertTrue(server.available(bridgeSupportsDred: true).needsWeights)
+        XCTAssertEqual(server.available(bridgeSupportsDred: false), GroupCallDredSettings(fixedPacketLossPercent: 0, receiveEnabled: false))
+        XCTAssertFalse(server.available(bridgeSupportsDred: false).needsWeights)
+        XCTAssertFalse(resolve(nil).available(bridgeSupportsDred: false).needsWeights)
     }
 }

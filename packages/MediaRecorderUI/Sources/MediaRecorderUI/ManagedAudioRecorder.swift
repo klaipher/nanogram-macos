@@ -315,7 +315,10 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
             targets.append((device, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
             targets.append((device, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
         }
-        targets.append((AudioObjectID(kAudioObjectSystemObject), AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
+        let followsSystemDefault = (self.inputDeviceUID?.isEmpty ?? true) || Self.audioDeviceID(for: self.inputDeviceUID ?? "") == nil
+        if followsSystemDefault {
+            targets.append((AudioObjectID(kAudioObjectSystemObject), AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
+        }
         let queue = self.queue
         for (object, address) in targets {
             var address = address
@@ -345,7 +348,12 @@ final class ManagedAudioRecorderContext : RecoderContextRenderer {
         }
         trace1("ManagedAudioRecorder", what: "input configuration changed, restarting")
         self.tearDownAudioUnit()
-        self.start()
+        self.queue.async { [weak self] in
+            guard let self, !self.paused else {
+                return
+            }
+            self.start()
+        }
     }
 
     private func writePacket(_ packet: UnsafePointer<Int16>, count: Int) {

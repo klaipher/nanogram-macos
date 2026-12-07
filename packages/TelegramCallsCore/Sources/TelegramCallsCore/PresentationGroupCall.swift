@@ -747,6 +747,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private var currentConnectionMode: OngoingGroupCallContext.ConnectionMode = .none
     private var screencastCallContext: OngoingGroupCallContext?
     private var engineSelection: GroupCallEngineSelection?
+    private var dredJoinGate = GroupCallDredJoinGate()
+    private var dredWeights: Data?
+    private var dredWeightsDisposable: Disposable?
     
     private struct SsrcMapping {
             public var peerId: PeerId
@@ -1239,6 +1242,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.subscribeDisposable.dispose()
         self.updateGroupCallJoinAsDisposable.dispose()
         self.settingsDisposable?.dispose()
+        self.dredWeightsDisposable?.dispose()
     }
     
     private func resolvedDredSettings() -> GroupCallDredSettings {
@@ -1247,6 +1251,44 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             lossValue: data?[GroupCallDredSettings.lossAppConfigurationKey],
             receiveKillswitchValue: data?[GroupCallDredSettings.receiveKillswitchAppConfigurationKey]
         ).available(bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred)
+    }
+
+    private func startSettlingDredWeights() {
+        let loader = OpusDredWeightsLoader.shared
+        let timeout = OpusDredWeightsLoader.groupCallStartTimeout
+        let fetch = OpusDredWeightsLoader.voipModelsFetch(engine: self.accountContext.engine)
+        let settled: (Data?) -> Void = { [weak self] weights in
+            guard let self else {
+                return
+            }
+            self.dredWeights = weights
+            if self.dredJoinGate.settle() {
+                self.updateSessionState(internalState: self.internalState)
+            }
+        }
+        let weights = GroupCallDredWeightsSettling.weights(loader: loader, deadline: OpusDredWeightsLoader.deadline(after: timeout), fetch: fetch, event: { event in
+            switch event {
+            case .readFromDisk:
+                Logger.shared.log("GroupCall", "Opus DRED weights: read from disk, the call starts with them")
+            case .downloading:
+                Logger.shared.log("GroupCall", "Opus DRED weights: not cached, downloading; the join waits at most \(timeout) s")
+            case .downloadedInTime:
+                Logger.shared.log("GroupCall", "Opus DRED weights: downloaded in time, the call starts with them")
+            case .startsWithout:
+                Logger.shared.log("GroupCall", "Opus DRED weights: not here (failed, refused or over \(timeout) s), the call starts without DRED")
+            }
+        })
+        self.dredWeightsDisposable = (weights
+        |> runOn(Queue.concurrentDefaultQueue())
+        |> deliverOnMainQueue).start(next: { weights in
+            settled(weights)
+        })
+    }
+
+    private func cancelDredJoin() {
+        self.dredJoinGate.cancel()
+        self.dredWeightsDisposable?.dispose()
+        self.dredWeightsDisposable = nil
     }
 
     private func switchToTemporaryParticipantsContext(sourceContext: GroupCallParticipantsContext?, oldMyPeerId: PeerId) {
@@ -1557,9 +1599,29 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                                    
         let prioritizeVP8 = self.accountContext.appConfiguration.getBoolValue("macos_calls_prioritize_vp8", orElse: false)
         
+        if let callInfo = activeCallInfo {
+            let request = GroupCallDredJoinGate.Request(
+                wantsJoin: shouldJoin,
+                usesStreamPlayer: GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference),
+                hasEngine: self.genericCallContext != nil,
+                waitsForWeights: self.resolvedDredSettings().needsWeights && OpusDredWeightsLoader.shared.inMemoryWeights() == nil
+            )
+            switch self.dredJoinGate.decide(request) {
+            case .none:
+                shouldJoin = false
+            case .join:
+                shouldJoin = true
+            case let .hold(startSettling):
+                shouldJoin = false
+                if startSettling {
+                    self.startSettlingDredWeights()
+                }
+            }
+        }
+        
         if shouldJoin, let callInfo = activeCallInfo {
             let media: CurrentImpl
-            if callInfo.isStream && !self.isConference {
+            if GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference) {
                 let player = self.streamPlayer ?? GroupCallStreamPlayer(account: self.account, rejoin: { [weak self] in
                     DispatchQueue.main.async { [weak self] in
                         guard let self, case .established = self.internalState else { return }
@@ -1575,9 +1637,9 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                 media = .call(context)
             } else {
                 let appConfiguration = self.accountContext.appConfiguration
-                let dredServerLoss = appConfiguration.data?[GroupCallDredSettings.lossAppConfigurationKey]
                 let dredSettings = self.resolvedDredSettings()
-                Logger.shared.log("GroupCall", dredSettings.logLine(serverLoss: dredServerLoss, bridgeSupportsDred: OngoingGroupCallContext.supportsOpusDred))
+                let dredWeights = dredSettings.needsWeights ? (self.dredWeights ?? OpusDredWeightsLoader.shared.cachedWeights()) : nil
+                Logger.shared.log("GroupCall", "Opus DRED: send \(dredSettings.fixedPacketLossPercent > 0 ? "\(dredSettings.fixedPacketLossPercent)%" : "off"), receive \(dredSettings.receiveEnabled ? "on" : "off") (server group_call_dred_loss: \(appConfiguration.data?[GroupCallDredSettings.lossAppConfigurationKey].flatMap { "\($0)" } ?? "absent"), weights: \(dredWeights.flatMap { "\($0.count) bytes" } ?? "none")\(OngoingGroupCallContext.supportsOpusDred ? "" : ", not in this build"))")
                 let engineSelection = GroupCallEngineSelection.resolve(
                     appConfigCustomEngine: GroupCallEngineSelection.appConfigSwitchIsOn(appConfiguration.data?[GroupCallEngineSelection.customEngineAppConfigurationKey]),
                     isStream: self.isStream
@@ -1602,7 +1664,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                             strongSelf.requestCall(movingFromBroadcastToRtc: false)
                         }
                     }
-                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: engineSelection.usesReferenceEngine, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true, dredFixedPacketLossPercent: dredSettings.fixedPacketLossPercent, dredReceiveEnabled: dredSettings.receiveEnabled, opusDnnWeights: nil)
+                }, outgoingAudioBitrateKbit: nil, videoContentType: .generic, enableNoiseSuppression: false, disableAudioInput: self.isStream || self.isLiveStream, enableSystemMute: false, useReferenceImpl: engineSelection.usesReferenceEngine, prioritizeVP8: prioritizeVP8, logPath: allocateCallLogPath(account: self.account), onMutedSpeechActivityDetected: { _ in }, isConference: isConference, audioIsActiveByDefault: !self.initialOutput.isMuted, isStream: false, sharedAudioDevice: nil, encryptionContext: encryptionContext, broadcastPlayer: true, dredFixedPacketLossPercent: dredSettings.fixedPacketLossPercent, dredReceiveEnabled: dredSettings.receiveEnabled, opusDnnWeights: dredWeights)
                 
                 
                 
@@ -2711,6 +2773,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         }
         self.markedAsCanBeRemoved = true
         self.leaving = true
+        self.cancelDredJoin()
         self.joinDisposable.dispose()
         self.requestDisposable.dispose()
         self.screencastJoinDisposable.dispose()
@@ -2787,6 +2850,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     
     public func leave(terminateIfPossible: Bool) -> Signal<Bool, NoError> {
         self.leaving = true
+        self.cancelDredJoin()
         if let callInfo = self.internalState.callInfo, let localSsrc = self.currentLocalSsrc {
             if terminateIfPossible {
                 self.leaveDisposable.set((accountContext.engine.calls.stopGroupCall(peerId: self.peerId, callId: callInfo.id, accessHash: callInfo.accessHash)

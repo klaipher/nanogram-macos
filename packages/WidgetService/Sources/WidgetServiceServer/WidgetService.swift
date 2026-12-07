@@ -14,7 +14,7 @@ public enum WidgetServiceXPCInterface {
     public static let bundleName = "WidgetService.xpc"
 
     public static func service() -> NSXPCInterface {
-        return NSXPCInterface(with: WidgetServiceXPC.self)
+        return WidgetEngineXPCInterface.allowStartConfig(NSXPCInterface(with: WidgetServiceXPC.self))
     }
 
     public static func client() -> NSXPCInterface {

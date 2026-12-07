@@ -75,7 +75,7 @@ enum TelegramLoomPlugins {
 
     static func addonTool(_ name: String, _ params: [String: Any], context: AccountContext, completion: @escaping ([String: Any]) -> Void) {
         if ["addon_apply", "addon_rollback", "addon_edit_installed"].contains(name), !loomRemoteContentEnabled() {
-            completion(["ok": false, "error": "Installing add-ons written by the assistant is off (Settings > Developer > Loom)", "kind": "unavailable"])
+            completion(["ok": false, "error": "Installing add-ons written by the assistant is off (Settings > Nanogram Features > Loom)", "kind": "unavailable"])
             return
         }
         guard LoomPlatform.supportsUntrustedContent else {
@@ -121,7 +121,7 @@ enum TelegramLoomPlugins {
     static func installBubble(_ files: [String: String], context: AccountContext) {
         guard MessageWidgetsSwitch.isEnabled else { return }
         guard loomRemoteContentEnabled() else {
-            showModalText(for: context.window, text: L.plugins.studioInstallFailed("Installing add-ons written by the assistant is off (Settings > Developer > Loom)"))
+            showModalText(for: context.window, text: L.plugins.studioInstallFailed("Installing add-ons written by the assistant is off (Settings > Nanogram Features > Loom)"))
             return
         }
         loadStudio(for: context) { [weak context] studio in

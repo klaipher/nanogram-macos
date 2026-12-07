@@ -1,4 +1,5 @@
 import Cocoa
+import HostedRows
 import TGUIKit
 
 final class ChatHoveredRowTracker {

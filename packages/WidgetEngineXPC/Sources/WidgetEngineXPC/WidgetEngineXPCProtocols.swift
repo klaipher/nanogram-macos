@@ -56,7 +56,14 @@ public enum WidgetEngineXPCInterface {
     public static let closeTimeout: TimeInterval = 15
 
     public static func service() -> NSXPCInterface {
-        return NSXPCInterface(with: WidgetEngineServiceXPC.self)
+        return allowStartConfig(NSXPCInterface(with: WidgetEngineServiceXPC.self))
+    }
+
+    public static func allowStartConfig(_ interface: NSXPCInterface) -> NSXPCInterface {
+        if let classes = NSSet(object: SandboxConfigWire.self) as? Set<AnyHashable> {
+            interface.setClasses(classes, for: #selector(WidgetEngineServiceXPC.start(html:config:)), argumentIndex: 1, ofReply: false)
+        }
+        return interface
     }
 
     public static func client() -> NSXPCInterface {

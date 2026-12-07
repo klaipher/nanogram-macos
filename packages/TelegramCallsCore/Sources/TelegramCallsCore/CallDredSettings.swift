@@ -13,9 +13,33 @@ enum CallDredSettings {
         return value.boolValue
     }
 
-    static func logLine(customParameters: String?, bridgeSupportsDred: Bool) -> String {
+    static func requested(customParameters: String?) -> Bool {
+        return self.serverValue(customParameters: customParameters) ?? true
+    }
+
+    static func usesWeights(customParameters: String?, bridgeSupportsDred: Bool) -> Bool {
+        return bridgeSupportsDred && self.requested(customParameters: customParameters)
+    }
+
+    struct CallStart: Equatable {
+        var weights: Data?
+        var prefetches: Bool
+    }
+
+    static func callStart(customParameters: String?, bridgeSupportsDred: Bool, inMemoryWeights: Data?) -> CallStart {
+        guard self.usesWeights(customParameters: customParameters, bridgeSupportsDred: bridgeSupportsDred) else {
+            return CallStart(weights: nil, prefetches: false)
+        }
+        if let inMemoryWeights {
+            return CallStart(weights: inMemoryWeights, prefetches: false)
+        }
+        return CallStart(weights: nil, prefetches: true)
+    }
+
+    static func logLine(customParameters: String?, bridgeSupportsDred: Bool, weightsSize: Int?) -> String {
         let server = self.serverValue(customParameters: customParameters).map { $0 ? "true" : "false" } ?? "absent"
-        return "Opus DRED (1:1): server audio_dred \(server), weights built in\(bridgeSupportsDred ? "" : ", not in this build")"
+        let weights = weightsSize.map { "\($0) bytes" } ?? "none"
+        return "Opus DRED (1:1): server audio_dred \(server), weights \(weights)\(bridgeSupportsDred ? "" : ", not in this build")"
     }
 
     private static func object(_ customParameters: String?) -> [String: Any]? {

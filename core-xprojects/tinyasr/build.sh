@@ -51,8 +51,8 @@ if [ -x "$RUSTUP_BIN" ] && ! "$RUSTUP_BIN" run "$TOOLCHAIN" rustc --version >/de
 fi
 
 mkdir -p "$BUILD_DIR/source/upstream" "$BUILD_DIR/source/src"
-cp "$WRAPPER_DIR/Cargo.toml" "$BUILD_DIR/source/Cargo.toml"
-cp "$WRAPPER_DIR/src/lib.rs" "$BUILD_DIR/source/src/lib.rs"
+cmp -s "$WRAPPER_DIR/Cargo.toml" "$BUILD_DIR/source/Cargo.toml" || cp "$WRAPPER_DIR/Cargo.toml" "$BUILD_DIR/source/Cargo.toml"
+cmp -s "$WRAPPER_DIR/src/lib.rs" "$BUILD_DIR/source/src/lib.rs" || cp "$WRAPPER_DIR/src/lib.rs" "$BUILD_DIR/source/src/lib.rs"
 rm -rf "$BUILD_DIR/source/upstream/tinyasr" "$BUILD_DIR/source/upstream/tinylid"
 ln -s "$SOURCE_DIR" "$BUILD_DIR/source/upstream/tinyasr"
 ln -s "$LID_SOURCE_DIR" "$BUILD_DIR/source/upstream/tinylid"
