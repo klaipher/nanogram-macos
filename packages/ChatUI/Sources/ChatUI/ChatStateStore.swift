@@ -42,6 +42,8 @@ struct ChatControllerState : Equatable {
 
     var lockdownGeneration: Int = 0
 
+    var widgetsGeneration: Int = 0
+
     var presentationResolved: Bool = false
 }
 

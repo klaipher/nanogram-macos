@@ -514,10 +514,10 @@ public class ChatSelectText : NSObject {
         
         removeScrollListeners()
         
-        let mouseListener = table.selectionAddScrollListener({ [weak table] in
-            table?.selectionEnumerateVisibleViews({ view in
-                view.updateMouse(animated: true)
-            })
+        let hoverTracker = ChatHoveredRowTracker(source: table)
+        let mouseListener = table.selectionAddScrollListener({ [weak window] in
+            guard let window else { return }
+            hoverTracker.update(windowLocation: window.mouseLocationOutsideOfEventStream)
         })
 
         let selectionListener = table.selectionAddScrollListener({ [weak self, weak chatInteraction, weak window] in
@@ -565,11 +565,9 @@ public class ChatSelectText : NSObject {
             }, with: self, for: type, priority: .supreme)
         }
 
-        window.set(mouseHandler: { [weak table] event -> KeyHandlerResult in
+        window.set(mouseHandler: { event -> KeyHandlerResult in
             
-            table?.selectionEnumerateVisibleViews({ view in
-                view.updateMouse(animated: true)
-            })
+            hoverTracker.update(windowLocation: event.locationInWindow)
             
             return .rejected
         }, with: self, for: .mouseMoved, priority:.medium)

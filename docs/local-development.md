@@ -264,11 +264,12 @@ app that ships a `.metal` file.
   Classic, Dash, Forward and Streak) by `swift tools/dev/nanogram/render-mac-icon.swift` (re-run after changing any SVG in either folder). The same script
   renders the menu bar glyph (`StatusIcon`), the share extension's sign-in logo (`Icon_TelegramLogin`) and the
   App Icon picker's icons. Both editions use `AppIcon` (project-level `ASSETCATALOG_COMPILER_APPICON_NAME`).
-- App Icon picker (Settings > Appearance): the iOS fork's icons in its order, Sphere first and default, then Comet
-  (`NanogramAppIcon.all`, package `NanogramAppIcons`, which bundles one `.icns` per icon). Upstream downloaded
-  Telegram's icons from the `macos_app_icons` channel; that request is gone. The choice is `DockSettings.iconSelected`
-  (nil for Sphere); `DockControl` resets a stored name that is not a Nanogram icon (a Telegram icon picked before)
-  to Sphere and applies the choice to the Dock and the bundle's Finder icon.
+- App Icon picker (Settings > Appearance): a hybrid list. The iOS fork's icons come first in its order, Sphere first and
+  default, then Comet (`NanogramAppIcon.all`, package `NanogramAppIcons`, which bundles one `.icns` per icon), then the
+  server icons from Telegram's `macos_app_icons` channel (`requestApplicationIcons` in `AccountContext`, read through
+  `engine.resources.applicationIcons()`; the server's `Default.icns` is left out). The choice is `DockSettings.iconSelected`:
+  nil or `Default.icns` selects the Sphere, a bundled name selects its `.icns`, any other name is a server icon.
+  `DockControl` applies the choice to the Dock and the bundle's Finder icon.
 - Under `NANOGRAM`: no crash-report bot (`macos_stable_updater_bot`; the chat-list crash card is hidden), no
   MTProto updater channel (the internal updater source is never chosen), App Store links go to our app
   (id6829268176), crash recovery's website button opens our releases page. No Telegram Sparkle feed in either

@@ -1,27 +1,26 @@
 import Foundation
-import AVFoundation
 import AudioToolbox
 import CoreAudio
 import SwiftSignalKit
 import TelegramMedia
 import TelegramMediaUtils
 import SystemPermissions
-import VoiceRecorderInput
 
 
+
+private let kOutputBus: UInt32 = 0
+private let kInputBus: UInt32 = 1
 
 private let queue = Queue(name: "micro-listen", qos: .background)
 
-private final class MicroListenerContextObject {
+private final class MicroListenerContextObject : RecoderContextRenderer {
     private let devicesDisposable = MetaDisposable()
     private let devices: DevicesContext
     private let deviceUID: String
     
     
     private var activeDevice: AudioDeviceID?
-    private var engine: VoiceRecorderAudioEngine?
-    private var converter: VoiceRecorderInputConverter?
-    private var inputGeneration: Int = 0
+    private var sampleRate: Float64 = 0
 
     
     private var onSpeaking:((Float)->Void)?
@@ -31,13 +30,18 @@ private final class MicroListenerContextObject {
     
     private var stack:[Float] = [] {
         didSet {
-            if stack.count >= 70, let last = stack.last, onSpeaking != nil {
+            if stack.count >= 70, onSpeaking != nil, let last = stack.last {
                 onSpeaking?(last)
                 onSpeaking = nil
                 pause()
             }
         }
     }
+    private let id: Int32
+    private let audioUnit = Atomic<AudioUnit?>(value: nil)
+
+    private var audioBuffer = Data()
+
     private var micLevelPeak: Int16 = 0
     private var micLevelPeakCount: Int = 0
 
@@ -47,10 +51,16 @@ private final class MicroListenerContextObject {
         self.devices = devices
         self.queue = queue
         self.deviceUID = deviceUID
+        self.id = getNextRecorderContextId()
+        
+        addAudioRecorderContext(self.id, self)
+        addAudioUnitHolder(self.id, queue, self.audioUnit)
     }
     
     deinit {
-        tearDownEngine()
+        removeAudioRecorderContext(self.id)
+        removeAudioUnitHolder(self.id)
+        tearDownAudioUnit()
         devicesDisposable.dispose()
     }
     
@@ -70,7 +80,7 @@ private final class MicroListenerContextObject {
                 if permission, let device = Self.audioDeviceID(for: self.deviceUID) {
                     self.start(device)
                 } else {
-                    self.tearDownEngine()
+                    self.tearDownAudioUnit()
                 }
             }))
         }
@@ -95,27 +105,62 @@ private final class MicroListenerContextObject {
         return device
     }
 
+    private static func nominalSampleRate(for device: AudioDeviceID) -> Float64? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var sampleRate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &sampleRate) == noErr,
+              size == MemoryLayout<Float64>.size, sampleRate.isFinite, sampleRate > 0 else { return nil }
+        return sampleRate
+    }
+
     private func start(_ device: AudioDeviceID) {
         guard activeDevice != device else { return }
-        tearDownEngine()
-        let engine = VoiceRecorderAudioEngine(inputDeviceUID: self.deviceUID, voiceProcessing: false)
-        guard let converter = VoiceRecorderInputConverter(inputFormat: engine.inputFormat) else { return }
-        self.engine = engine
-        self.converter = converter
-        self.inputGeneration += 1
-        let generation = self.inputGeneration
-        let queue = self.queue
-        do {
-            try engine.start { [weak self] buffer in
-                guard let copy = buffer.copy() as? AVAudioPCMBuffer else {
-                    return
-                }
-                queue.async {
-                    self?.processInput(copy, generation: generation)
-                }
+        tearDownAudioUnit()
+        guard let sampleRate = Self.nominalSampleRate(for: device) else { return }
+
+        var description = AudioComponentDescription()
+        description.componentType = kAudioUnitType_Output
+        description.componentSubType = kAudioUnitSubType_HALOutput
+        description.componentManufacturer = kAudioUnitManufacturer_Apple
+        guard let component = AudioComponentFindNext(nil, &description) else { return }
+        var instance: AudioUnit?
+        let status = AudioComponentInstanceNew(component, &instance)
+        guard let unit = instance else { return }
+
+        var installed = false
+        defer {
+            if !installed {
+                _ = AudioComponentInstanceDispose(unit)
             }
-        } catch {
-            self.tearDownEngine()
+        }
+
+        var enabled: UInt32 = 1
+        var disabled: UInt32 = 0
+        let flagSize = UInt32(MemoryLayout<UInt32>.size)
+        var deviceID = device
+        var format = audioRecorderNativeStreamDescription(sampleRate)
+        var callback = AURenderCallbackStruct(inputProc: rendererInputProc, inputProcRefCon: UnsafeMutableRawPointer(bitPattern: Int(id)))
+
+        guard status == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, kInputBus, &enabled, flagSize) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, kOutputBus, &disabled, flagSize) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, kOutputBus, &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kInputBus, &format, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, kOutputBus, &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr,
+              AudioUnitSetProperty(unit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, kInputBus, &disabled, flagSize) == noErr,
+              AudioUnitInitialize(unit) == noErr else { return }
+
+        self.sampleRate = sampleRate
+        _ = audioUnit.swap(unit)
+        installed = true
+
+        guard AudioOutputUnitStart(unit) == noErr else {
+            tearDownAudioUnit()
             return
         }
         activeDevice = device
@@ -125,28 +170,95 @@ private final class MicroListenerContextObject {
         assert(queue.isCurrent())
         self.paused = true
         devicesDisposable.set(nil)
-        tearDownEngine()
+        tearDownAudioUnit()
     }
 
-    private func tearDownEngine() {
+    private func tearDownAudioUnit() {
         let wasListening = activeDevice != nil
         activeDevice = nil
+        sampleRate = 0
+        audioBuffer.removeAll(keepingCapacity: true)
         micLevelPeak = 0
         micLevelPeakCount = 0
-        self.inputGeneration += 1
-        self.engine?.stop()
-        self.engine = nil
-        self.converter = nil
+        if let audioUnit = self.audioUnit.swap(nil) {
+            _ = AudioOutputUnitStop(audioUnit)
+            _ = AudioUnitUninitialize(audioUnit)
+            _ = AudioComponentInstanceDispose(audioUnit)
+        }
         if wasListening && !paused && always { onSpeaking?(0) }
     }
-
-    private func processInput(_ buffer: AVAudioPCMBuffer, generation: Int) {
+    
+    public func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
         assert(queue.isCurrent())
-        guard !paused, activeDevice != nil, generation == self.inputGeneration, let converter = self.converter else {
+        guard !paused, activeDevice != nil, buffer.mDataByteSize > 0 else {
+            free(buffer.mData)
             return
         }
-        converter.convert(buffer) { samples, count in
-            self.processWaveformPreview(samples: samples, count: count)
+        var buffer = buffer
+        
+        if(sampleRate==16000){
+            let initialBuffer=malloc(Int(buffer.mDataByteSize+2));
+            memcpy(initialBuffer, buffer.mData, Int(buffer.mDataByteSize));
+            buffer.mData=realloc(buffer.mData, Int(buffer.mDataByteSize*3))
+            let values = initialBuffer!.assumingMemoryBound(to: Int16.self)
+            let resampled = buffer.mData!.assumingMemoryBound(to: Int16.self)
+            values[Int(buffer.mDataByteSize/2)]=values[Int(buffer.mDataByteSize/2)-1]
+            for i: Int in 0 ..< Int(buffer.mDataByteSize/2) {
+                resampled[i*3]=values[i]
+                resampled[i*3+1]=values[i]/3+values[i+1]/3*2
+                resampled[i*3+2]=values[i]/3*2+values[i+1]/3
+            }
+            free(initialBuffer)
+            buffer.mDataByteSize*=3
+        }
+        
+        defer {
+            free(buffer.mData)
+        }
+        
+        let millisecondsPerPacket = 60
+        let encoderPacketSizeInBytes = 16000 / 1000 * millisecondsPerPacket * 2
+        
+        let currentEncoderPacket = malloc(encoderPacketSizeInBytes)!
+        defer {
+            free(currentEncoderPacket)
+        }
+        
+        var bufferOffset = 0
+        
+        while true {
+            var currentEncoderPacketSize = 0
+            
+            while currentEncoderPacketSize < encoderPacketSizeInBytes {
+                if audioBuffer.count != 0 {
+                    let takenBytes = min(self.audioBuffer.count, encoderPacketSizeInBytes - currentEncoderPacketSize)
+                    if takenBytes != 0 {
+                        self.audioBuffer.withUnsafeBytes { (bytes: UnsafePointer<Int8>) -> Void in
+                            memcpy(currentEncoderPacket.advanced(by: currentEncoderPacketSize), bytes, takenBytes)
+                        }
+                        self.audioBuffer.replaceSubrange(0 ..< takenBytes, with: Data())
+                        currentEncoderPacketSize += takenBytes
+                    }
+                } else if bufferOffset < Int(buffer.mDataByteSize) {
+                    let takenBytes = min(Int(buffer.mDataByteSize) - bufferOffset, encoderPacketSizeInBytes - currentEncoderPacketSize)
+                    if takenBytes != 0 {
+                        self.audioBuffer.withUnsafeBytes { (bytes: UnsafePointer<Int8>) -> Void in
+                            memcpy(currentEncoderPacket.advanced(by: currentEncoderPacketSize), buffer.mData?.advanced(by: bufferOffset), takenBytes)
+                        }
+                        bufferOffset += takenBytes
+                        currentEncoderPacketSize += takenBytes
+                    }
+                } else {
+                    break
+                }
+            }
+            
+            if currentEncoderPacketSize < encoderPacketSizeInBytes {
+                self.audioBuffer.append(currentEncoderPacket.assumingMemoryBound(to: UInt8.self), count: currentEncoderPacketSize)
+                break
+            } else {
+                self.processWaveformPreview(samples: currentEncoderPacket.assumingMemoryBound(to: Int16.self), count: currentEncoderPacketSize / 2)
+            }
         }
     }
 

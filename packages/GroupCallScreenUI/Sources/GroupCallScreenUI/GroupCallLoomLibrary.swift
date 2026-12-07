@@ -1961,7 +1961,7 @@ public final class GroupCallLoomSession: NSObject {
             if scheduleTimer == nil {
                 let timer = SwiftSignalKit.Timer(timeout: 0.5, repeat: true, completion: { [weak self] in
                     self?.publishCurrent()
-                }, queue: .mainQueue(), leeway: .precise)
+                }, queue: .mainQueue())
                 scheduleTimer = timer
                 timer.start()
             }
@@ -2142,7 +2142,7 @@ public final class GroupCallLoomSession: NSObject {
         let launchIdleTimer: () -> Void = { [weak self] in
             let timer = SwiftSignalKit.Timer(timeout: 2.0, repeat: false, completion: { [weak self] in
                 self?.idleHide()
-            }, queue: .mainQueue(), leeway: .precise)
+            }, queue: .mainQueue())
             self?.idleTimer?.invalidate()
             self?.idleTimer = timer
             timer.start()

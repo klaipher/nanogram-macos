@@ -13,11 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nanogram import config  # noqa: E402
 
 PACKAGES = config.ROOT / "packages"
-FORK_PACKAGES = ("NanogramKit", "ChatAppIntents", "NanogramDebug", "VoiceRecorderInput", "VP9Hardware",
+FORK_PACKAGES = ("NanogramKit", "ChatAppIntents", "NanogramDebug", "VP9Hardware",
                  "LocalAudioTranscription", "NanogramAppIcons", "NanogramDecoder")
 PENDING_SWIFT6 = ("NanogramRuntime",)
 CORE_SYMLINKED = ("NanogramFeatures",)  # Sources and Tests are symlinks into the iOS core, like HLSPlayback
-UPSTREAM_DEPENDENTS_KEEP_FLOOR = ("NanogramDebug", "VoiceRecorderInput", "VP9Hardware", "LocalAudioTranscription",
+UPSTREAM_DEPENDENTS_KEEP_FLOOR = ("NanogramDebug", "VP9Hardware", "LocalAudioTranscription",
                                   "NanogramRuntime", "NanogramAppIcons")
 
 

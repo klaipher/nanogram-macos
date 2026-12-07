@@ -74,6 +74,10 @@ enum TelegramLoomPlugins {
     }
 
     static func addonTool(_ name: String, _ params: [String: Any], context: AccountContext, completion: @escaping ([String: Any]) -> Void) {
+        if ["addon_apply", "addon_rollback", "addon_edit_installed"].contains(name), !loomRemoteContentEnabled() {
+            completion(["ok": false, "error": "Installing add-ons written by the assistant is off (Settings > Developer > Loom)", "kind": "unavailable"])
+            return
+        }
         guard LoomPlatform.supportsUntrustedContent else {
             completion(["ok": false, "error": "Add-ons need macOS 10.15 or later", "kind": "unavailable"])
             return
@@ -115,7 +119,11 @@ enum TelegramLoomPlugins {
     }
 
     static func installBubble(_ files: [String: String], context: AccountContext) {
-        guard MessageWidgetsSwitch.isEnabled, loomRemoteContentEnabled() else { return }
+        guard MessageWidgetsSwitch.isEnabled else { return }
+        guard loomRemoteContentEnabled() else {
+            showModalText(for: context.window, text: L.plugins.studioInstallFailed("Installing add-ons written by the assistant is off (Settings > Developer > Loom)"))
+            return
+        }
         loadStudio(for: context) { [weak context] studio in
             guard let context else { return }
             guard let studio else {
@@ -699,12 +707,13 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             application?.refreshLoomPluginSurfaces()
         }
         runtime.setAvailable(false)
+        LoomPluginProxyRoute.set(.blocked)
         proxyDisposable.set((context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
             |> map { data -> LoomPluginProxyRoute in
                 guard let settings = data.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self), settings.enabled, let server = settings.activeServer else {
                     return .direct
                 }
-                if case .socks5(nil, nil) = server.connection {
+                if case let .socks5(username, password) = server.connection, username?.isEmpty ?? true, password?.isEmpty ?? true {
                     return .socks5(host: server.host, port: Int(server.port))
                 }
                 return .blocked

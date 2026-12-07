@@ -25,7 +25,7 @@ public final class LiveCaptionsLanguageClient: @unchecked Sendable {
                 completion(result)
             }
         }
-        let payload = LiveCaptionsXPCInterface.encode(Array(samples.suffix(LiveCaptionsXPCInterface.maximumLanguageSamples)))
+        let payload = LiveCaptionsXPCInterface.encode(Array(samples.prefix(LiveCaptionsXPCInterface.maximumLanguageSamples)))
         queue.async { [self] in
             guard !invalidated else {
                 finish(nil)

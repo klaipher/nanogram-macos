@@ -9,7 +9,6 @@ import Sparkle
 import CrashRecoveryUI
 import NanogramKit
 
-
 extension SUAppcastItem {
     var isCritical: Bool {
         return isCriticalUpdate

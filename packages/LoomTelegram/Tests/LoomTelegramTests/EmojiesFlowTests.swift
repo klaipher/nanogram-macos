@@ -514,7 +514,7 @@ final class EmojiesFlowTests: XCTestCase {
         h.push([
             "mode": .string("emoji"),
             "sections": .list([
-                .record(["id": .string("seg_0"), "kind": .string("stickyHeader"), "clearable": .bool(true)]),
+                .record(["id": .string("seg_0"), "kind": .string("stickyHeader"), "segmentId": .int(0), "clearable": .bool(true)]),
             ]),
         ])
         try h.tap("clearRecentReactions")

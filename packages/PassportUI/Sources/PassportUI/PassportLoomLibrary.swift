@@ -106,6 +106,18 @@ private final class PassportImageImports {
         }
     }
 
+    func loadRecognized(file: String, field: SecureIdValueKey, kind: Kind, completion: @escaping (String?) -> Void) {
+        let signal = isolatedImageSignal(URL(fileURLWithPath: file)) |> mapToSignal { image -> Signal<String?, NoError> in
+            guard let image else { return .complete() }
+            return Signal<String?, NoError> { subscriber in
+                subscriber.putNext(passportMRZ(image))
+                subscriber.putCompletion()
+                return EmptyDisposable
+            } |> runOn(Queue.concurrentDefaultQueue())
+        }
+        start(signal, field: field, kind: kind, completion: completion)
+    }
+
     func loadTemporary(file: String, field: SecureIdValueKey, kind: Kind, completion: @escaping (String) -> Void) {
         let signal = isolatedImageSignal(URL(fileURLWithPath: file)) |> mapToSignal { image -> Signal<String, NoError> in
             guard let image else { return .complete() }
@@ -1530,9 +1542,8 @@ private final class PassportSession {
     }
 
     private func importFrontMrz(file: String, relative: SecureIdRequestedFormFieldValue) {
-        imageImports.load(file: file, field: relative.valueKey, kind: .front) { [weak self] image in
+        imageImports.loadRecognized(file: file, field: relative.valueKey, kind: .front) { [weak self] recognized in
             guard let self else { return }
-            let recognized = passportMRZ(image)
             let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
             let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
             if let mrz, relative.isEqualToMRZ(mrz) {
@@ -1545,9 +1556,8 @@ private final class PassportSession {
     }
 
     private func importBackMrz(file: String, relative: SecureIdRequestedFormFieldValue) {
-        imageImports.load(file: file, field: relative.valueKey, kind: .back) { [weak self] image in
+        imageImports.loadRecognized(file: file, field: relative.valueKey, kind: .back) { [weak self] recognized in
             guard let self else { return }
-            let recognized = passportMRZ(image)
             let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
             let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
             if let mrz, relative.isEqualToMRZ(mrz) {

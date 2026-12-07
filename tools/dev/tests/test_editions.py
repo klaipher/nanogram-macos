@@ -336,6 +336,24 @@ class MasWalletGateTests(unittest.TestCase):
         self.assertRegex(installs, r"AppActions\.register\(\.settingsWalletIsAvailable\) \{ _, appConfiguration in\s*return walletIsAvailable\(appConfiguration: appConfiguration\)")
 
 
+class MasTonTopUpUnavailableTests(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[3]
+
+    def test_the_store_build_explains_the_blocked_top_up(self):
+        screens = (self.ROOT / "packages/AddTonBalanceUI/Sources/AddTonBalanceUI/AddTonBalanceLoomScreens.swift").read_text()
+        self.assertRegex(screens, r'if StorePurchasePolicy\.blocks\(\.tonTopUp\) \{\s*LoomScreenRegistry\.registerUnavailable\("ton\.add_funds"\)')
+        registry = (self.ROOT / "packages/InputDataUI/Sources/InputDataUI/LoomScreenRegistry.swift").read_text()
+        self.assertRegex(registry, r"if LoomScreenRegistry\.isUnavailable\(id\) \{\s*LoomScreenRegistry\.showUnavailable\?\(context\)\s*return nil\s*\}\s*guard let environment")
+        install = (self.ROOT / "Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift").read_text()
+        self.assertRegex(install, r"LoomScreenRegistry\.showUnavailable = \{ context in\s*alert\(for: context\.window, info: StorePurchasePolicy\.unavailableText\)")
+
+    def test_the_passport_mrz_runs_off_the_main_queue(self):
+        source = (self.ROOT / "packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift").read_text()
+        self.assertIn("|> runOn(Queue.concurrentDefaultQueue())", source)
+        self.assertIn("recognizeMRZ(image.precomposed(), nil, model)", source)
+        self.assertNotIn("let recognized = passportMRZ(image)", source)
+
+
 class ContainerMigrationTests(unittest.TestCase):
     """The unsandboxed direct builds kept preferences and caches under ~/Library; the sandboxed app finds them in its
     new container because macOS moves the listed paths when that container is first created."""

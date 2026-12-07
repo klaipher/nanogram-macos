@@ -1,4 +1,4 @@
-"""Nanogram never fetches Loom screens, demos or plugins at run time, and Loom Developer is as upstream in both editions."""
+"""Loom screen updates and agent-written plugin installs follow the loom.remoteContent opt-in, and Loom Developer, including its demo download, is as upstream in both editions."""
 import re
 import sys
 import unittest
@@ -20,12 +20,18 @@ class LoomRuntimeDownloadGateTests(unittest.TestCase):
         source = text("Telegram-Mac/packages-integration/hooks/LoomUpdatesInstall.swift")
         body = source[source.index("func loomUpdatesConfiguration"):]
         self.assertRegex(body[:200], r"guard loomRemoteContentEnabled\(\) else \{ return nil \}")
-        self.assertRegex(source, r"#if NANOGRAM\s+return NanogramDebugSettings\.shared\.bool\(loomRemoteContentOptionId\)")
+        self.assertRegex(source, r"#elseif NANOGRAM\s+return NanogramDebugSettings\.shared\.bool\(loomRemoteContentOptionId\)")
         self.assertRegex(source, r"#if APP_STORE \|\| NANOGRAM\s+if #available\(macOS 10\.15, \*\) \{\s+return \(try\? Curve25519")
+        self.assertRegex(source, r"#if NANOGRAM\s+var key: String\? = SignedUpdateFeed\.productionPublicKey")
         app = text("Telegram-Mac/app/AppDelegate.swift")
         self.assertRegex(app, r"id: loomRemoteContentOptionId[^\n]*defaultValue: false")
         plugins = text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift")
-        self.assertIn("guard MessageWidgetsSwitch.isEnabled, loomRemoteContentEnabled() else { return }", plugins)
+        self.assertRegex(plugins, r"guard MessageWidgetsSwitch\.isEnabled else \{ return \}\s+guard loomRemoteContentEnabled\(\) else \{\s+showModalText")
+        tool = plugins[plugins.index("static func addonTool"):][:700]
+        for name in ["addon_apply", "addon_rollback", "addon_edit_installed"]:
+            self.assertIn(name, tool)
+        self.assertIn("!loomRemoteContentEnabled()", tool)
+        self.assertRegex(source, r"#if NANOGRAM_MAS\s+return false\s+#elseif NANOGRAM")
 
     def test_the_plugin_repository_follows_the_opt_in(self):
         plugins = text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift")
@@ -43,6 +49,7 @@ class LoomRuntimeDownloadGateTests(unittest.TestCase):
         self.assertIn("config.connectionProxyDictionary = route.connectionProxyDictionary", network)
         self.assertIn("route == .blocked", network)
         self.assertIn("LoomPluginProxyRoute.set(route)", text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift"))
+        self.assertIn("username?.isEmpty ?? true, password?.isEmpty ?? true", text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift"))
 
     def test_the_assistant_widget_gates_follow_the_switch(self):
         source = text("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift")

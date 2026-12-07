@@ -1,6 +1,5 @@
 import Cocoa
 import OpusBinding
-import VoiceRecorderInput
 import Foundation
 import SwiftSignalKit
 import CoreMedia
@@ -8,6 +7,8 @@ import AVFoundation
 import TelegramCore
 
 import TelegramMedia
+
+private let kOutputBus: UInt32 = 0
 
 private let opusDecodedSampleRate: Int = 48000
 private let opusFrameSamples: Int = 960
@@ -98,7 +99,8 @@ public func trimOpusFile(_ path: String, to outputPath: String, start: Double, e
 }
 
 
-final class ManagedAudioRecorderContext {
+final class ManagedAudioRecorderContext : RecoderContextRenderer {
+    private let id: Int32
     private let micLevel: ValuePromise<Float>
     private let recordingState: ValuePromise<AudioRecordingState>
     private var liveUploading:PreUploadManager?
@@ -108,10 +110,10 @@ final class ManagedAudioRecorderContext {
     private var oggWriter: TGOggOpusWriter
     private var dataItem: DataItem
     private let inputDeviceUID: String?
-    private let voiceProcessing: Bool
-    private var engine: VoiceRecorderAudioEngine?
-    private let inputStream = VoiceRecorderInputStream()
-    private var inputGeneration: Int = 0
+    private var pipeline: AudioRecorderPacketPipeline?
+    private var configurationListeners: [(object: AudioObjectID, address: AudioObjectPropertyAddress, block: AudioObjectPropertyListenerBlock)] = []
+    
+    private let audioUnit = Atomic<AudioUnit?>(value: nil)
     
     private var waveformSamples = Data()
     private var waveformPeak: Int16 = 0
@@ -126,11 +128,11 @@ final class ManagedAudioRecorderContext {
     private var pcmTap: (id: UUID, consume: (Data) -> Void)?
     
     
-    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String? = nil, voiceProcessing: Bool = false) {
+    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String? = nil) {
         assert(queue.isCurrent())
         self.liveUploading = liveUploading
         self.inputDeviceUID = inputDeviceUID
-        self.voiceProcessing = voiceProcessing
+        self.id = getNextRecorderContextId()
         self.micLevel = micLevel
         self.recordingState = recordingState
         
@@ -138,11 +140,17 @@ final class ManagedAudioRecorderContext {
         self.dataItem = dataItem
         self.oggWriter = TGOggOpusWriter()
         
+        addAudioRecorderContext(self.id, self)
+        addAudioUnitHolder(self.id, queue, self.audioUnit)
+        
         self.oggWriter.begin(with: self.dataItem)
     }
     
     deinit {
         assert(self.queue.isCurrent())
+        
+        removeAudioRecorderContext(self.id)
+        removeAudioUnitHolder(self.id)
         
         self.stop()
         
@@ -150,55 +158,186 @@ final class ManagedAudioRecorderContext {
     
     func start() {
         assert(self.queue.isCurrent())
-        
+        self.start(with: self.makeInputAudioUnit())
+    }
+
+    func start(with audioUnit: AudioUnit?) {
+        assert(self.queue.isCurrent())
+        guard let audioUnit else {
+            self.failStart()
+            return
+        }
+        _ = self.audioUnit.swap(audioUnit)
+        guard AudioOutputUnitStart(audioUnit) == noErr else {
+            self.tearDownAudioUnit()
+            self.failStart()
+            return
+        }
         self.paused = false
-        
-        let engine: VoiceRecorderAudioEngine
-        if let current = self.engine {
-            engine = current
-        } else {
-            engine = VoiceRecorderAudioEngine(inputDeviceUID: self.inputDeviceUID, voiceProcessing: self.voiceProcessing)
-            let queue = self.queue
-            engine.onConfigurationChange = { [weak self] in
-                queue.async {
-                    self?.restartAfterConfigurationChange()
-                }
-            }
-            self.engine = engine
-        }
-        guard VoiceRecorderInputConverter(inputFormat: engine.inputFormat) != nil else {
-            trace1("ManagedAudioRecorder", what: "unsupported input format \(engine.inputFormat)")
-            self.failToStart()
-            return
-        }
-        self.inputGeneration += 1
-        let generation = self.inputGeneration
-        let queue = self.queue
-        do {
-            try engine.start { [weak self] buffer in
-                guard let copy = buffer.copy() as? AVAudioPCMBuffer else {
-                    return
-                }
-                queue.async {
-                    self?.processInput(copy, generation: generation)
-                }
-            }
-        } catch {
-            trace1("ManagedAudioRecorder", what: "input engine failed to start: \(error)")
-            self.failToStart()
-            return
-        }
+        self.installConfigurationListeners()
         self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: CACurrentMediaTime()))
     }
-    
-    private func failToStart() {
-        self.inputGeneration += 1
-        self.engine?.stop()
+
+    private func failStart() {
         self.paused = true
         self.recordingStateUpdateTimestamp = nil
         self.recordingState.set(.paused(duration: self.oggWriter.encodedDuration()))
     }
+
+    private func makeInputAudioUnit() -> AudioUnit? {
+        var desc = AudioComponentDescription()
+        desc.componentType = kAudioUnitType_Output
+        desc.componentSubType = kAudioUnitSubType_HALOutput
+        desc.componentManufacturer = kAudioUnitManufacturer_Apple
+        guard let inputComponent = AudioComponentFindNext(nil, &desc) else {
+            return nil
+        }
+        var maybeAudioUnit: AudioUnit? = nil
+        AudioComponentInstanceNew(inputComponent, &maybeAudioUnit)
+        
+        guard let audioUnit = maybeAudioUnit else {
+            return nil
+        }
+        
+        guard self.configureInputAudioUnit(audioUnit) else {
+            AudioComponentInstanceDispose(audioUnit)
+            return nil
+        }
+        return audioUnit
+    }
+
+    private func configureInputAudioUnit(_ audioUnit: AudioUnit) -> Bool {
+        var o: UInt32 = 1
+        guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &o, 4) == noErr else {
+            return false
+        }
+        
+        var z: UInt32 = 0
+        guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &z, 4) == noErr else {
+            return false
+        }
+        
+        guard var deviceId = self.inputDeviceID() else {
+            return false
+        }
+
+        guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, kOutputBus, &deviceId, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
+            return false
+        }
+
+        guard let inputSampleRate = Self.nominalSampleRate(of: deviceId) else {
+            return false
+        }
+
+        let converted: Bool
+        if let pipeline = self.pipeline {
+            converted = pipeline.reconfigure(inputSampleRate: inputSampleRate, packet: { self.writePacket($0, count: $1) })
+        } else {
+            self.pipeline = AudioRecorderPacketPipeline(inputSampleRate: inputSampleRate)
+            converted = self.pipeline != nil
+        }
+        guard converted else {
+            return false
+        }
+
+        var audioStreamDescription = audioRecorderNativeStreamDescription(inputSampleRate)
+        guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
+            return false
+        }
+        
+        guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &audioStreamDescription, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
+            return false
+        }
+        
+        var callbackStruct = AURenderCallbackStruct()
+        callbackStruct.inputProc = rendererInputProc
+        callbackStruct.inputProcRefCon = UnsafeMutableRawPointer(bitPattern: intptr_t(self.id))
+        guard AudioUnitSetProperty(audioUnit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &callbackStruct, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr else {
+            return false
+        }
+        
+        var zero: UInt32 = 0
+        guard AudioUnitSetProperty(audioUnit, kAudioUnitProperty_ShouldAllocateBuffer, kAudioUnitScope_Output, 0, &zero, 4) == noErr else {
+            return false
+        }
+        
+        guard AudioUnitInitialize(audioUnit) == noErr else {
+            return false
+        }
+        return true
+    }
     
+    private func inputDeviceID() -> AudioDeviceID? {
+        if let uid = self.inputDeviceUID, !uid.isEmpty, let device = Self.audioDeviceID(for: uid) {
+            return device
+        }
+        return Self.defaultInputDeviceID()
+    }
+
+    private static func defaultInputDeviceID() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr, device != kAudioObjectUnknown else {
+            return nil
+        }
+        return device
+    }
+
+    private static func audioDeviceID(for uid: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
+        let qualifier = uid as CFString
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafePointer(to: qualifier) { pointer in
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), pointer, &size, &device)
+        }
+        guard status == noErr, device != kAudioObjectUnknown else {
+            return nil
+        }
+        return device
+    }
+
+    private static func nominalSampleRate(of device: AudioDeviceID) -> Double? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
+        var rate: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr, rate.isFinite, rate > 0 else {
+            return nil
+        }
+        return rate
+    }
+
+    private func installConfigurationListeners() {
+        self.removeConfigurationListeners()
+        var targets: [(AudioObjectID, AudioObjectPropertyAddress)] = []
+        if let device = self.inputDeviceID() {
+            targets.append((device, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
+            targets.append((device, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
+        }
+        targets.append((AudioObjectID(kAudioObjectSystemObject), AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)))
+        let queue = self.queue
+        for (object, address) in targets {
+            var address = address
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                queue.async {
+                    self?.restartAfterConfigurationChange()
+                }
+            }
+            if AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.global(qos: .utility), block) == noErr {
+                self.configurationListeners.append((object, address, block))
+            }
+        }
+    }
+
+    private func removeConfigurationListeners() {
+        for listener in self.configurationListeners {
+            var address = listener.address
+            AudioObjectRemovePropertyListenerBlock(listener.object, &address, DispatchQueue.global(qos: .utility), listener.block)
+        }
+        self.configurationListeners.removeAll()
+    }
+
     private func restartAfterConfigurationChange() {
         assert(self.queue.isCurrent())
         guard !self.paused else {
@@ -208,30 +347,20 @@ final class ManagedAudioRecorderContext {
         self.tearDownAudioUnit()
         self.start()
     }
-    
-    private func processInput(_ buffer: AVAudioPCMBuffer, generation: Int) {
-        assert(self.queue.isCurrent())
-        guard generation == self.inputGeneration, !self.paused else {
-            return
-        }
-        self.inputStream.process(buffer) { packet, count in
-            self.writePacket(packet, count: count)
-        }
-    }
-    
+
     private func writePacket(_ packet: UnsafePointer<Int16>, count: Int) {
         self.processWaveformPreview(samples: packet, count: count)
         self.oggWriter.writeFrame(UnsafeMutableRawPointer(mutating: packet).assumingMemoryBound(to: UInt8.self), frameByteCount: UInt(count * 2))
         self.pcmTap?.consume(Data(bytes: packet, count: count * 2))
         self.liveUploading?.fileDidChangedSize(false)
         let timestamp = CACurrentMediaTime()
-        if self.recordingStateUpdateTimestamp.map({ $0 + 0.1 < timestamp }) ?? true {
+        if !self.paused, self.recordingStateUpdateTimestamp.map({ $0 + 0.1 < timestamp }) ?? true {
             self.recordingStateUpdateTimestamp = timestamp
             self.recordingState.set(.recording(duration: self.oggWriter.encodedDuration(), durationMediaTimestamp: timestamp))
         }
     }
-
     
+
     func stop() {
         assert(self.queue.isCurrent())
 
@@ -248,11 +377,26 @@ final class ManagedAudioRecorderContext {
     }
     
     private func tearDownAudioUnit() {
-        self.inputGeneration += 1
-        self.engine?.stop()
-        self.inputStream.finish { packet, count in
-            self.writePacket(packet, count: count)
+        self.removeConfigurationListeners()
+        if let audioUnit = self.audioUnit.swap(nil) {
+            var status = noErr
+            
+            status = AudioOutputUnitStop(audioUnit)
+            if status != noErr {
+                trace1("ManagedAudioRecorder", what: "AudioOutputUnitStop returned \(status)")
+            }
+            
+            status = AudioUnitUninitialize(audioUnit)
+            if status != noErr {
+                trace1("ManagedAudioRecorder", what: "AudioUnitUninitialize returned \(status)")
+            }
+            
+            status = AudioComponentInstanceDispose(audioUnit)
+            if status != noErr {
+                trace1("ManagedAudioRecorder", what: "AudioComponentInstanceDispose returned \(status)")
+            }
         }
+        self.pipeline?.flush(packet: { self.writePacket($0, count: $1) })
     }
     
     func pause() {
@@ -277,7 +421,12 @@ final class ManagedAudioRecorderContext {
             return
         }
         
-        self.encoderState = nil
+        if let encoderState = self.encoderState {
+            guard self.oggWriter.resume(with: self.dataItem, encoderState: encoderState) else {
+                return
+            }
+            self.encoderState = nil
+        }
         self.recordingStateUpdateTimestamp = nil
         self.start()
     }
@@ -354,6 +503,18 @@ final class ManagedAudioRecorderContext {
         self.waveformPeak = 0
         self.waveformPeakCount = 0
     }
+    
+    func processAndDisposeAudioBuffer(_ buffer: AudioBuffer) {
+        assert(self.queue.isCurrent())
+        defer {
+            free(buffer.mData)
+        }
+        guard !self.paused, let pipeline = self.pipeline else {
+            return
+        }
+        pipeline.process(buffer, packet: { self.writePacket($0, count: $1) })
+    }
+
     
     func processWaveformPreview(samples: UnsafePointer<Int16>, count: Int) {
         for i in 0 ..< count {
@@ -462,7 +623,7 @@ final class ManagedAudioRecorderContext {
         assert(self.queue.isCurrent())
         guard self.pcmTap?.id == id else { return Data() }
         self.pcmTap = nil
-        return Data()
+        return self.pipeline?.pendingData ?? Data()
     }
 
     func takeData() -> RecordedAudioData? {
@@ -501,10 +662,10 @@ public final class ManagedAudioRecorder {
         return self.recordingStateValue.get()
     }
     
-    public init(liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String? = nil, voiceProcessing: Bool = false) {
+    public init(liveUploading: PreUploadManager?, dataItem: DataItem, inputDeviceUID: String? = nil) {
         
         self.queue.async {
-            let context = ManagedAudioRecorderContext(queue: self.queue, micLevel: self.micLevelValue, recordingState: self.recordingStateValue, liveUploading: liveUploading, dataItem: dataItem, inputDeviceUID: inputDeviceUID, voiceProcessing: voiceProcessing)
+            let context = ManagedAudioRecorderContext(queue: self.queue, micLevel: self.micLevelValue, recordingState: self.recordingStateValue, liveUploading: liveUploading, dataItem: dataItem, inputDeviceUID: inputDeviceUID)
             self.contextRef = Unmanaged.passRetained(context)
         }
     }

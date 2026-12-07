@@ -4,7 +4,6 @@ import Speech
 import AppKit
 import OpusBinding
 import SwiftSignalKit
-import VoiceRecorderInput
 @testable import LocalAudioTranscription
 
 private final class FakeRecognizer: LocalSpeechRecognizer, @unchecked Sendable {
@@ -32,8 +31,8 @@ final class LocalAudioTranscriptionTests: XCTestCase {
     }
 
     private func writeOgg(_ buffers: [AVAudioPCMBuffer]) throws -> String {
-        let converter = try XCTUnwrap(VoiceRecorderInputConverter(inputFormat: buffers[0].format))
-        let packetizer = VoiceRecorderPacketizer()
+        let converter = try XCTUnwrap(OggTestInputConverter(inputFormat: buffers[0].format))
+        let packetizer = OggTestPacketizer()
         let item = TGDataItem(data: Data())!
         let writer = TGOggOpusWriter()
         XCTAssertTrue(writer.begin(with: item))

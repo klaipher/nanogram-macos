@@ -23,7 +23,7 @@ This file provides guidance to coding agents working with code in this repositor
 - **Untrusted bytes are parsed only in XPC helper services** (`Telegram-Mac/<Name>Service`, clients in `packages/<Name>XPC`). That covers images, media, documents, Lottie, widgets and plugin assets. The app accepts only bounded, validated results ([START_HERE §10](docs/START_HERE.md#10-untrusted-data-and-xpc-services)).
 - **Strings:** `Telegram-Mac/en.lproj/Localizable.strings` is UTF-16, so never append UTF-8 to it. After adding a key or changing the keys a target uses, run `python3 -B tools/l10n gen` and commit the generated `Strings+<Target>.swift`. CI fails on stale output.
 - **Performance and memory:** one Core Animation commit per frame, no CPU drawing in a commit, native images decoded off the main thread, Release lab numbers before any speed claim. Normal use stays under about 100 MB footprint ([START_HERE §8](docs/START_HERE.md#8-performance-rules)).
-- **Nanogram never downloads Loom screens or plugins at run time.** Loom updates and plugin installs from the network stay gated off (see `NANOGRAM-CHANGES.md`).
+- **Loom over-the-air screen updates and agent-written plugin installs are off by default.** They run only when the user turns on the Settings > Developer > Loom switch `loom.remoteContent`. Loom Developer tooling, including the demo and Dictator downloads, is as upstream in both editions (see `NANOGRAM-CHANGES.md`).
 - **Deployment target and signing:** the minimum macOS version and the build settings come from `nanogram/Nanogram.xcconfig`, not from upstream's project settings.
 
 ## Development pipeline (full text: [submodules/telegram-ios/shared/development-pipeline.md](submodules/telegram-ios/shared/development-pipeline.md))

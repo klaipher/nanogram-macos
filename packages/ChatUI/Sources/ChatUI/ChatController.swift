@@ -386,6 +386,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     private let loadSelectionMessagesDisposable: MetaDisposable = MetaDisposable()
     private let lockdownContactsDisposable = MetaDisposable()
     private var lockdownObservers: [NSObjectProtocol] = []
+    private var widgetsObserver: NSObjectProtocol?
     private let updateMediaDisposable = MetaDisposable()
     private let editCurrentMessagePhotoDisposable = MetaDisposable()
     private let editedMessageRemovalDisposable = MetaDisposable()
@@ -1490,6 +1491,13 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.lockdownChanged, object: nil, queue: .main, using: refreshLockdown),
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.trustChanged, object: nil, queue: .main, using: refreshLockdown),
         ]
+        widgetsObserver = NotificationCenter.default.addObserver(forName: MessageWidgetsSwitch.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.updateState { state in
+                var state = state
+                state.widgetsGeneration += 1
+                return state
+            }
+        })
         
         let maxReadIndex:ValuePromise<MessageIndex?> = ValuePromise()
         var didSetReadIndex: Bool = false
@@ -2147,7 +2155,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 (lhs.commonGroups == rhs.commonGroups || lhs.peerStatus?.phoneCountry == nil) &&
                 lhs.monoforumState == rhs.monoforumState &&
                 lhs.walletFiatRate == rhs.walletFiatRate &&
-                lhs.lockdownGeneration == rhs.lockdownGeneration
+                lhs.lockdownGeneration == rhs.lockdownGeneration &&
+                lhs.widgetsGeneration == rhs.widgetsGeneration
         })
 
         let historyPeerView: Signal<PostboxView?, NoError> = peerView.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
@@ -10254,6 +10263,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         agentSend?.disposable.dispose()
         lockdownContactsDisposable.dispose()
         lockdownObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        if let widgetsObserver { NotificationCenter.default.removeObserver(widgetsObserver) }
         cleanup()
         ChatControllerLifetime.deinitialized()
     }

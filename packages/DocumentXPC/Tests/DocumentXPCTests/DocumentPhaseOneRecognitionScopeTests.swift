@@ -28,10 +28,10 @@ final class DocumentPhaseOneRecognitionScopeTests: XCTestCase {
         XCTAssertTrue(lifting.contains("request.cancel()"))
     }
 
-    func testGalleryAnalyzesWithLiveTextAndLiftsSubjectsThroughTheService() throws {
+    func testGalleryRecognizesEveryImageThroughTheService() throws {
         let gallery = try source("packages/GalleryUI/Sources/GalleryUI/GalleryRecognition.swift")
         XCTAssertFalse(gallery.contains("recognizeLocal"))
-        XCTAssertTrue(gallery.contains("LiveTextAnalyzer.shared.analyze(image)"))
+        XCTAssertTrue(gallery.contains("TextRecognizing.recognize(cgImage, postbox: nil, stableId: nil)"))
         XCTAssertTrue(gallery.contains("TextRecognizing.liftSubject(image, at: point)"))
     }
 

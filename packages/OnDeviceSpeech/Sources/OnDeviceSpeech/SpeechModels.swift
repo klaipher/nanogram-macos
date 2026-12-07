@@ -367,10 +367,26 @@ public final class SpeechModels: @unchecked Sendable {
 
     @available(macOS 10.15, *)
     public func languageIDFile(wait: Bool = false, explicit: Bool = false) async -> URL? {
-        guard !Task.isCancelled,
-              case .languageID? = await asset(SpeechModelKeys.lid, explicit: explicit, wait: wait, seconds: 30),
-              !Task.isCancelled else { return nil }
-        return queue.sync { installedURL(SpeechModelKeys.lid) }
+        guard !Task.isCancelled else { return nil }
+        return await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                guard self.available, self.entries[SpeechModelKeys.lid] != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                if explicit, self.preferences.autoInstallPaused {
+                    self.preferences.autoInstallPaused = false
+                    self.savePreferences()
+                }
+                if let url = self.installedURL(SpeechModelKeys.lid) {
+                    continuation.resume(returning: url)
+                    return
+                }
+                self.enqueue(SpeechModelKeys.lid, explicit: explicit)
+                self.startNext()
+                continuation.resume(returning: nil)
+            }
+        }
     }
 
     private var available: Bool {

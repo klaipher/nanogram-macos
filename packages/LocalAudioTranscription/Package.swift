@@ -17,7 +17,6 @@ let package = Package(
         // SwiftSignalKit as a framework of its own and leave it out of SharedCore, so the share extension could not link it.
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding"),
-        .package(name: "VoiceRecorderInput", path: "../VoiceRecorderInput"),
         .package(name: "NanogramDebug", path: "../NanogramDebug"),
     ],
     targets: [
@@ -34,7 +33,6 @@ let package = Package(
             name: "LocalAudioTranscriptionTests",
             dependencies: [
                 "LocalAudioTranscription",
-                .product(name: "VoiceRecorderInput", package: "VoiceRecorderInput"),
                 .product(name: "NanogramDebug", package: "NanogramDebug"),
             ],
             path: "Tests/LocalAudioTranscriptionTests",

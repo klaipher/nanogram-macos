@@ -105,7 +105,9 @@ private func loomUpdatesVerify(_ content: Data, _ signature: Data, _ key: Data) 
 let loomRemoteContentOptionId = "loom.remoteContent"
 
 func loomRemoteContentEnabled() -> Bool {
-    #if NANOGRAM
+    #if NANOGRAM_MAS
+    return false
+    #elseif NANOGRAM
     return NanogramDebugSettings.shared.bool(loomRemoteContentOptionId)
     #else
     return true
@@ -118,7 +120,11 @@ private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Confi
     var flavour = info["TGLoomFlavour"] as? String
     var abi = info["TGLoomABI"] as? String
     var build = info["CFBundleVersion"] as? String
+    #if NANOGRAM
+    var key: String? = SignedUpdateFeed.productionPublicKey
+    #else
     var key = info["SUPublicEDKey"] as? String
+    #endif
     var channel = loomUpdatesChannel
     var folder = "Telegram Loom Updates"
     var sourcesFolder = "Telegram Loom Sources"

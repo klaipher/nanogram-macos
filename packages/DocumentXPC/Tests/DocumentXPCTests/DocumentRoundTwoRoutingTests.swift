@@ -70,8 +70,8 @@ final class DocumentRoundTwoRoutingTests: XCTestCase {
 
     func testGalleryRoutingUsesRecognitionServiceOnlyForPhotoItems() throws {
         let gallery = try String(contentsOf: root.appendingPathComponent("packages/GalleryUI/Sources/GalleryUI/GalleryRecognition.swift"))
-        XCTAssertTrue(gallery.contains("let item = item as? MGalleryPhotoItem"))
-        XCTAssertTrue(gallery.contains("LiveTextAnalyzer.shared.analyze("))
+        XCTAssertTrue(gallery.contains("if let item = item as? MGalleryPhotoItem"))
+        XCTAssertTrue(gallery.contains("TextRecognizing.recognize("))
         XCTAssertFalse(gallery.contains("recognizeLocal"))
     }
 }

@@ -80,6 +80,7 @@ enum WidgetAppIconLoomLibrary {
     private final class Holder {
         var icons: [TelegramApplicationIcons.Icon] = []
         var shown: [Entry] = []
+        var sampledServerIcons = false
         var selected: String?
         var loading: [String: Bool] = [:]
         var watched: Set<String> = []
@@ -125,6 +126,7 @@ enum WidgetAppIconLoomLibrary {
 
         func shuffle() {
             holder.shown = sample(entries(holder.icons))
+            holder.sampledServerIcons = !holder.icons.isEmpty
             watch(holder.shown)
         }
 
@@ -133,7 +135,7 @@ enum WidgetAppIconLoomLibrary {
             holder.state.set(combineLatest(queue: .mainQueue(), context.engine.resources.applicationIcons(), dockSettings(accountManager: accountManager)).start(next: { icons, settings in
                 holder.icons = icons.icons
                 holder.selected = settings.iconSelected
-                if holder.shown.isEmpty {
+                if holder.shown.isEmpty || (!holder.sampledServerIcons && !holder.icons.isEmpty) {
                     shuffle()
                 }
                 send()
