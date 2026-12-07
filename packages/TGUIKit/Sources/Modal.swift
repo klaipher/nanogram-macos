@@ -1350,13 +1350,15 @@ public class Modal: NSObject {
                 self.morph?.retarget(to: focus, contentSize: container.contentFrame(for: focus.size).size)
             }
             
-            var controllerSize = size
-            if let interactions = controller?.modalInteractions, interactions.contentFlowsBehind {
-                controllerSize.height += interactions.height
+            if !ignoreContainer {
+                var controllerSize = size
+                if let interactions = controller?.modalInteractions, interactions.contentFlowsBehind {
+                    controllerSize.height += interactions.height
+                }
+                controllerSize.height += headerOffset
+                let frame = CGRect(origin: .zero, size: controllerSize)
+                controller?.updateFrame(frame, transition: transition)
             }
-            controllerSize.height += headerOffset
-            let frame = CGRect(origin: .zero, size: controllerSize)
-            controller?.updateFrame(frame, transition: transition)
         }
         controller?.didResizeView(size, animated: animated)
         updateContentMask()
