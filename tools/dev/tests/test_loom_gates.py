@@ -82,6 +82,13 @@ class LoomStoreEditionTests(unittest.TestCase):
         self.assertIn("#elseif NANOGRAM_MAS\n        return nil", source)
 
 
+class DictatorAssetKeyTests(unittest.TestCase):
+    def test_dictator_assets_verify_with_the_dictator_key_not_the_sparkle_key(self):
+        src = text("packages/LocalAgent/Sources/LocalAgent/DictatorAssets.swift")
+        self.assertIn('forInfoDictionaryKey: "TGDictatorAssetPublicKey"', src)
+        self.assertNotIn('"SUPublicEDKey"', src)
+
+
 class NanogramOptionsAreSensitiveTests(unittest.TestCase):
     def test_library_is_sensitive(self):
         source = text("packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift")

@@ -365,7 +365,7 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
     }
 
     func testWeightsProvidedByTheEngineAreAlwaysPresentAndNeverFetched() {
-        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, providedByEngine: true)
+        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, providedByEngine: true, runInBackground: { $0() })
         XCTAssertEqual(loader.inMemoryWeights(), Data())
         XCTAssertEqual(loader.cachedWeights(), Data())
         let fetched = Atomic<Bool>(value: false)
