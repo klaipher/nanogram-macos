@@ -1,6 +1,7 @@
 import XCTest
 import IOKit.pwr_mgt
 @testable import TGUIKit
+@testable import LoomNative
 
 final class ScreenSleepAssertionTests: XCTestCase {
     func testOnlyVisibleVideoKeepsTheDisplayAwake() {

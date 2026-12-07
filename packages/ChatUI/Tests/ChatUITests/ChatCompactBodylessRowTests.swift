@@ -53,6 +53,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testNormalTextRowHeightsAreUnchanged() throws {
+        let hourFormat = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
+        try XCTSkipUnless(hourFormat.contains("a"), "The recorded bubble widths assume a 12-hour clock (en_US region); this machine formats times with a 24-hour region, which makes single-line bubbles 9 pt narrower")
         let actual = try normalTextRowHeights()
         let report = actual.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
         XCTAssertEqual(report, ChatCompactBodylessRowTests.expectedHeights, "HEIGHTS: " + report)
