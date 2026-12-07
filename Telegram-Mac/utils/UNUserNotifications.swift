@@ -238,7 +238,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
         
         
         let replyCategory = UNNotificationCategory(identifier: "reply", actions: [replyAction], intentIdentifiers: [], options: [])
-        let callCategory = IncomingCallNotification.makeCategory(acceptTitle: strings().callAccept, declineTitle: strings().callDecline)
+        let callCategory = IncomingCallNotification.makeCategory(acceptTitle: L.call.accept, declineTitle: L.call.decline)
         UNUserNotificationCenter.current().setNotificationCategories([replyCategory, callCategory])
         
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in

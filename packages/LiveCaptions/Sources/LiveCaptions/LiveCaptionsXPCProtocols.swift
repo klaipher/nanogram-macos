@@ -8,6 +8,8 @@ import Foundation
     func decodeOrdered(_ stream: Int64, samples: Data, reply: @escaping (Data?) -> Void)
     func finishOrdered(_ stream: Int64, reply: @escaping (Data?) -> Void)
     func close(_ stream: Int64, reply: @escaping () -> Void)
+    func loadLanguageID(_ model: FileHandle, reply: @escaping (Bool) -> Void)
+    func identifyLanguage(_ samples: Data, reply: @escaping (Data?) -> Void)
 }
 
 @objc public protocol LiveCaptionsClientXPC {
@@ -23,6 +25,8 @@ public enum LiveCaptionsXPCInterface {
     public static let maximumThreads: Int32 = 8
     public static let maximumAppendSamples = 16_000
     public static let maximumLanguagesLength = 256
+    public static let maximumLanguageModelBytes = 64 * 1024 * 1024
+    public static let maximumLanguageSamples = 30 * 16_000
 
     public static func service() -> NSXPCInterface {
         return NSXPCInterface(with: LiveCaptionsServiceXPC.self)
@@ -39,6 +43,15 @@ public enum LiveCaptionsXPCInterface {
 
     public static func encode(_ samples: [Float]) -> Data {
         return samples.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+
+    public static func decodeLanguageSamples(_ data: Data) -> [Float]? {
+        guard data.count % MemoryLayout<Float>.size == 0, data.count / MemoryLayout<Float>.size <= maximumLanguageSamples else {
+            return nil
+        }
+        return data.withUnsafeBytes { raw in
+            raw.bindMemory(to: Float.self).map { $0.isFinite ? min(1, max(-1, $0)) : 0 }
+        }
     }
 
     public static func decode(_ data: Data) -> [Float]? {

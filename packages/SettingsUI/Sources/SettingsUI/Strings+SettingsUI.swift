@@ -2,10 +2,6 @@ import Foundation
 import Localization
 
 enum L {
-    enum about {
-        static var description: String { Localization.translate(key: "About.Description", hash: 0x5c49ba476c7fa425) }
-    }
-
     enum account {
         static var confirmAskQuestion: String { Localization.translate(key: "Account.Confirm.AskQuestion", hash: 0x277c9847577444de) }
         static var confirmGoToFaq: String { Localization.translate(key: "Account.Confirm.GoToFaq", hash: 0x19ba4e2cd0686e4f) }
@@ -703,6 +699,13 @@ enum L {
         static var ok: String { Localization.translate(key: "Modal.OK", hash: 0xfdd8041160d92c15) }
         static var remove: String { Localization.translate(key: "Modal.Remove", hash: 0x36265c7df589e997) }
         static var send: String { Localization.translate(key: "Modal.Send", hash: 0xdd61767489acc34f) }
+    }
+
+    enum nanogram {
+        static var aboutDescription: String { Localization.translate(key: "Nanogram.About.Description", hash: 0x8cd7dcadf7a8e30e) }
+        static var launchAtLoginApprovalHint: String { Localization.translate(key: "Nanogram.LaunchAtLogin.ApprovalHint", hash: 0x828a5a6b063e3d03) }
+        static var launchAtLoginSubtitle: String { Localization.translate(key: "Nanogram.LaunchAtLogin.Subtitle", hash: 0xf3ba85ceff3971f0) }
+        static var launchAtLoginTitle: String { Localization.translate(key: "Nanogram.LaunchAtLogin.Title", hash: 0x5dc7218859fb13c7) }
     }
 
     enum navigation {

@@ -1,6 +1,36 @@
 import Foundation
 import LoomCore
 
+public enum LoomPluginProxyRoute: Equatable {
+    case direct
+    case socks5(host: String, port: Int)
+    case blocked
+
+    private static let lock = NSLock()
+    private static var current: LoomPluginProxyRoute = .direct
+
+    public static func set(_ route: LoomPluginProxyRoute) {
+        lock.lock()
+        current = route
+        lock.unlock()
+    }
+
+    static var active: LoomPluginProxyRoute {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    var connectionProxyDictionary: [AnyHashable: Any]? {
+        guard case let .socks5(host, port) = self else { return nil }
+        return [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": host,
+            "SOCKSPort": port
+        ]
+    }
+}
+
 enum LoomPluginNetwork {
     static func url(_ text: String) -> URL? {
         guard text.utf8.count <= 2048, let parts = URLComponents(string: text),
@@ -46,7 +76,16 @@ enum LoomPluginNetwork {
         }
 
         func start(_ url: URL) {
+            let route = LoomPluginProxyRoute.active
+            if route == .blocked {
+                refusal = .unavailable("Remote access is unavailable while a proxy that plugins cannot use is on")
+                let done = complete
+                complete = nil
+                done?(.failure(refusal ?? LoomPluginError.unavailable("Remote response was refused")))
+                return
+            }
             let config = URLSessionConfiguration.ephemeral
+            config.connectionProxyDictionary = route.connectionProxyDictionary
             config.httpCookieStorage = nil
             config.httpShouldSetCookies = false
             config.urlCredentialStorage = nil

@@ -203,7 +203,7 @@ final class LiquidGlassTreeTests: XCTestCase {
         let glass = LiquidGlassView(frame: NSMakeRect(0, 0, 40, 40), cornerRadius: 20)
         container.addGhost(glass)
         container.setGhostFrame(glass, frame: NSMakeRect(10, 0, 40, 40), transition: .immediate)
-        container.setGhostFrame(glass, frame: NSMakeRect(60, 0, 40, 40), duration: 0.2, timingFunction: .default)
+        container.setGhostFrame(glass, frame: NSMakeRect(60, 0, 40, 40), duration: 0.2, timingFunction: CAMediaTimingFunction(name: .default))
         XCTAssertTrue(glass.effectView.superview === glass)
         XCTAssertEqual(glass.effectView.frame, glass.bounds)
     }

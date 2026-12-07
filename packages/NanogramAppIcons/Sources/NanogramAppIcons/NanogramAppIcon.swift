@@ -38,6 +38,16 @@ public struct NanogramAppIcon: Hashable, Sendable {
         return all.first(where: { $0.name == storedName }) ?? defaultIcon
     }
 
+    public static let serverDefaultName = "Default.icns"
+
+    public static func bundled(storedName: String?) -> NanogramAppIcon? {
+        return all.first(where: { $0.name == storedName })
+    }
+
+    public static func selectsDefault(storedName: String?) -> Bool {
+        return storedName == nil || storedName == serverDefaultName || storedName == defaultIcon.name
+    }
+
     public static func migratedStoredName(_ storedName: String?) -> String? {
         return selected(storedName: storedName).storedName
     }

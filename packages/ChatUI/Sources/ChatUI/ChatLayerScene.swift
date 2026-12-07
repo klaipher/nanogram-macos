@@ -768,34 +768,8 @@ class ChatLayerSceneView: View {
     override func rightMouseUp(with event: NSEvent) {
         if !handlePointer(.up, at: scenePoint(fromWindow: event.locationInWindow), button: 1, native: event) { super.rightMouseUp(with: event) }
     }
-    private var isInTableLiveScroll: Bool {
-        return (enclosingScrollView as? TableView)?.liveScrolling == true
-    }
-
-    static func scenes(in view: NSView) -> [ChatLayerSceneView] {
-        var result: [ChatLayerSceneView] = []
-        var stack: [NSView] = [view]
-        while let current = stack.popLast() {
-            if let scene = current as? ChatLayerSceneView { result.append(scene) }
-            stack.append(contentsOf: current.subviews)
-        }
-        return result
-    }
-
-    func refreshPointerAfterScroll() {
-        guard hasLayerContent, let window else { return }
-        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        if bounds.contains(point) {
-            _ = handlePointer(.moved, at: point)
-        } else if lastPointer != nil {
-            lastPointer = nil
-            updateHover(at: nil)
-        }
-    }
-
     override func mouseMoved(with event: NSEvent) {
         guard hasLayerContent else { super.mouseMoved(with: event); return }
-        if isInTableLiveScroll { return }
         _ = handlePointer(.moved, at: scenePoint(fromWindow: event.locationInWindow), native: event)
     }
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }

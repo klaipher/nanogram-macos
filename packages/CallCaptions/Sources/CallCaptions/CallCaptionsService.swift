@@ -104,13 +104,6 @@ public final class CallCaptionsService {
         guard self.users == 0 else {
             return
         }
-        if case .files = self.loaded {
-            self.loadTimeoutDisposable.set(nil)
-            self.client?.invalidate()
-            self.client = nil
-            self.loaded = nil
-            return
-        }
         self.idleDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(60, queue: .mainQueue())).start(next: { [weak self] in
             guard let self, self.users == 0 else {
                 return

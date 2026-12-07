@@ -21,12 +21,22 @@ import LoomUI
 import LoomTelegram
 import NanogramAppIcons
 
+private extension TelegramApplicationIcons.Icon {
+    var isPremium: Bool {
+        if let fileName = file.fileName, fileName.contains("Premium") {
+            return true
+        }
+        return false
+    }
+}
+
 public enum AppAppearanceLoomLibrary {
     private struct Snapshot {
         let settings: ThemePaletteSettings
         let cloudThemes: [TelegramTheme]
         let autoNight: AutoNightThemePreferences
         let appearance: Appearance
+        let dockIcons: TelegramApplicationIcons
         let dock: DockSettings
     }
 
@@ -36,11 +46,16 @@ public enum AppAppearanceLoomLibrary {
         let peer = MetaDisposable()
         let nameColors = MetaDisposable()
         let accentData = MetaDisposable()
+        let dockFetch = DisposableSet()
+        let dockStatus = DisposableSet()
         var snapshot: Snapshot?
         var myPeer: TelegramUser?
         var accents: [AppearanceAccentColor] = []
         var cachedAccents: [Int64: InstallCloudThemeCachedData] = [:]
         var clouds: [String: TelegramTheme] = [:]
+        var dockIcons: [String: TelegramApplicationIcons.Icon] = [:]
+        var dockLoading: [String: Bool] = [:]
+        var dockWatched = Set<String>()
         var building = false
         var previewRevision = 0
         var previewKey: (TelegramPresentationTheme, PeerEquatable?)?
@@ -50,6 +65,8 @@ public enum AppAppearanceLoomLibrary {
             peer.dispose()
             nameColors.dispose()
             accentData.dispose()
+            dockFetch.dispose()
+            dockStatus.dispose()
         }
     }
 
@@ -162,6 +179,25 @@ public enum AppAppearanceLoomLibrary {
 
         var send: (() -> Void)?
 
+        func watchDock(id: String, icon: TelegramApplicationIcons.Icon) {
+            guard !holder.dockWatched.contains(id) else { return }
+            holder.dockWatched.insert(id)
+            let mediaBox = context.account.postbox.mediaBox
+            holder.dockFetch.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: .media(media: AnyMediaReference.message(message: icon.reference, media: icon.file), resource: icon.file.resource)).start())
+            let signal = mediaBox.resourceStatus(icon.file.resource, approximateSynchronousValue: true) |> deliverOnMainQueue
+            holder.dockStatus.add(signal.start(next: { status in
+                let loading: Bool
+                if case .Local = status { loading = false } else { loading = true }
+                images.dockPath(id, mediaBox.resourceStoragePath(icon.file.resource))
+                if holder.dockLoading[id] != loading {
+                    holder.dockLoading[id] = loading
+                    if !holder.building {
+                        send?()
+                    }
+                }
+            }))
+        }
+
         func record(_ snapshot: Snapshot) -> Value {
             let presentation = snapshot.appearance.presentation
             let colors = presentation.colors
@@ -268,14 +304,35 @@ public enum AppAppearanceLoomLibrary {
 
             var dock: [Value] = []
             #if BETA || STABLE || DEBUG
-            let selectedIcon = NanogramAppIcon.selected(storedName: snapshot.dock.iconSelected)
+            let stored = snapshot.dock.iconSelected
+            let selectedBundled = NanogramAppIcon.bundled(storedName: stored) ?? (NanogramAppIcon.selectsDefault(storedName: stored) ? NanogramAppIcon.defaultIcon : nil)
             for icon in NanogramAppIcon.all {
                 dock.append(.record([
                     "id": .string(icon.name),
                     "title": .string(icon.title),
-                    "selected": .bool(icon == selectedIcon),
+                    "selected": .bool(icon == selectedBundled),
+                    "loading": .bool(false),
+                    "locked": .bool(false),
                 ]))
             }
+            var serverIcons: [String: TelegramApplicationIcons.Icon] = [:]
+            for (i, icon) in snapshot.dockIcons.icons.enumerated() {
+                guard icon.file.fileName != NanogramAppIcon.serverDefaultName else { continue }
+                let id = icon.file.fileName ?? "\(i)"
+                serverIcons[id] = icon
+                watchDock(id: id, icon: icon)
+                let loading = holder.dockLoading[id] != false
+                let title = (icon.file.fileName ?? "").components(separatedBy: ".").first?.replacingOccurrences(of: "_", with: " ") ?? ""
+                let locked = icon.isPremium && !context.isPremium
+                dock.append(.record([
+                    "id": .string(id),
+                    "title": .string(title),
+                    "selected": .bool(!locked && icon.file.fileName != nil && icon.file.fileName == stored),
+                    "loading": .bool(loading),
+                    "locked": .bool(locked),
+                ]))
+            }
+            holder.dockIcons = serverIcons
             #endif
 
             return state(presentation, active: theme, fields: [
@@ -301,7 +358,7 @@ public enum AppAppearanceLoomLibrary {
                 "systemBased": .bool(snapshot.autoNight.systemBased),
                 "scheduled": .bool(snapshot.autoNight.schedule != nil),
                 "dock": .list(dock),
-                                "premium": .bool(context.isPremium),
+                "premium": .bool(context.isPremium),
             ])
         }
 
@@ -328,12 +385,12 @@ public enum AppAppearanceLoomLibrary {
                 send?()
             }))
             let cloudThemesSignal = AppActions.perform(.settingsCloudThemes, context) ?? .single(CloudThemesCachedData(themes: []))
-            let signal = combineLatest(queue: .mainQueue(), themeUnmodifiedSettings(accountManager: accountManager), cloudThemesSignal, autoNightSettings(accountManager: accountManager), appearanceSignal, dockSettings(accountManager: accountManager))
-            let disposable = signal.start(next: { settings, cloud, autoNight, appearance, dock in
+            let signal = combineLatest(queue: .mainQueue(), themeUnmodifiedSettings(accountManager: accountManager), cloudThemesSignal, autoNightSettings(accountManager: accountManager), appearanceSignal, context.engine.resources.applicationIcons(), dockSettings(accountManager: accountManager))
+            let disposable = signal.start(next: { settings, cloud, autoNight, appearance, icons, dock in
                 if appearance.presentation.colors.parent.isMonochrome || (autoNight.theme.cloud == nil && autoNight.theme.local.isMonochrome) {
                     MonochromeThemeIntroStore.markTried()
                 }
-                holder.snapshot = Snapshot(settings: settings, cloudThemes: cloud.themes, autoNight: autoNight, appearance: appearance, dock: dock)
+                holder.snapshot = Snapshot(settings: settings, cloudThemes: cloud.themes, autoNight: autoNight, appearance: appearance, dockIcons: icons, dock: dock)
                 send?()
             })
             return {
@@ -471,8 +528,17 @@ public enum AppAppearanceLoomLibrary {
         }
 
         libraries.implementAction("appearance.dockIcon") { args, _ in
-            guard let icon = NanogramAppIcon.all.first(where: { $0.name == args.first?.text }) else { return }
-            _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.storedName) }).startStandalone()
+            let id = args.first?.text
+            if let icon = NanogramAppIcon.all.first(where: { $0.name == id }) {
+                _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.storedName) }).startStandalone()
+                return
+            }
+            guard let id, let icon = holder.dockIcons[id] else { return }
+            if icon.isPremium, !context.isPremium {
+                AppActions.perform(.settingsShowPremiumBoarding, context, (.settings, false, context.window, nil))
+                return
+            }
+            _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.file.fileName) }).startStandalone()
         }
 
         libraries.implementAction("appearance.newTheme") { _, _ in
@@ -512,6 +578,7 @@ final class AppearanceLoomImages: LoomImageSource {
     private let fallback: LoomImageSource?
     private var stored: (String, CGImage)?
     private var storeRevision = 0
+    private var dockPaths: [String: String] = [:]
     private var dockImages: [String: CGImage] = [:]
 
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
@@ -525,6 +592,13 @@ final class AppearanceLoomImages: LoomImageSource {
         let name = "appearance.nameColor:\(storeRevision)"
         stored = (name, image)
         return name
+    }
+
+    func dockPath(_ id: String, _ path: String) {
+        if dockPaths[id] != path {
+            dockPaths[id] = path
+            dockImages[id] = nil
+        }
     }
 
     func handles(_ name: String) -> Bool {
@@ -550,17 +624,32 @@ final class AppearanceLoomImages: LoomImageSource {
                 update(image, false)
                 return nil
             }
-            guard let icon = NanogramAppIcon.all.first(where: { $0.name == id }) else {
+            let bundled = NanogramAppIcon.all.first(where: { $0.name == id })
+            let path = dockPaths[id]
+            guard bundled != nil || path != nil else {
                 update(nil, false)
                 return nil
             }
             var cancelled = false
             let disposable = (Signal<CGImage?, NoError> { subscriber in
-                var rect = NSRect(x: 0, y: 0, width: 60 * max(scale, 1), height: 60 * max(scale, 1))
-                subscriber.putNext(icon.image()?.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+                let pixels = Int(ceil(60 * max(scale, 1)))
+                if let bundled {
+                    var rect = NSRect(x: 0, y: 0, width: pixels, height: pixels)
+                    subscriber.putNext(bundled.image()?.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+                } else if let path {
+                    let data = MediaBoxContent.read(path: path)
+                    let image = data.flatMap { data -> CGImage? in
+                        let identity = isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count)
+                        if let chunk = icnsRepresentation(data, pixels: pixels), let image = NSImage(isolatedData: chunk, sourceIdentity: identity.map { "\($0):\(pixels)" })?._cgImage {
+                            return image
+                        }
+                        return createNSImage(fromIcnsData: data, identity: identity, withSize: NSMakeSize(60, 60))?._cgImage
+                    }
+                    subscriber.putNext(image)
+                }
                 subscriber.putCompletion()
                 return EmptyDisposable
-            } |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] image in
+            } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue).start(next: { [weak self] image in
                 guard !cancelled else { return }
                 if let image { self?.dockImages[id] = image }
                 update(image, true)

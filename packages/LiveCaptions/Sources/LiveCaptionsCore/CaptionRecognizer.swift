@@ -38,6 +38,15 @@ public final class CaptionModels: @unchecked Sendable {
     }
 }
 
+private func captionLowCpu() -> Int32 {
+    let info = ProcessInfo.processInfo
+    if #available(macOS 12.0, *), info.isLowPowerModeEnabled { return 1 }
+    switch info.thermalState {
+    case .serious, .critical: return 1
+    default: return 0
+    }
+}
+
 private func captionClock() -> Double {
     return ProcessInfo.processInfo.systemUptime
 }
@@ -51,7 +60,7 @@ public final class CaptionSession {
 
     public init?(models: CaptionModels, languages: [String], startLanguage: String? = nil, beam: Int = 0) {
         let joined = languages.filter { models.languages.contains($0) }.joined(separator: ",")
-        guard let opened = tinyasr_session_new(models.handle, joined, startLanguage, captionClock, UInt32(max(0, beam)), 0) else {
+        guard let opened = tinyasr_session_new(models.handle, joined, startLanguage, captionClock, UInt32(max(0, beam)), captionLowCpu()) else {
             return nil
         }
         self.models = models

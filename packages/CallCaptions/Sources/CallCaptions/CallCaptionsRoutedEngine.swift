@@ -64,6 +64,7 @@ final class CallCaptionsRoutedEngine: CallCaptionsAudioEngine {
     private let pool: CaptionPackPool<String>
     private let routed: RoutedCallCaptions
     private let audioInbox = CallCaptionsAudioInbox()
+    private let languageClient: LiveCaptionsLanguageClient?
     private var resamplers: [UInt32: (value: CaptionResampler, lastSeen: TimeInterval)] = [:]
 
     init(store: SpeechModels,
@@ -73,16 +74,22 @@ final class CallCaptionsRoutedEngine: CallCaptionsAudioEngine {
         let pool = CaptionPackPool<String>(queue: queue, limit: 5)
         self.queue = queue
         self.pool = pool
+        let languageClient = LiveCaptionsLanguageClient.embedded()
+        self.languageClient = languageClient
         self.routed = RoutedCallCaptions(queue: queue,
                                         autoDetect: autoDetect, ownLanguage: ownLanguage, maximumLines: 2,
                                         now: { ProcessInfo.processInfo.systemUptime }, identify: { pcm, minimum, reply in
             let task = Task.detached(priority: .userInitiated) {
                 let speech = SpeechLanguageVerdict.speechOnly(pcm)
                 guard !Task.isCancelled else { return }
-                if Double(speech.count) / Double(CaptionResampler.outputRate) >= minimum {
-                    reply(await store.languageID(speech, explicit: true, alreadySpeech: true))
-                } else {
+                guard speech.count >= 8_000, Double(speech.count) / Double(CaptionResampler.outputRate) >= minimum,
+                      let languageClient, let file = await store.languageIDFile(explicit: true), !Task.isCancelled else {
                     reply(nil)
+                    return
+                }
+                let seconds = Double(speech.count) / Double(CaptionResampler.outputRate)
+                languageClient.identify(model: file, samples: speech) { probabilities in
+                    reply(probabilities.map { SpeechLanguageVerdict(probabilities: $0, speechSeconds: seconds) })
                 }
             }
             return { task.cancel() }
@@ -128,6 +135,7 @@ final class CallCaptionsRoutedEngine: CallCaptionsAudioEngine {
         resamplers.removeAll()
         routed.stop()
         pool.stop()
+        languageClient?.invalidate()
     }
 
     private static func provider(_ client: LiveCaptionsClient, queue: DispatchQueue) -> CaptionPackPool<String>.Provider {

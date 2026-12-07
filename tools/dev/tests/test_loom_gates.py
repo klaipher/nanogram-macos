@@ -1,4 +1,4 @@
-"""Nanogram never fetches Loom screens, demos or plugins at run time, and the store edition leaves out Loom Developer."""
+"""Nanogram never fetches Loom screens, demos or plugins at run time, and Loom Developer is as upstream in both editions."""
 import re
 import sys
 import unittest
@@ -16,17 +16,40 @@ def text(path):
 
 
 class LoomRuntimeDownloadGateTests(unittest.TestCase):
-    def test_the_screen_updater_is_gated_off_under_nanogram(self):
+    def test_the_screen_updater_is_off_by_default_under_nanogram_with_an_opt_in(self):
         source = text("Telegram-Mac/packages-integration/hooks/LoomUpdatesInstall.swift")
         body = source[source.index("func loomUpdatesConfiguration"):]
-        self.assertRegex(body[:200], r"#if NANOGRAM\s+return nil\s+#else")
-        self.assertRegex(source, r"#elseif NANOGRAM\s+return false")
+        self.assertRegex(body[:200], r"guard loomRemoteContentEnabled\(\) else \{ return nil \}")
+        self.assertRegex(source, r"#if NANOGRAM\s+return NanogramDebugSettings\.shared\.bool\(loomRemoteContentOptionId\)")
+        self.assertRegex(source, r"#if APP_STORE \|\| NANOGRAM\s+if #available\(macOS 10\.15, \*\) \{\s+return \(try\? Curve25519")
+        app = text("Telegram-Mac/app/AppDelegate.swift")
+        self.assertRegex(app, r"id: loomRemoteContentOptionId[^\n]*defaultValue: false")
+        plugins = text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift")
+        self.assertIn("guard MessageWidgetsSwitch.isEnabled, loomRemoteContentEnabled() else { return }", plugins)
 
-    def test_the_demo_download_is_gated_off_under_nanogram(self):
+    def test_the_plugin_repository_follows_the_opt_in(self):
+        plugins = text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift")
+        self.assertIn("loomRemoteContentEnabled() ? Bundle.main.object(forInfoDictionaryKey: \"LoomPluginRepositoryURL\")", plugins)
+
+    def test_the_demo_download_is_as_upstream(self):
         runner = text("packages/AssistantStudio/Sources/AssistantStudio/LoomDeveloperDemos.swift")
-        self.assertRegex(runner, r"func refresh\(\) \{\s+#if NANOGRAM\s+return\s+#else")
+        self.assertNotIn("NANOGRAM", runner)
         library = text("packages/SettingsUI/Sources/SettingsUI/LoomDeveloperLoomLibrary.swift")
-        self.assertRegex(library, r"loomdev\.downloadDemos\"\) \{ _, _ in\s+#if !NANOGRAM")
+        self.assertNotIn("NANOGRAM", library)
+        self.assertNotIn("NANOGRAM", text("Telegram-Mac/packages-integration/hooks/LoomDemoInstall.swift"))
+
+    def test_the_plugin_network_follows_the_in_app_proxy(self):
+        network = text("packages/LoomPlugins/Sources/LoomPlugins/PluginNetwork.swift")
+        self.assertIn("config.connectionProxyDictionary = route.connectionProxyDictionary", network)
+        self.assertIn("route == .blocked", network)
+        self.assertIn("LoomPluginProxyRoute.set(route)", text("Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift"))
+
+    def test_the_assistant_widget_gates_follow_the_switch(self):
+        source = text("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift")
+        for name in ["func loomGate", "func loomWidget", "func installLoomWidget"]:
+            body = source[source.index(name):][:600]
+            self.assertIn("MessageWidgetsSwitch.isEnabled", body, name)
+        self.assertIn("MessageWidgetsSwitch.didChangeNotification", source)
 
     def test_no_stamp_or_repository_is_configured(self):
         plist = text("Telegram-Mac/Info.plist")
@@ -38,12 +61,12 @@ class LoomRuntimeDownloadGateTests(unittest.TestCase):
 
 
 class LoomStoreEditionTests(unittest.TestCase):
-    def test_app_target_loom_developer_gates_pair_with_the_store_flag(self):
+    def test_app_target_loom_developer_gates_are_as_upstream_in_both_editions(self):
         for path in ["Telegram-Mac/app/main.swift", "Telegram-Mac/packages-integration/hooks/LoomEditorInstall.swift",
                      "Telegram-Mac/packages-integration/hooks/LoomPluginsInstall.swift"]:
-            for line in text(path).splitlines():
-                if re.match(r"\s*#if .*!APP_STORE", line) and not re.search(r"!NANOGRAM(?![_A-Z])", line):
-                    self.assertIn("!NANOGRAM_MAS", line, path)
+            source = text(path)
+            self.assertNotRegex(source, r"#if[^\n]*APP_STORE[^\n]*NANOGRAM_MAS", path)
+        self.assertRegex(text("Telegram-Mac/app/main.swift"), r"#if !APP_STORE\s+import SettingsUI\s+LoomDeveloperMCPLaunch\.runIfRequested\(\)")
 
     def test_the_auth_update_hook_has_no_sparkle_in_the_store_edition(self):
         source = text("Telegram-Mac/packages-integration/hooks/AuthUIHooksInstall.swift")

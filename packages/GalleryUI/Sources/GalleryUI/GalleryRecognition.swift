@@ -37,7 +37,6 @@ public final class GalleryRecognition {
     public var openLink: ((String) -> Void)?
 
     public let view: NSView
-    private let liveTextView: LiveTextView
 
     public init?(_ item: MGalleryItem) {
         if let postbox = (item as? MGalleryPhotoItem)?.context.account.postbox {
@@ -52,7 +51,6 @@ public final class GalleryRecognition {
         self.item = item
         let liveTextView = LiveTextView(frame: .zero)
         liveTextView.openLinkMenuTitle = L.chat.messageOpenLink
-        self.liveTextView = liveTextView
         self.view = liveTextView
 
         let fullImageLoaded = item.path.get() |> take(1) |> map { _ in Void() }
@@ -109,6 +107,11 @@ public final class GalleryRecognition {
     }
 
     @available(macOS 13.0, *)
+    private var liveTextView: LiveTextView? {
+        return self.view as? LiveTextView
+    }
+
+    @available(macOS 13.0, *)
     private func open(_ code: LiveTextCode) {
         if let link = code.link {
             openLink?(link)
@@ -125,7 +128,7 @@ public final class GalleryRecognition {
     }
 
     public func openCode(atWindow point: NSPoint) -> Bool {
-        guard #available(macOS 13.0, *), let code = liveTextView.code(atWindow: point) else {
+        guard #available(macOS 13.0, *), let code = liveTextView?.code(atWindow: point) else {
             return false
         }
         open(code)
@@ -133,7 +136,7 @@ public final class GalleryRecognition {
     }
 
     public func codeMenu(atWindow point: NSPoint) -> ContextMenu? {
-        guard #available(macOS 13.0, *), let code = liveTextView.code(atWindow: point) else {
+        guard #available(macOS 13.0, *), let code = liveTextView?.code(atWindow: point) else {
             return nil
         }
         let menu = ContextMenu(presentation: .current(darkPalette), betterInside: true)
@@ -168,7 +171,7 @@ public final class GalleryRecognition {
     
     @available(macOS 14.0, *)
     private func liftSubject(at windowPoint: NSPoint?, completion: @escaping (TextRecognizing.Subject) -> Void) {
-        let point = windowPoint.flatMap { liveTextView.normalizedPoint(fromWindow: $0) }
+        let point = windowPoint.flatMap { liveTextView?.normalizedPoint(fromWindow: $0) }
         let signal = item.image.get()
         |> take(1)
         |> mapToSignal { value -> Signal<TextRecognizing.Subject?, NoError> in
@@ -189,7 +192,7 @@ public final class GalleryRecognition {
                 return
             }
             if let subject {
-                self.liveTextView.showLiftedSubject(subject.image, rect: subject.rect, completion: {
+                self.liveTextView?.showLiftedSubject(subject.image, rect: subject.rect, completion: {
                     completion(subject)
                 })
             } else if let window = self.view.window as? Window {
@@ -257,7 +260,7 @@ public final class GalleryRecognition {
         guard #available(macOS 13.0, *) else {
             return nil
         }
-        let text = liveTextView.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = (liveTextView?.transcript ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
 
@@ -273,7 +276,7 @@ public final class GalleryRecognition {
     }
 
     public var hasRecognition: Bool {
-        guard #available(macOS 13.0, *) else {
+        guard #available(macOS 13.0, *), let liveTextView = self.liveTextView else {
             return false
         }
         return liveTextView.isActive && liveTextView.hasContent
@@ -283,12 +286,12 @@ public final class GalleryRecognition {
         guard #available(macOS 13.0, *) else {
             return false
         }
-        return liveTextView.hasSelectedText
+        return liveTextView?.hasSelectedText ?? false
     }
 
     public func cancelSelection() {
         if #available(macOS 13.0, *) {
-            liveTextView.resetSelection()
+            liveTextView?.resetSelection()
         }
     }
 
@@ -304,6 +307,6 @@ public final class GalleryRecognition {
         guard #available(macOS 13.0, *) else {
             return nil
         }
-        return liveTextView.selectedText
+        return liveTextView?.selectedText
     }
 }

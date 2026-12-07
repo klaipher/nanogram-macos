@@ -21,7 +21,7 @@ enum LoomEditorTools {
     static func install() {
         LoomEditorView.decodeExternalImage = decodeImage
         TelegramLoomPlugins.installDeveloperHooks()
-        #if !APP_STORE && !NANOGRAM_MAS
+        #if !APP_STORE
         DeveloperLoomTools.showsInGeneralSettings = true
         #endif
         LoomDeveloperHooks.screens = { screenHost }

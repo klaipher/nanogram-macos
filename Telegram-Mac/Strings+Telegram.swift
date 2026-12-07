@@ -85,6 +85,12 @@ enum L {
         static var launchInfoPrivacyUrl: String { Localization.translate(key: "BotInfo.LaunchInfo.PrivacyUrl", hash: 0xf0d9bc0b41174250) }
     }
 
+    enum call {
+        static var accept: String { Localization.translate(key: "Call.Accept", hash: 0x860b143bf6888188) }
+        static var decline: String { Localization.translate(key: "Call.Decline", hash: 0x062231ce8108da77) }
+        static var statusCalling: String { Localization.translate(key: "Call.StatusCalling", hash: 0x3fa75b7e09a27d1a) }
+    }
+
     enum channel {
         static var boostPrivateError: String { Localization.translate(key: "Channel.Boost.PrivateError", hash: 0x7f4c2068a5587e8e) }
     }
@@ -93,6 +99,7 @@ enum L {
         static var contextClearHistory: String { Localization.translate(key: "Chat.Context.ClearHistory", hash: 0xf1f0f1ac3ce3a0fa) }
         static var contextTranslate: String { Localization.translate(key: "Chat.Context.Translate", hash: 0x92283b89b58c2fee) }
         static var inputDelete: String { Localization.translate(key: "Chat.Input.Delete", hash: 0xb92f052b8888f7a0) }
+        static var listContact: String { Localization.translate(key: "Chat.List.Contact", hash: 0x45b3bc682d95d5c9) }
         static var payStarsConfirmCheckbox: String { Localization.translate(key: "Chat.PayStars.Confirm.Checkbox", hash: 0x11b83931343927c1) }
         static func payStarsConfirmMessages(_ p1: Int) -> String { Localization.translate(key: "Chat.PayStars.Confirm.Messages_other", pluralHashes: .init(zeroHolder: 0x629207e6915081d7, zero: 0x22d3cc6251fda0fe, one: 0xac89d8da21780f1d, two: 0xecee7bdc6cba67e1, few: 0x42a1a7ecc4eebf77, many: 0xc4af51fa2d9bb015, other: 0x545267dc2cf144bc), [p1]) }
         static func payStarsConfirmPay(_ p1: Int) -> String { Localization.translate(key: "Chat.PayStars.Confirm.Pay_other", pluralHashes: .init(zeroHolder: 0x63a09e82e7fad64b, zero: 0xd961d1787fd3215d, one: 0x086116200d946ca9, two: 0xb3dfecdf80bb4344, few: 0x71cbe029d47cdff4, many: 0x974aa59c01805cca, other: 0x406c3b48d982c102), [p1]) }
@@ -119,11 +126,6 @@ enum L {
         static var contextLeaveGroup: String { Localization.translate(key: "ChatList.Context.LeaveGroup", hash: 0x98ab713aa319f07e) }
         static var popoverConfirm: String { Localization.translate(key: "ChatList.Popover.Confirm", hash: 0x4298295afd57db9e) }
         static var popoverReadAll: String { Localization.translate(key: "ChatList.Popover.ReadAll", hash: 0x56228f5fec958835) }
-    }
-
-    enum chatListUI {
-        static func hooksInstallDictatorCrashReport(_ p1: String, _ p2: String) -> String { Localization.translate(key: "ChatListUI.HooksInstall.DictatorCrashReport", hash: 0xce2dc044f7825ff7, [p1, p2]) }
-        static func hooksInstallDictatorQuitUnexpectedly(_ p1: Int) -> String { Localization.translate(key: "ChatListUI.HooksInstall.DictatorQuitUnexpectedly_other", pluralHashes: .init(zeroHolder: 0xa477227306fb07a8, zero: 0x86d4e5619ab0bfd4, one: 0x69d7a3ab208a3812, two: 0x605235d05b97c1a3, few: 0xa1fa7d76f53f29b8, many: 0xc53619bb65db85b0, other: 0x908e2148ee3727a2), [p1]) }
     }
 
     enum chatMessage {
@@ -171,11 +173,9 @@ enum L {
     }
 
     enum crashReport {
-        static func caption(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "CrashReport.Caption", hash: 0xb5fbe224d4939d82, [p1, p2, p3]) }
         static var cardInfo: String { Localization.translate(key: "CrashReport.CardInfo", hash: 0x52a554764d3de0ae) }
         static var cardTitle: String { Localization.translate(key: "CrashReport.CardTitle", hash: 0x28f8b6ee6d9838e3) }
         static func cardTitleTimes(_ p1: Int) -> String { Localization.translate(key: "CrashReport.CardTitleTimes_other", pluralHashes: .init(zeroHolder: 0x87641bf879150e2e, zero: 0xa4b6ccaec6471e5a, one: 0x594e7057a723364c, two: 0x648dccb2fe1d9e0c, few: 0xb54a9507e8b998ac, many: 0x9fb19367467dd304, other: 0xc0421287b2e34153), [p1]) }
-        static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
     }
 
     enum edit {

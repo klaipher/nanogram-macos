@@ -335,10 +335,6 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         }
         
         session.window = screen.window
-        screen.onVisibilityChanged = { [weak session] visible in
-            session?.setCaptionsSuspended(!visible)
-        }
-        
         screen.contextObject = session
         screen.setCaptionText(session.captions.state |> map { [weak session] state in
             state.lines.map { line in
@@ -346,6 +342,10 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
                 return name.isEmpty ? line.text : "\(name): \(line.text)"
             }.joined(separator: "\n")
         } |> distinctUntilChanged)
+        
+        screen.onVisibilityChanged = { [weak session] visible in
+            session?.setCaptionsSuspended(!visible)
+        }
         
         screen.setState(combineLatest(session.state, session.canBeRemoved) |> deliverOnMainQueue |> map { state, canBeRemoved in
             return mapCallState(state, canBeRemoved: canBeRemoved, supportsConference: ownContext() != nil)

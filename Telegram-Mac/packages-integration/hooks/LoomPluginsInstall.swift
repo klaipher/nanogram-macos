@@ -115,7 +115,7 @@ enum TelegramLoomPlugins {
     }
 
     static func installBubble(_ files: [String: String], context: AccountContext) {
-        guard MessageWidgetsSwitch.isEnabled else { return }
+        guard MessageWidgetsSwitch.isEnabled, loomRemoteContentEnabled() else { return }
         loadStudio(for: context) { [weak context] studio in
             guard let context else { return }
             guard let studio else {
@@ -288,7 +288,7 @@ enum TelegramLoomPlugins {
 
     static func installDeveloperHooks() {
         LoomPluginArchive.installAssetService()
-        #if !APP_STORE && !NANOGRAM_MAS
+        #if !APP_STORE
         LoomDeveloperHooks.externalToolsEnabled = true
         #endif
         DeveloperLoomTools.showsDeveloper = true
@@ -528,6 +528,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     private let presenter: TelegramStudioPresenter
     private let visibility: HiddenChatsContext
     private let privacyDisposable = MetaDisposable()
+    private let proxyDisposable = MetaDisposable()
     private let passcodeDisposable = MetaDisposable()
     private let themeDisposable = MetaDisposable()
     private let messagesDisposable = MetaDisposable()
@@ -554,7 +555,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         let trust: LoomPluginInstallTrust?
         if #available(macOS 10.15, *) { trust = LoomPluginInstallTrust(publisherKey: publisherKey) }
         else { trust = nil }
-        let repository = (Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String)
+        let repository = (loomRemoteContentEnabled() ? Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String : nil)
             .flatMap { URL(string: $0) }
             .flatMap { url in trust.flatMap { LoomPluginRepository(baseURL: url, trust: $0) } }
         let registry = try LoomPluginRegistry(root: root, store: { [weak context] in
@@ -698,6 +699,18 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             application?.refreshLoomPluginSurfaces()
         }
         runtime.setAvailable(false)
+        proxyDisposable.set((context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
+            |> map { data -> LoomPluginProxyRoute in
+                guard let settings = data.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self), settings.enabled, let server = settings.activeServer else {
+                    return .direct
+                }
+                if case .socks5(nil, nil) = server.connection {
+                    return .socks5(host: server.host, port: Int(server.port))
+                }
+                return .blocked
+            }).start(next: { route in
+                LoomPluginProxyRoute.set(route)
+            }))
         privacyDisposable.set((visibility.visibility |> deliverOnMainQueue).start(next: { [weak self, weak application] current in
             self?.updateAvailability()
             self?.runtime.privacyDidChange(visibility: TelegramReadVisibility(
@@ -723,6 +736,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         privacyDisposable.dispose()
+        proxyDisposable.dispose()
         passcodeDisposable.dispose()
         themeDisposable.dispose()
         messagesDisposable.dispose()

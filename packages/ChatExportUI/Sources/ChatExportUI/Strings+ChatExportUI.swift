@@ -31,6 +31,7 @@ enum L {
         static var sizeLimitInfoUnlimited: String { Localization.translate(key: "ChatExport.SizeLimitInfoUnlimited", hash: 0xaed3302a967181ac) }
         static var title: String { Localization.translate(key: "ChatExport.Title", hash: 0x3422bcfd0a4589aa) }
         static var unlimited: String { Localization.translate(key: "ChatExport.Unlimited", hash: 0x5e51472181b6a42c) }
+        static var unverified: String { Localization.translate(key: "ChatExport.Unverified", hash: 0xa098a6fc1605cb48) }
         static var waitingMedia: String { Localization.translate(key: "ChatExport.WaitingMedia", hash: 0x313bcbbe87497cfb) }
     }
 

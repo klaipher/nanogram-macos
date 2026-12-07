@@ -213,6 +213,15 @@ final class TranslateFlowTests: XCTestCase {
         XCTAssertNil(h.element("copy_button"))
         XCTAssertNil(h.element("copy_translation"))
         XCTAssertNotNil(h.element("translate_chat"))
+
+        h.pushState?(h.record(isInputMode: false, dismissOnly: false, hasTranslateEntireChat: false, copyRestrictionKind: "chat", canCopy: false))
+        _ = h.runtime.flush()
+        XCTAssertEqual(h.runtime.value(of: "button"), .record(["title": .string("Modal.OK"), "enabled": .bool(true), "image": .string(""), "imageInset": .int(0)]))
+        let done = h.doneCount
+        XCTAssertTrue(h.runtime.handle("primary"))
+        XCTAssertEqual(h.doneCount, done + 1)
+        XCTAssertEqual(h.calls, ["copyTranslation"])
+        XCTAssertEqual(h.toasts, ["Share.Link.Copied"])
     }
 
     func testAIEditorTabsStylesContextMenusPromptAlwaysUseAndApplySend() throws {

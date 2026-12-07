@@ -109,13 +109,13 @@ final class LottieFrameCodecTests: XCTestCase {
         }
     }
 
-    func testNewCacheFilesUseTheFastCodecAndANewVersion() throws {
-        XCTAssertEqual(LottieFrameCodec.current.fileTag, "lz4")
+    func testNewCacheFilesUseUpstreamCodecAndVersion() throws {
+        XCTAssertEqual(LottieFrameCodec.current.fileTag, "lzfse")
         let key = LottieAnimationEntryKey(key: .bundle("codec-path"), size: CGSize(width: 40, height: 40), backingScale: 2)
         let animation = LottieAnimation(compressed: Data(), key: key, cachePurpose: .temporaryLZ4(.effect))
         let path = LottieData.dataPath(animation, bufferSize: animation.bufferSize)
-        XCTAssertTrue(path.contains("-v73-lz4-"), path)
-        XCTAssertFalse(path.contains("lzfse"), path)
+        XCTAssertTrue(path.contains("-v72-lzfse-"), path)
+        XCTAssertFalse(path.contains("lz4"), path)
     }
 
     func testStickerFramesRoundTripThroughTheCache() {

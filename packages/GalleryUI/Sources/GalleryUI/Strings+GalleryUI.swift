@@ -69,7 +69,6 @@ enum L {
         static var contextShareThisVideo: String { Localization.translate(key: "Gallery.Context.Share.ThisVideo", hash: 0x0d76f12937fc3a14) }
         static var contextShowGallery: String { Localization.translate(key: "Gallery.Context.ShowGallery", hash: 0xa2caf0bc9e516c0a) }
         static var contextShowMessage: String { Localization.translate(key: "Gallery.Context.ShowMessage", hash: 0x42f376f82208606a) }
-        static var hideTranslation: String { Localization.translate(key: "Gallery.HideTranslation", hash: 0x5868ab845bbdf99d) }
         static var pageControllerLive: String { Localization.translate(key: "Gallery.PageController.Live", hash: 0x8aef6e719cc76987) }
         static var publicPhoto: String { Localization.translate(key: "Gallery.PublicPhoto", hash: 0x9c7efc5cbb7f6bdc) }
         static var removeGif: String { Localization.translate(key: "Gallery.RemoveGif", hash: 0x983fea96aaf17836) }

@@ -100,7 +100,7 @@ extension LocalAgentActionDispatcher {
                 check["source"] = source
             }
             if LocalAgentActionDispatcher.isLockedScreen(id) {
-                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"))
+                return .failure(.invalid("\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments, privacy, developer, lockdown, sessions, passport and password screens can't be changed"))
             }
             if edits, params["dry_run"] as? Bool == true {
                 return run()

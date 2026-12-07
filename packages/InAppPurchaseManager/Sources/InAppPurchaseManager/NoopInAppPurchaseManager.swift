@@ -8,7 +8,7 @@ public final class NoopInAppPurchaseManager: InAppPurchaseManagerProtocol {
     }
 
     public var canMakePayments: Bool {
-        return true
+        return !StorePurchasePolicy.current.restrictsPurchases
     }
 
     public var availableProducts: Signal<[InAppPurchaseProduct], NoError> {

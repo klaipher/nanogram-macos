@@ -1017,16 +1017,30 @@ func installLocalAgentHooks() {
             return .single(([], false))
         }
         let isPremium = context.isPremium
-        return dockSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> map { settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
-            let selected = NanogramAppIcon.selected(storedName: settings.iconSelected)
-            let list = NanogramAppIcon.all.map { icon in
-                LocalAgentAppIcon(file: icon.name, premium: false, selected: icon == selected)
+        return combineLatest(context.dockControl.icons |> take(1), dockSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map { icons, settings -> (icons: [LocalAgentAppIcon], premium: Bool) in
+            let stored = settings.iconSelected
+            let selectedBundled = NanogramAppIcon.bundled(storedName: stored) ?? (NanogramAppIcon.selectsDefault(storedName: stored) ? NanogramAppIcon.defaultIcon : nil)
+            var list = NanogramAppIcon.all.map { icon in
+                LocalAgentAppIcon(file: icon.name, premium: false, selected: icon == selectedBundled)
+            }
+            for icon in icons.icons {
+                guard let file = icon.file.fileName, file != NanogramAppIcon.serverDefaultName else {
+                    continue
+                }
+                list.append(LocalAgentAppIcon(file: file, premium: icon.isPremium, selected: file == stored))
             }
             return (list, isPremium)
         }
     }
     AppActions.register(.localAgentAppIconsWrite) { context, file in
-        let stored = NanogramAppIcon.selected(storedName: file).storedName
+        let stored: String?
+        if let bundled = NanogramAppIcon.bundled(storedName: file) {
+            stored = bundled.storedName
+        } else if NanogramAppIcon.selectsDefault(storedName: file) {
+            stored = nil
+        } else {
+            stored = file
+        }
         return updateDockSettings(accountManager: context.sharedContext.accountManager, { $0.withUpdatedIcon(stored) })
     }
     AppActions.register(.localAgentDoNotTranslateRead) { context, _ in

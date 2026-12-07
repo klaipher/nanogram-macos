@@ -17,27 +17,54 @@ enum WidgetAppIconLoomLibrary {
     static let iconSize = CGSize(width: 60, height: 70)
     static let rowCount = 4
 
-    static func sample(_ icons: [NanogramAppIcon], random: (Int, Int) -> [Int] = { count, limit in Array(Array(0..<count).shuffled().prefix(limit)) }) -> [NanogramAppIcon] {
+    struct Entry {
+        let id: String
+        let title: String
+        let bundled: NanogramAppIcon?
+        let server: TelegramApplicationIcons.Icon?
+        let isPremium: Bool
+
+        var storedName: String? {
+            if let bundled {
+                return bundled.storedName
+            }
+            return server?.file.fileName
+        }
+    }
+
+    static func entries(_ server: [TelegramApplicationIcons.Icon]) -> [Entry] {
+        var list = NanogramAppIcon.all.map { Entry(id: $0.name, title: $0.title, bundled: $0, server: nil, isPremium: false) }
+        for (i, icon) in server.enumerated() where icon.file.fileName != NanogramAppIcon.serverDefaultName {
+            let name = (icon.file.fileName ?? "").components(separatedBy: ".").first?.replacingOccurrences(of: "_", with: " ") ?? ""
+            list.append(Entry(id: icon.file.fileName ?? "\(i)", title: name, bundled: nil, server: icon, isPremium: icon.file.fileName?.contains("Premium") == true))
+        }
+        return list
+    }
+
+    static func sample(_ icons: [Entry], random: (Int, Int) -> [Int] = { count, limit in Array(Array(0..<count).shuffled().prefix(limit)) }) -> [Entry] {
         guard let first = icons.first else { return [] }
         let rest = Array(icons.dropFirst())
         return [first] + random(rest.count, min(7, rest.count)).map { rest[$0] }
     }
 
-    static func id(_ icon: NanogramAppIcon, index: Int) -> String {
-        icon.name
+    static func isSelected(_ entry: Entry, stored: String?) -> Bool {
+        if let bundled = entry.bundled {
+            return (NanogramAppIcon.bundled(storedName: stored) ?? (NanogramAppIcon.selectsDefault(storedName: stored) ? NanogramAppIcon.defaultIcon : nil)) == bundled
+        }
+        return entry.server?.file.fileName != nil && entry.server?.file.fileName == stored
     }
 
-    static func record(icons: [NanogramAppIcon], selected: String?, image: (String) -> String) -> Value {
+    static func record(icons: [Entry], selected: String?, isPremium: Bool, loading: [String: Bool], image: (String) -> String) -> Value {
         var list: [Value] = []
-        let selectedIcon = NanogramAppIcon.selected(storedName: selected)
         for (i, icon) in icons.enumerated() {
-            let id = self.id(icon, index: i)
+            let isLoading = icon.server == nil ? false : (loading[icon.id] ?? true)
+            let locked = !isPremium && icon.isPremium
             list.append(.record([
-                "id": .string(id),
-                "image": .string(image(id)),
-                "selected": .bool(icon == selectedIcon),
-                "locked": .bool(false),
-                "loading": .bool(false),
+                "id": .string(icon.id),
+                "image": .string(isLoading ? "" : image(icon.id)),
+                "selected": .bool(!locked && isSelected(icon, stored: selected)),
+                "locked": .bool(locked),
+                "loading": .bool(isLoading),
                 "name": .string(icon.title),
                 "x": .int(20 + (i % rowCount) * Int(iconSize.width)),
                 "y": .int(20 + (i / rowCount) * Int(iconSize.height)),
@@ -51,12 +78,19 @@ enum WidgetAppIconLoomLibrary {
     }
 
     private final class Holder {
-        var shown: [NanogramAppIcon] = []
+        var icons: [TelegramApplicationIcons.Icon] = []
+        var shown: [Entry] = []
         var selected: String?
+        var loading: [String: Bool] = [:]
+        var watched: Set<String> = []
         var update: ((Value) -> Void)?
+        let fetch = DisposableSet()
+        let status = DisposableSet()
         let state = MetaDisposable()
 
         deinit {
+            fetch.dispose()
+            status.dispose()
             state.dispose()
         }
     }
@@ -65,18 +99,39 @@ enum WidgetAppIconLoomLibrary {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         let holder = Holder()
         let accountManager = context.sharedContext.accountManager
+        let mediaBox = context.account.postbox.mediaBox
 
         func send() {
-            holder.update?(record(icons: holder.shown, selected: holder.selected, image: images.dockName))
+            holder.update?(record(icons: holder.shown, selected: holder.selected, isPremium: context.isPremium, loading: holder.loading, image: images.dockName))
+        }
+
+        func watch(_ entries: [Entry]) {
+            for entry in entries {
+                guard let icon = entry.server, !holder.watched.contains(entry.id) else { continue }
+                let id = entry.id
+                holder.watched.insert(id)
+                holder.fetch.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: .media(media: AnyMediaReference.message(message: icon.reference, media: icon.file), resource: icon.file.resource)).start())
+                holder.status.add((mediaBox.resourceStatus(icon.file.resource, approximateSynchronousValue: true) |> deliverOnMainQueue).start(next: { status in
+                    let loading: Bool
+                    if case .Local = status { loading = false } else { loading = true }
+                    images.dockPath(id, mediaBox.resourceStoragePath(icon.file.resource))
+                    if holder.loading[id] != loading {
+                        holder.loading[id] = loading
+                        send()
+                    }
+                }))
+            }
         }
 
         func shuffle() {
-            holder.shown = sample(NanogramAppIcon.all)
+            holder.shown = sample(entries(holder.icons))
+            watch(holder.shown)
         }
 
         libraries.implementSource("widgetAppIcon.state") { _, _, update in
             holder.update = update
-            holder.state.set(dockSettings(accountManager: accountManager).start(next: { settings in
+            holder.state.set(combineLatest(queue: .mainQueue(), context.engine.resources.applicationIcons(), dockSettings(accountManager: accountManager)).start(next: { icons, settings in
+                holder.icons = icons.icons
                 holder.selected = settings.iconSelected
                 if holder.shown.isEmpty {
                     shuffle()
@@ -95,8 +150,12 @@ enum WidgetAppIconLoomLibrary {
         }
 
         libraries.implementAction("widgetAppIcon.select") { args, _ in
-            guard let id = args.first?.text, let icon = holder.shown.first(where: { $0.name == id }) else { return }
-            _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.storedName) }).startStandalone()
+            guard let id = args.first?.text, let entry = holder.shown.first(where: { $0.id == id }) else { return }
+            if entry.isPremium, !context.isPremium {
+                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .settings, false, nil, nil))
+                return
+            }
+            _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(entry.storedName) }).startStandalone()
         }
 
         libraries.implementAction("widgetAppIcon.openAppearance") { _, _ in
@@ -110,6 +169,7 @@ enum WidgetAppIconLoomLibrary {
 final class WidgetLoomImages: LoomImageSource {
     private static let dockPrefix = "appearance.dock:"
     private let fallback: LoomImageSource?
+    private var dockPaths: [String: String] = [:]
     private var dockImages: [String: CGImage] = [:]
 
     init(fallback: LoomImageSource?) {
@@ -118,6 +178,13 @@ final class WidgetLoomImages: LoomImageSource {
 
     func dockName(_ id: String) -> String {
         Self.dockPrefix + id
+    }
+
+    func dockPath(_ id: String, _ path: String) {
+        if dockPaths[id] != path {
+            dockPaths[id] = path
+            dockImages[id] = nil
+        }
     }
 
     func handles(_ name: String) -> Bool {
@@ -148,14 +215,29 @@ final class WidgetLoomImages: LoomImageSource {
             update(image, false)
             return nil
         }
-        guard let icon = NanogramAppIcon.all.first(where: { $0.name == id }) else {
+        let bundled = NanogramAppIcon.all.first(where: { $0.name == id })
+        let path = dockPaths[id]
+        guard bundled != nil || path != nil else {
             update(nil, false)
             return nil
         }
         var cancelled = false
         let disposable = (Signal<CGImage?, NoError> { subscriber in
-            var rect = NSRect(x: 0, y: 0, width: 60, height: 60)
-            subscriber.putNext(icon.image()?.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+            if let bundled {
+                var rect = NSRect(x: 0, y: 0, width: 60, height: 60)
+                subscriber.putNext(bundled.image()?.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+            } else if let path {
+                let data = MediaBoxContent.read(path: path)
+                let pixels = Int(ceil(60 * max(scale, 1)))
+                let image = data.flatMap { data -> CGImage? in
+                    let identity = isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count)
+                    if let chunk = widgetIcnsRepresentation(data, pixels: pixels), let image = NSImage(isolatedData: chunk, sourceIdentity: identity.map { "\($0):\(pixels)" })?._cgImage {
+                        return image
+                    }
+                    return widgetCreateNSImage(fromIcnsData: data, identity: identity, withSize: NSMakeSize(60, 60))?._cgImage
+                }
+                subscriber.putNext(image)
+            }
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue).start(next: { [weak self] image in
@@ -168,6 +250,32 @@ final class WidgetLoomImages: LoomImageSource {
             disposable.dispose()
         }
     }
+}
+
+private func widgetIcnsRepresentation(_ data: Data, pixels: Int) -> Data? {
+    let sizes: [String: Int] = ["icp4": 16, "icp5": 32, "icp6": 64, "ic07": 128, "ic08": 256, "ic09": 512, "ic10": 1024, "ic11": 32, "ic12": 64, "ic13": 256, "ic14": 512]
+    let bytes = [UInt8](data)
+    func word(_ at: Int) -> Int { Int(bytes[at]) << 24 | Int(bytes[at + 1]) << 16 | Int(bytes[at + 2]) << 8 | Int(bytes[at + 3]) }
+    guard bytes.count > 8, String(bytes: bytes[0 ..< 4], encoding: .ascii) == "icns" else { return nil }
+    var best: (size: Int, range: Range<Int>)?
+    var offset = 8
+    while offset + 8 <= bytes.count {
+        let length = word(offset + 4)
+        guard length >= 8, offset + length <= bytes.count else { break }
+        if let type = String(bytes: bytes[offset ..< offset + 4], encoding: .ascii), let size = sizes[type], size >= pixels, best.map({ size < $0.size }) ?? true {
+            best = (size, offset + 8 ..< offset + length)
+        }
+        offset += length
+    }
+    return best.map { data.subdata(in: $0.range) }
+}
+
+private func widgetCreateNSImage(fromIcnsData data: Data?, identity: String? = nil, withSize size: NSSize) -> NSImage? {
+    guard let data, let iconFile = NSImage(isolatedData: data, sourceIdentity: identity),
+          let representation = iconFile.bestRepresentation(for: NSRect(origin: .zero, size: size), context: nil, hints: nil) else { return nil }
+    let image = NSImage(size: size)
+    image.addRepresentation(representation)
+    return image
 }
 
 func WidgetAppIconController(_ context: any AccountContextProtocol) -> ViewController? {

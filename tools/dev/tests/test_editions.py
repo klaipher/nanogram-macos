@@ -264,7 +264,7 @@ class MasWalletGateTests(unittest.TestCase):
     PACKAGES = ROOT / "packages"
     CHAT_UI = PACKAGES / "ChatUI" / "Sources" / "ChatUI"
     WALLET_FLAG = '"wallet_available"'
-    EDITION_GATES = ("chatWalletIsAvailable", "walletContext", "hasWallet")
+    EDITION_GATES = ("chatWalletIsAvailable", "walletContext", "hasWallet", "chatInputWalletContext")
     WALLET_HOOK_INSTALL = "hooks.walletIsAvailable = walletIsAvailable(appConfiguration:)"
     WALLET_HOOK_DEFAULT = "public var walletIsAvailable: (AppConfiguration) -> Bool = { _ in false }"
     WALLET_HOOK_INSTALLERS = ("PeerInfoUIHooksInstall.swift", "StarsHooksInstall.swift", "PasscodeUIHooksInstall.swift")
@@ -298,7 +298,9 @@ class MasWalletGateTests(unittest.TestCase):
         source = (self.CHAT_UI / "ChatInputAttachView.swift").read_text()
         self.assertRegex(source, r"func chatWalletIsAvailable\(_ context: any AccountContextProtocol\) -> Bool \{\s*"
                                  r"return context\.appConfiguration\.getBoolValue\(\"wallet_available\", orElse: false\) "
-                                 r"&& ChatInputUIHooks\.shared\.walletHooks\.walletContext\(context\) != nil\s*\}")
+                                 r"&& \(AppActions\.perform\(\.chatInputWalletContext, context\) \?\? nil\) != nil\s*\}")
+        installer = (self.APP / "packages-integration" / "hooks" / "ChatInputUIHooksInstall.swift").read_text()
+        self.assertIn("return (context as! AccountContext).walletContext", installer)
 
     def test_chat_wallet_entry_points_ask_the_edition_aware_check(self):
         attach = (self.CHAT_UI / "ChatInputAttachView.swift").read_text()
@@ -306,7 +308,7 @@ class MasWalletGateTests(unittest.TestCase):
         menu = (self.CHAT_UI / "ChatMessageMenuItems.swift").read_text()
         self.assertRegex(menu, r"case let \.gramTransfer\(_, peerAddress, _, _, _, _\) = action\.action, chatWalletIsAvailable\(context\),")
         controller = (self.CHAT_UI / "ChatController.swift").read_text()
-        self.assertRegex(controller, r"if chatWalletIsAvailable\(context\) \{\s*menu\.addItem\(ContextMenuItem\(strings\(\)\.chatControllerSendMoney")
+        self.assertRegex(controller, r"if chatWalletIsAvailable\(context\) \{\s*menu\.addItem\(ContextMenuItem\(L\.chat\.controllerSendMoney")
 
     def test_wallet_flag_is_read_only_behind_the_edition_gate(self):
         """A direct wallet_available read shows wallet UI in MAS: every read in the app and the packages asks an
@@ -328,6 +330,10 @@ class MasWalletGateTests(unittest.TestCase):
         self.assertIn("public func walletIsAvailable(_ appConfiguration: AppConfiguration) -> Bool { false }", environment)
         bridge = (self.APP / "packages-integration" / "bridges" / "WalletUIIntegration.swift").read_text()
         self.assertIn("editionWalletIsAvailable(appConfiguration)", bridge)
+        root = (self.PACKAGES / "SettingsUI/Sources/SettingsUI/SettingsRootData.swift").read_text()
+        self.assertIn("AppActions.perform(.settingsWalletIsAvailable, context, context.appConfiguration) == true", root)
+        installs = (self.APP / "packages-integration" / "hooks" / "AppActionsInstall.swift").read_text()
+        self.assertRegex(installs, r"AppActions\.register\(\.settingsWalletIsAvailable\) \{ _, appConfiguration in\s*return walletIsAvailable\(appConfiguration: appConfiguration\)")
 
 
 class ContainerMigrationTests(unittest.TestCase):

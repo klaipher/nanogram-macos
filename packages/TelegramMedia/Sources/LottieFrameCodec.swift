@@ -10,7 +10,7 @@ struct LottieFrameCodec {
     static let lz4 = LottieFrameCodec(algorithm: COMPRESSION_LZ4, fileTag: "lz4")
 
     static var current: LottieFrameCodec {
-        return .lz4
+        return .lzfse
     }
 
     static var encodeScratchSize: Int {

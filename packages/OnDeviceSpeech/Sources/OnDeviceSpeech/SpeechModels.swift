@@ -365,6 +365,14 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
+    @available(macOS 10.15, *)
+    public func languageIDFile(wait: Bool = false, explicit: Bool = false) async -> URL? {
+        guard !Task.isCancelled,
+              case .languageID? = await asset(SpeechModelKeys.lid, explicit: explicit, wait: wait, seconds: 30),
+              !Task.isCancelled else { return nil }
+        return queue.sync { installedURL(SpeechModelKeys.lid) }
+    }
+
     private var available: Bool {
         return account != nil && entries[SpeechModelKeys.vad] != nil && entries.values.contains { Self.isRecognizer($0.key) }
     }

@@ -512,6 +512,15 @@ final class EmojiesFlowTests: XCTestCase {
 
         h.controlClick = false
         h.push([
+            "mode": .string("emoji"),
+            "sections": .list([
+                .record(["id": .string("seg_0"), "kind": .string("stickyHeader"), "clearable": .bool(true)]),
+            ]),
+        ])
+        try h.tap("clearRecentReactions")
+        XCTAssertEqual(h.calls["emojies.clearRecentEmoji"]?.count, 1)
+        XCTAssertNil(h.calls["emojies.clearRecentReactions"])
+        h.push([
             "mode": .string("reactions"),
             "sections": .list([
                 .record(["id": .string("reactions_recent_header"), "kind": .string("stickyHeader"), "clearable": .bool(true)]),

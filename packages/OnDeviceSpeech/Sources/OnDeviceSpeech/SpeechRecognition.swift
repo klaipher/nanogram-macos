@@ -106,6 +106,15 @@ public final class SpeechSession {
 
 public final class SpeechRecognizer: @unchecked Sendable {
     private let handle: OpaquePointer
+    private static var lowCpu: Int32 {
+        let info = ProcessInfo.processInfo
+        if #available(macOS 12.0, *), info.isLowPowerModeEnabled { return 1 }
+        switch info.thermalState {
+        case .serious, .critical: return 1
+        default: return 0
+        }
+    }
+
     private static let beam: UInt32 = ProcessInfo.processInfo.activeProcessorCount <= 4 ? 2 : 4
 
     internal init?(model: URL, vad: URL) {
@@ -130,7 +139,7 @@ public final class SpeechRecognizer: @unchecked Sendable {
         guard let start = route.languages.first else { return nil }
         return route.languages.joined(separator: ",").withCString { languages in
             start.withCString { start in
-                tinyasr_session_new(handle, languages, start, nil, Self.beam, 0).map {
+                tinyasr_session_new(handle, languages, start, nil, Self.beam, Self.lowCpu).map {
                     SpeechSession(recognizer: self, handle: $0)
                 }
             }

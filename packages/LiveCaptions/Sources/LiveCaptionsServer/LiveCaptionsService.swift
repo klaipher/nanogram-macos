@@ -59,6 +59,7 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
     private let lock = NSLock()
     private var models: CaptionModels?
     private var streams: [Int64: Stream] = [:]
+    private var languageID: CaptionLanguageID?
 
     init(sandboxed: Bool) {
         self.sandboxed = sandboxed
@@ -162,10 +163,42 @@ final class LiveCaptionsServiceSession: NSObject, LiveCaptionsServiceXPC {
         }
     }
 
+    func loadLanguageID(_ model: FileHandle, reply: @escaping (Bool) -> Void) {
+        guard sandboxed else {
+            reply(false)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let data = LiveCaptionsServiceSession.read(model, limit: LiveCaptionsXPCInterface.maximumLanguageModelBytes),
+                  let loaded = CaptionLanguageID(model: data) else {
+                reply(false)
+                return
+            }
+            self.lock.lock()
+            self.languageID = loaded
+            self.lock.unlock()
+            reply(true)
+        }
+    }
+
+    func identifyLanguage(_ samples: Data, reply: @escaping (Data?) -> Void) {
+        lock.lock()
+        let current = languageID
+        lock.unlock()
+        guard let current, let decoded = LiveCaptionsXPCInterface.decodeLanguageSamples(samples), !decoded.isEmpty else {
+            reply(nil)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            reply(current.predict(decoded).flatMap { try? JSONEncoder().encode($0) })
+        }
+    }
+
     func closeAll() {
         lock.lock()
         streams.removeAll()
         models = nil
+        languageID = nil
         lock.unlock()
     }
 

@@ -50,7 +50,7 @@ func sizeIndex() {
 }
 func autoNightTitle() = data.systemBased ? l10n("AutoNight.Settings.SystemBased") : data.scheduled ? l10n("AutoNight.Settings.Scheduled") : l10n("AutoNight.Settings.Disabled")
 func dockIcon(d, i) {
-    return ["id": d.id, "image": "appearance.dock:" + d.id, "loading": false, "locked": false,
+    return ["id": d.id, "image": d.loading ? "" : "appearance.dock:" + d.id, "loading": d.loading, "locked": d.locked,
             "selected": d.selected, "label": d.title, "x": 20 + (i % 4) * 60, "y": 20 + floor(i / 4) * 70]
 }
 

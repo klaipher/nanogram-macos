@@ -15,7 +15,7 @@ public enum DocumentNativeParser {
             return parseContact(data).flatMap { DocumentWire.encode($0) }
         case .passport:
             guard data.count <= DocumentLimits.maximumInputBytes, let surface, let image = DocumentSurfaceImage.make(surface) else { return nil }
-            let passport = recognizeMRZ(image).flatMap { parsePassportText($0) }
+            let passport = recognizeMRZ(image, nil, data).flatMap { parsePassportText($0) }
             return DocumentWire.encode(DocumentPassportResult(passport: passport))
         case .phone:
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8) else { return nil }

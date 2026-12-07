@@ -56,6 +56,17 @@ final class NanogramAppIconTests: XCTestCase {
         XCTAssertNil(NanogramAppIcon.migratedStoredName(nil))
     }
 
+    func testServerIconsAreNotBundledAndTheServerDefaultSelectsTheSphere() {
+        XCTAssertNil(NanogramAppIcon.bundled(storedName: "Premium_Black.icns"))
+        XCTAssertNil(NanogramAppIcon.bundled(storedName: NanogramAppIcon.serverDefaultName))
+        XCTAssertEqual(NanogramAppIcon.bundled(storedName: "NanogramComet")?.name, "NanogramComet")
+        XCTAssertTrue(NanogramAppIcon.selectsDefault(storedName: nil))
+        XCTAssertTrue(NanogramAppIcon.selectsDefault(storedName: "Default.icns"))
+        XCTAssertTrue(NanogramAppIcon.selectsDefault(storedName: "NanogramSphere"))
+        XCTAssertFalse(NanogramAppIcon.selectsDefault(storedName: "Premium_Black.icns"))
+        XCTAssertFalse(NanogramAppIcon.selectsDefault(storedName: "NanogramComet"))
+    }
+
     func testEveryIconShipsAMacIconUpTo1024Pixels() throws {
         for icon in NanogramAppIcon.all {
             let image = try XCTUnwrap(icon.image(), icon.name)

@@ -4,6 +4,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import LoomUpdates
+import NanogramDebug
 import Postbox
 import SettingsUI
 import SwiftSignalKit
@@ -91,22 +92,28 @@ private func loomChannelDocuments(_ messages: [Message], channel: PeerId) -> [Lo
 }
 
 private func loomUpdatesVerify(_ content: Data, _ signature: Data, _ key: Data) -> Bool {
-    #if APP_STORE
+    #if APP_STORE || NANOGRAM
     if #available(macOS 10.15, *) {
         return (try? Curve25519.Signing.PublicKey(rawRepresentation: key))?.isValidSignature(signature, for: content) == true
     }
-    return false
-    #elseif NANOGRAM
     return false
     #else
     return SignedUpdateFeed.verify(content, signature: signature.base64EncodedString(), publicKey: key.base64EncodedString())
     #endif
 }
 
-private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Configuration, channel: String, sources: URL)? {
+let loomRemoteContentOptionId = "loom.remoteContent"
+
+func loomRemoteContentEnabled() -> Bool {
     #if NANOGRAM
-    return nil
+    return NanogramDebugSettings.shared.bool(loomRemoteContentOptionId)
     #else
+    return true
+    #endif
+}
+
+private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Configuration, channel: String, sources: URL)? {
+    guard loomRemoteContentEnabled() else { return nil }
     let info = Bundle.main.infoDictionary ?? [:]
     var flavour = info["TGLoomFlavour"] as? String
     var abi = info["TGLoomABI"] as? String
@@ -134,7 +141,6 @@ private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Confi
         return nil
     }
     return (configuration, channel, support.appendingPathComponent(sourcesFolder, isDirectory: true))
-    #endif
 }
 
 private var loomBaselineSourcesInstance: LoomBaselineSources?

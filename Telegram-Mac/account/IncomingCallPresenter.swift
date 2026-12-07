@@ -34,7 +34,7 @@ final class IncomingCallPresenter: @unchecked Sendable {
         }
         let info = IncomingCallNotificationInfo(callId: callId, accountId: account.id.int64, isVideo: session.isVideo)
         let title = IncomingCallPolicy.displayTitle(callerName: callerName, hidesCaller: hidesCaller, appName: appName)
-        notifications?.postIncomingCall(info, title: title, body: strings().callStatusCalling)
+        notifications?.postIncomingCall(info, title: title, body: L.call.statusCalling)
 
         let disposable = combineLatest(session.state, session.canBeRemoved)
         |> deliverOnMainQueue

@@ -302,6 +302,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private let restoredVoices = AIAssistantRestoreTracker()
     private var mediaCacheObserver: NSObjectProtocol?
     private var storageUnlockObserver: NSObjectProtocol?
+    private var widgetsSwitchObserver: NSObjectProtocol?
     private var sendingVoices: [Int32: TelegramMediaFile] = [:]
     private var sendingMedia: [Int32: Media] = [:]
     private var sentToChat: [Int32: Bool] = [:]
@@ -386,6 +387,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             self.unlockedComposer()
             self.recoverTurns()
             self.drainOutbox()
+            self.publish()
+        }
+        widgetsSwitchObserver = NotificationCenter.default.addObserver(forName: MessageWidgetsSwitch.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.loomLock.lock()
+            self.loomReady.removeAll()
+            self.loomLock.unlock()
             self.publish()
         }
         AIAssistantChatContents.storeAvatar(context)
@@ -604,6 +612,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     deinit {
         if let mediaCacheObserver { NotificationCenter.default.removeObserver(mediaCacheObserver) }
         if let storageUnlockObserver { NotificationCenter.default.removeObserver(storageUnlockObserver) }
+        if let widgetsSwitchObserver { NotificationCenter.default.removeObserver(widgetsSwitchObserver) }
         disposables.dispose()
         loopsDisposable.dispose()
         lockdownDisposable.dispose()
@@ -1024,7 +1033,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func loomGate(_ record: AIAssistantRecord) -> LoomGate {
         guard let widget = record.widget, let source = widget.loom, !AIAssistantLockdown.isOn else { return .none }
-        guard MessageWidgetsSwitch.isEnabled else { return .failed }
+        guard MessageWidgetsSwitch.isEnabled else { return record.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .pending : .failed }
         let files = widget.plugin.map { $0.sorted { $0.key < $1.key }.map { $0.key + "\u{0}" + $0.value }.joined(separator: "\u{0}") } ?? ""
         let key = source + "\u{0}" + (widget.loomState ?? "") + "\u{0}\(widget.loomVersion ?? 1)" + "\u{0}" + files
         loomLock.lock()

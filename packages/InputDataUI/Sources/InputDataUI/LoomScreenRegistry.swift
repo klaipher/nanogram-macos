@@ -173,10 +173,27 @@ public enum LoomScreenRegistry {
     public static var ids: [String] {
         entries.keys.sorted()
     }
+
+    private static var unavailable: Set<String> = []
+
+    public static var showUnavailable: ((any AccountContextProtocol) -> Void)?
+
+    public static func registerUnavailable(_ id: String) {
+        assert(Thread.isMainThread)
+        unavailable.insert(id)
+    }
+
+    static func isUnavailable(_ id: String) -> Bool {
+        entries[id] == nil && unavailable.contains(id)
+    }
 }
 
 public extension LoomScreens {
     static func controller(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> ViewController? {
+        if LoomScreenRegistry.isUnavailable(id) {
+            LoomScreenRegistry.showUnavailable?(context)
+            return nil
+        }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         return controller(id, environment: environment, account: context, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose)
     }

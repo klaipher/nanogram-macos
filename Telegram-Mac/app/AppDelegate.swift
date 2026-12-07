@@ -1895,6 +1895,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             applyFrameRateCap()
         })
         settings.register(.toggle(id: VideoFirstFrameGenerator.debugOptionId, section: "Media", title: "Async video thumbnails", detail: "Experiment: first-frame video thumbnails use the asynchronous AVFoundation generator and no temporary symlink, so cache threads are not blocked. Default: off. Applies to thumbnails made after the change.", defaultValue: false))
+        #if NANOGRAM && !NANOGRAM_MAS
+        settings.register(.toggle(id: loomRemoteContentOptionId, section: "Loom", title: "Loom screen updates and add-ons written by the assistant", detail: "Lets the app download updated Loom screens over the air and install add-ons that the assistant writes in a chat, as Telegram's app does. Applies after a restart. Default: off.", defaultValue: false).userFacing("Allows downloading updated screens and installing add-ons that the assistant writes. Applies after a restart. Off: nothing is downloaded or installed this way."))
+        #endif
         settings.register(.toggle(id: "media.jpegWideGamut", section: "Media", title: "Keep wide-gamut colour in sent photos", detail: "Display P3 photos are sent with their ICC profile instead of being flattened to sRGB.", defaultValue: false).userFacing())
         let applyJPEGWideGamut = {
             setJPEGPreservesWideGamut(settings.bool("media.jpegWideGamut"))

@@ -190,6 +190,17 @@ public final class GlassContainerView: FlippableView {
         }
         CATransaction.setDisableActions(false)
         guard merged else {
+            if mergesGhosts {
+                ghost.validGhostFrame = frame
+                ghost.updateCornerRadius(size: frame.size)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = duration
+                    context.timingFunction = timingFunction
+                    context.allowsImplicitAnimation = true
+                    ghost.setAnimatorFrame(frame)
+                }
+                return
+            }
             let transition = ContainedViewLayoutTransition.animated(duration: 0.22, curve: .easeOut)
             ghost.validGhostFrame = frame
             ghost.updateLayout(size: frame.size, transition: transition)

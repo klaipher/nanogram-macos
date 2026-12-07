@@ -79,9 +79,9 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertEqual(calendar.dateComponents([.year, .month, .day], from: passport.expiryDate), DateComponents(year: 2029, month: 2, day: 2), file: file, line: line)
     }
 
-    func testPassportImageProducesExpectedFieldsWithVisionOCR() throws {
+    func testPassportImageProducesExpectedFieldsWithRealNativeOCR() throws {
         let fixture = try passportFixture()
-        let text = try XCTUnwrap(recognizeMRZ(fixture.0))
+        let text = try XCTUnwrap(recognizeMRZ(fixture.0, nil, fixture.1))
         try checkPassport(DocumentNativeParser.parsePassportText(text))
     }
 

@@ -4,6 +4,11 @@ public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
     public let speechSeconds: Double
 
+    public init(probabilities: [String: Float], speechSeconds: Double) {
+        self.probabilities = probabilities
+        self.speechSeconds = speechSeconds
+    }
+
     public func language(minimum: Float? = nil, previous: String? = nil) -> String? {
         guard let top = probabilities.sorted(by: { lhs, rhs in
             lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value

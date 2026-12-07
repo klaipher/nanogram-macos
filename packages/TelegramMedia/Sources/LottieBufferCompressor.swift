@@ -55,7 +55,7 @@ private struct DstData : Codable {
 }
 
 
-private let version = 73
+private let version = 72
 private let frameCodec = LottieFrameCodec.current
 
 private func decodeDstData(_ data: Data) -> DstData? {

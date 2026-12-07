@@ -318,6 +318,17 @@ final class InAppPurchaseManagerTests: XCTestCase {
         Logger.setSharedLogger(logger)
     }
 
+    func testStorePurchasePolicyBlocksPaymentsEvenWhenTheDeviceCanPay() {
+        let previous = StorePurchasePolicy.current
+        defer { StorePurchasePolicy.current = previous }
+        StorePurchasePolicy.current = .store
+        let blocked = Harness(canMakePayments: true)
+        XCTAssertFalse(blocked.manager.canMakePayments)
+        StorePurchasePolicy.current = .unrestricted
+        let allowed = Harness(canMakePayments: true)
+        XCTAssertTrue(allowed.manager.canMakePayments)
+    }
+
     func testRedeliveriesWhileTheReceiptIsBeingAssignedNeitherResendNorCancelIt() {
         let harness = Harness()
         harness.loadProducts([annual])

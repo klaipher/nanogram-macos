@@ -112,7 +112,7 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift",
             "packages/PassportUI/Sources/PassportUI/PassportWindowController.swift"
         ])
-        try assertCalls("packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift", ["recognizeMRZ(image.precomposed(), completion:", "formatPhoneNumber("])
+        try assertCalls("packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift", ["recognizeMRZ(image.precomposed(), nil, model)", "formatPhoneNumber("])
     }
 
     func testLocalSendPreviewsAndStoryImportsRemainOutsideDocumentService() throws {

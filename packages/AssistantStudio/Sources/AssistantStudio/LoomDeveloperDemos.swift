@@ -37,9 +37,6 @@ public final class LoomDeveloperDemoRunner: LoomDeveloperKindRunner {
     }
 
     public func refresh() {
-        #if NANOGRAM
-        return
-        #else
         guard download != .loading(done: 0, total: 0) else { return }
         download = .loading(done: 0, total: 0)
         onChange?()
@@ -61,7 +58,6 @@ public final class LoomDeveloperDemoRunner: LoomDeveloperKindRunner {
             }
             self.onChange?()
         })
-        #endif
     }
 
     public var isStale: Bool {

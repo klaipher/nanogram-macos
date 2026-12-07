@@ -1,5 +1,6 @@
 """On-device speech (tinyasr, tinylid) is built from the copies the iOS core pins (shared-libraries.json), not from
 a second checkout fetched at build time."""
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -50,6 +51,36 @@ class SpeechNativePrototypeTests(unittest.TestCase):
         header = (config.ROOT / "packages/OnDeviceSpeech/Sources/SpeechNative/include/SpeechNative.h").read_text()
         line = next(l for l in header.splitlines() if "tinyasr_session_new" in l)
         self.assertEqual(line.count(",") + 1, 6, line)
+
+    def test_every_prototype_matches_the_core_header(self):
+        core = config.ROOT / "submodules/telegram-ios/third-party/tinyasr/tinyasr/include/tinyasr.h"
+        if not core.exists():
+            self.skipTest("the core submodule is not checked out")
+        ours = self.prototypes((config.ROOT / "packages/OnDeviceSpeech/Sources/SpeechNative/include/SpeechNative.h").read_text())
+        theirs = self.prototypes(core.read_text())
+        self.assertTrue(ours)
+        for name, signature in ours.items():
+            self.assertEqual(signature, theirs.get(name), name)
+
+    @staticmethod
+    def normalised(parameter):
+        parameter = re.sub(r"\(\s*\*\s*\w*\s*\)", "(*)", parameter)
+        tokens = re.findall(r"\(\*\)|\w+|\*|\(|\)", parameter)
+        words = [t for t in tokens if re.fullmatch(r"\w+", t) and t not in ("const", "struct", "unsigned", "signed")]
+        if len(tokens) > 1 and re.fullmatch(r"\w+", tokens[-1]) and "(*)" not in tokens and (len(words) >= 2 or "*" in tokens[:-1]):
+            tokens = tokens[:-1]
+        return "".join(tokens)
+
+    @classmethod
+    def prototypes(cls, header):
+        header = re.sub(r"/\*.*?\*/|//[^\n]*", "", header, flags=re.S)
+        found = {}
+        for match in re.finditer(r"^([A-Za-z_][\w\s\*]*?)\b(tinyasr_\w+)\s*\(([^;{}]*)\)\s*;", header, flags=re.M):
+            if "typedef" in match.group(1):
+                continue
+            parameters = tuple(cls.normalised(" ".join(p.split())) for p in re.split(r",(?![^()]*\))", match.group(3)) if " ".join(p.split()) not in ("", "void"))
+            found[match.group(2)] = ("".join(re.findall(r"\w+|\*", match.group(1))), parameters)
+        return found
 
 
 if __name__ == "__main__":

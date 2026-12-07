@@ -44,6 +44,14 @@ private func passportDocErrorKey(_ document: SecureIdVerificationDocument) -> St
     }
 }
 
+private func passportMRZ(_ image: NSImage) -> String? {
+    guard let path = LocalBundleResources.path(name: "ocr_nn", ext: "bin"), let model = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+        _ = LocalBundleResources.url(name: "ocr_nn", ext: "bin").start()
+        return nil
+    }
+    return recognizeMRZ(image.precomposed(), nil, model)
+}
+
 private func passportLoadCountries() -> [(code: String, name: String)] {
     guard let path = Bundle.main.path(forResource: "countries", ofType: nil),
           let filedata = try? String(contentsOfFile: path) else {
@@ -1524,34 +1532,30 @@ private final class PassportSession {
     private func importFrontMrz(file: String, relative: SecureIdRequestedFormFieldValue) {
         imageImports.load(file: file, field: relative.valueKey, kind: .front) { [weak self] image in
             guard let self else { return }
-            recognizeMRZ(image.precomposed(), completion: { [weak self] recognized in
-                guard let self else { return }
-                let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
-                let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
-                if let mrz, relative.isEqualToMRZ(mrz) {
-                    self.applyMrzToIdentity(mrz: mrz, front: true)
-                }
-                self.frontSideFile[relative.valueKey] = localFile
-                self.syncDocumentContext()
-                self.notifyIdentity()
-            })
+            let recognized = passportMRZ(image)
+            let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
+            let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
+            if let mrz, relative.isEqualToMRZ(mrz) {
+                self.applyMrzToIdentity(mrz: mrz, front: true)
+            }
+            self.frontSideFile[relative.valueKey] = localFile
+            self.syncDocumentContext()
+            self.notifyIdentity()
         }
     }
 
     private func importBackMrz(file: String, relative: SecureIdRequestedFormFieldValue) {
         imageImports.load(file: file, field: relative.valueKey, kind: .back) { [weak self] image in
             guard let self else { return }
-            recognizeMRZ(image.precomposed(), completion: { [weak self] recognized in
-                guard let self else { return }
-                let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
-                let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
-                if let mrz, relative.isEqualToMRZ(mrz) {
-                    self.applyMrzToIdentity(mrz: mrz, front: false)
-                }
-                self.backSideFile[relative.valueKey] = localFile
-                self.syncDocumentContext()
-                self.notifyIdentity()
-            })
+            let recognized = passportMRZ(image)
+            let mrz = TGPassportMRZ.parseLines(recognized?.components(separatedBy: "\n"))
+            let localFile: SecureIdVerificationDocument = .local(SecureIdVerificationLocalDocument(id: arc4random64(), resource: LocalFileReferenceMediaResource(localFilePath: file, randomId: arc4random64()), state: .uploading(0)))
+            if let mrz, relative.isEqualToMRZ(mrz) {
+                self.applyMrzToIdentity(mrz: mrz, front: false)
+            }
+            self.backSideFile[relative.valueKey] = localFile
+            self.syncDocumentContext()
+            self.notifyIdentity()
         }
     }
 

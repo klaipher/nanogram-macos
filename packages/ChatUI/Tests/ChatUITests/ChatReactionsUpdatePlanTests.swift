@@ -13,24 +13,3 @@ final class ChatReactionsUpdatePlanTests: XCTestCase {
         XCTAssertEqual(ChatReactionsUpdatePlan.make(sameLayoutObject: true, viewCount: 2, reactionCount: 3), .rebuild)
     }
 }
-
-final class ChatLayerSceneDiscoveryTests: XCTestCase {
-    func testFindsNestedScenesBelowPlainViews() {
-        let row = NSView(frame: .zero)
-        let a = ChatLayerSceneView(frame: .zero)
-        let wrapper = NSView(frame: .zero)
-        let b = ChatLayerSceneView(frame: .zero)
-        row.addSubview(a)
-        row.addSubview(wrapper)
-        wrapper.addSubview(b)
-        let found = ChatLayerSceneView.scenes(in: row)
-        XCTAssertEqual(found.count, 2)
-        XCTAssertTrue(found.contains { $0 === a })
-        XCTAssertTrue(found.contains { $0 === b })
-    }
-
-    func testIncludesRootWhenItIsAScene() {
-        let a = ChatLayerSceneView(frame: .zero)
-        XCTAssertEqual(ChatLayerSceneView.scenes(in: a).count, 1)
-    }
-}

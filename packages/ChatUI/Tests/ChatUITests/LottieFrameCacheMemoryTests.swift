@@ -109,9 +109,9 @@ final class LottieFrameCacheMemoryTests: XCTestCase {
             _ = supplyment.fps
         }
         let grown = mallocInUse() - before
-        let scratch = LottieFrameCodec.current.encodeScratchSize
+        let scratch = compression_encode_scratch_buffer_size(COMPRESSION_LZFSE)
         print("lottie frame cache: \(count) small animations caching hold \(grown / 1024) KB, a kept scratch would add \(count * scratch / 1024) KB")
-        XCTAssertLessThan(grown, count * scratch)
+        XCTAssertLessThan(grown, count * scratch / 4)
 
         let (supplyment, bufferSize) = supplyments[0]
         supplyment.markFinished()

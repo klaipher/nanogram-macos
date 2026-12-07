@@ -106,6 +106,9 @@ func installLoomScreens() {
     DataUsageLoomScreens.register()
     PasskeysLoomScreens.register()
     BusinessLoomScreens.register()
+    LoomScreenRegistry.showUnavailable = { context in
+        alert(for: context.window, info: StorePurchasePolicy.unavailableText)
+    }
     AddTonBalanceLoomScreens.register()
     VerifyAgeLoomScreens.register()
     GigagroupLoomScreens.register()

@@ -45,6 +45,8 @@ enum L {
     }
 
     enum callSettings {
+        static var builtInMicrophoneFooter: String { Localization.translate(key: "CallSettings.BuiltInMicrophone.Footer", hash: 0x3128473de1d2b0d5) }
+        static var builtInMicrophoneTitle: String { Localization.translate(key: "CallSettings.BuiltInMicrophone.Title", hash: 0x676879451bda002a) }
         static var cameraTitle: String { Localization.translate(key: "CallSettings.Camera.Title", hash: 0x04f1704afe2d136e) }
         static var deviceDefault: String { Localization.translate(key: "CallSettings.Device.Default", hash: 0xfc8a9d09accc31e7) }
         static var inputLevel: String { Localization.translate(key: "CallSettings.InputLevel", hash: 0x2a0f6a216f03c8e7) }

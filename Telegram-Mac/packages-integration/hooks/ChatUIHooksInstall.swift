@@ -714,7 +714,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     // Nanogram: attach menu "Contact" (iOS parity). Picks one of the user's contacts and sends it as a contact card.
     hooks.showContactPicker = { chatInteraction, window, morphSource in
         let context = chatInteraction.interactionContext
-        _ = (selectModalPeers(window: window, context: context, title: strings().chatListContact, settings: [.contacts], limit: 1, morphSource: morphSource)
+        _ = (selectModalPeers(window: window, context: context, title: L.chat.listContact, settings: [.contacts], limit: 1, morphSource: morphSource)
              |> mapToSignal { peerIds -> Signal<EnginePeer?, NoError> in
                  guard let peerId = peerIds.first else {
                      return .complete()

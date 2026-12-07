@@ -478,6 +478,7 @@ enum L {
         static var joinGroupCall: String { Localization.translate(key: "Chat.JoinGroupCall", hash: 0x6455a1674e3deedb) }
         static var linkPreviewAuctionFinished: String { Localization.translate(key: "Chat.Link.Preview.Auction.Finished", hash: 0x2fdfff1fc3ea3eb0) }
         static var linkPreviewAuctionSoldOut: String { Localization.translate(key: "Chat.Link.Preview.Auction.SoldOut", hash: 0x0d8e1b3c1685c1f3) }
+        static var listContact: String { Localization.translate(key: "Chat.List.Contact", hash: 0x45b3bc682d95d5c9) }
         static var listGIF: String { Localization.translate(key: "Chat.List.GIF", hash: 0x9dc0a6b38d860c86) }
         static var liveLocation: String { Localization.translate(key: "Chat.LiveLocation", hash: 0x2d885c27a366c9cd) }
         static func liveLocationUpdated(_ p1: Int) -> String { Localization.translate(key: "Chat.LiveLocation.Updated_other", pluralHashes: .init(zeroHolder: 0xf725dcec8b1201d7, zero: 0x74f8272f005489c1, one: 0x90972f7686b3c652, two: 0x499ea6d53c535716, few: 0x7b4b37f275c5b993, many: 0xa2dc3dbe268aae7f, other: 0xd483f23c5f7a9fd8), [p1]) }
@@ -865,6 +866,7 @@ enum L {
         static var voiceChatJoinLinkUnavailable: String { Localization.translate(key: "Chat.VoiceChat.JoinLink.Unavailable", hash: 0x83fc141928435204) }
         static var voiceSingleClose: String { Localization.translate(key: "Chat.Voice.Single.Close", hash: 0x7895e5505a07b4cc) }
         static var voiceSingleDeleteAndClose: String { Localization.translate(key: "Chat.Voice.Single.DeleteAndClose", hash: 0x237089e7899143ed) }
+        static var voiceTranscriptionOnDevice: String { Localization.translate(key: "Chat.Voice.Transcription.OnDevice", hash: 0xf9363eaec2b30a49) }
         static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
         static func webpageMediaCount1(_ p1: Int, _ p2: Int) -> String { Localization.translate(key: "Chat.Webpage.MediaCount1", hash: 0x9376edfb9abe5dc5, [p1, p2]) }
         static var widgetInstall: String { Localization.translate(key: "Chat.Widget.Install", hash: 0x4a4025dbdd6542e8) }
@@ -1715,6 +1717,10 @@ enum L {
 
     enum savedMessages {
         static var tagsUnlock: String { Localization.translate(key: "SavedMessages.Tags.Unlock", hash: 0xca003aa74498aca5) }
+    }
+
+    enum search {
+        static var removeFromRecent: String { Localization.translate(key: "Search.RemoveFromRecent", hash: 0x7c8f66fc6e0372d1) }
     }
 
     enum secretTimer {
