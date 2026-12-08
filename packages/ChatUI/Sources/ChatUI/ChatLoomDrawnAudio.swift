@@ -288,6 +288,32 @@ struct ChatLoomDrawnAudio {
                     let frame = CGRect(x: x, y: top + size.height - dots.height + 1, width: dots.width, height: dots.height)
                     body["dots"] = .value(ChatLoomDrawnTypingDots.value(frame: frame, color: data.fontColor))
                 }
+                if data.serverLinesHeight > 0 {
+                    let linesTop = top + size.height - data.serverLinesHeight + ChatMediaVoiceLayoutParameters.TranscribeData.serverLinesSpacing
+                    let color = ChatLoomTextBubble.color(presentation.activityBackground)
+                    var rows: [Field] = []
+                    var rowTop = linesTop
+                    for line in data.serverLines {
+                        let parts = ChatTranscribeServerLines.titleParts(line)
+                        let mainHeight = ChatMediaVoiceLayoutParameters.TranscribeData.serverLineHeight
+                        rows.append(.record([
+                            "t": .string(parts.main), "c": .string(color), "b": .bool(line.highlighted), "sub": .bool(false),
+                            "y": .number(rowTop), "w": .number(size.width), "h": .number(mainHeight),
+                            "k": .string(line.action.rawValue)
+                        ]))
+                        rowTop += mainHeight
+                        if let sub = parts.sub {
+                            let subHeight = ChatMediaVoiceLayoutParameters.TranscribeData.serverSubLineHeight
+                            rows.append(.record([
+                                "t": .string(sub), "c": .string(color), "b": .bool(false), "sub": .bool(true),
+                                "y": .number(rowTop), "w": .number(size.width), "h": .number(subHeight),
+                                "k": .string(line.action.rawValue)
+                            ]))
+                            rowTop += subHeight
+                        }
+                    }
+                    body["sl"] = .list(rows)
+                }
             } else {
                 let dots = data.dotsSize
                 let frame = CGRect(x: 0, y: top + size.height - dots.height + 1, width: dots.width, height: dots.height)

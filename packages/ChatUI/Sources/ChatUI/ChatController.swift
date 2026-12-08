@@ -755,6 +755,125 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }))
     }
     
+    private var serverAskedMessages = Set<MessageId>()
+    private var transcribeServerButtonObserver: AnyObject?
+
+    private func updateTranscribeServerOfferKey(_ change: @escaping (inout TranscribeServerOfferKey) -> Void) {
+        updateState { state in
+            var state = state
+            change(&state.transcribeServerOfferKey)
+            return state
+        }
+    }
+
+    private func allowsServerTranscription(_ message: Message) -> Bool {
+        if ChatTranscribeServerLines.isBoosted(peer: chatInteraction.peer, context: context) {
+            return true
+        }
+        guard !context.isPremium, message.audioTranscription == nil else { return true }
+        let currentTime = Int64(Date().timeIntervalSince1970)
+        if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, Int64(cooldownUntilTime) > currentTime {
+            let context = self.context
+            let time = stringForMediumDate(timestamp: cooldownUntilTime)
+            let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)
+            let usedString = L.conversation.freeTranscriptionCooldownTooltip(Int(trialCount))
+            let waitString = L.conversation.freeTranscriptionWaitOrSubscribe(time)
+            let fullString = "\(usedString) \(waitString)"
+            showModalText(for: context.window, text: fullString, callback: { _ in
+                prem(with: PremiumBoardingController(context: context, source: .translations), for: context.window)
+            })
+            return false
+        }
+        let remainingCount = context.audioTranscriptionTrial.remainingCount
+        showModalText(for: context.window, text: L.conversation.freeTranscriptionLimitTooltip(Int(remainingCount)))
+        return true
+    }
+
+    private func noteServerTranscriptionAnswer() {
+        let trial = context.audioTranscriptionTrial
+        TranscribeTrialMemo().noteServerAnswer(accountId: "\(context.account.peerId.toInt64())", remaining: trial.remainingCount, cooldownUntil: trial.cooldownUntilTime, now: Int64(Date().timeIntervalSince1970))
+    }
+
+    private func writeServerChoice(_ id: MessageId, _ choice: TranscribeServerChoice?) -> Signal<Never, NoError> {
+        return context.engine.messages.updateLocallyDerivedData(messageId: id, update: TranscribeServerChoice.update(choice))
+    }
+
+    private func performTranscribeServerAction(_ message: Message, _ action: TranscribeServerAction) {
+        switch action {
+        case .askServer:
+            transcribeOnServerAfterDevice(message)
+        case .showDeviceText:
+            showDeviceTranscription(message)
+        case .showServerText:
+            showKeptServerTranscription(message)
+        }
+    }
+
+    private func transcribeOnServerAfterDevice(_ message: Message) {
+        let id = message.id
+        guard !serverAskedMessages.contains(id), mode.customChatContents?.kind.isAIAssistant != true,
+              id.peerId.namespace != Namespaces.Peer.SecretChat, id.namespace == Namespaces.Message.Cloud,
+              !TranscribeServerChoice.isServerChosen(in: message), allowsServerTranscription(message) else { return }
+        serverAskedMessages.insert(id)
+        updateState { state in
+            var state = state
+            state.transribe[id] = .loading
+            return state
+        }
+        let request = context.engine.messages.transcribeAudio(messageId: id) |> deliverOnMainQueue
+        let write = writeServerChoice(id, TranscribeServerChoice(showsServerText: true)) |> deliverOnMainQueue
+        transcribeDisposable.set(write.start(completed: { [weak self] in
+            guard let self else { return }
+            self.transcribeDisposable.set(request.start(next: { [weak self] result in
+                guard let self else { return }
+                self.serverAskedMessages.remove(id)
+                switch result {
+                case .success:
+                    self.noteServerTranscriptionAnswer()
+                    self.updateState { state in
+                        var state = state
+                        state.transribe[id] = .revealed(true)
+                        return state
+                    }
+                case .error:
+                    self.updateState { state in
+                        var state = state
+                        state.transribe.removeValue(forKey: id)
+                        return state
+                    }
+                    _ = self.writeServerChoice(id, nil).start()
+                }
+            }), forKey: id)
+        }), forKey: id)
+    }
+
+    private func showDeviceTranscription(_ message: Message) {
+        let id = message.id
+        guard !serverAskedMessages.contains(id), TranscribeServerChoice.isServerChosen(in: message),
+              let file = LocalVoiceTranscript.voiceFile(in: message),
+              LocalVoiceTranscript.stored(in: message, resourceId: file.resource.id.stringRepresentation) != nil else { return }
+        transcribeDisposable.set(writeServerChoice(id, TranscribeServerChoice(showsServerText: false)).start(), forKey: id)
+        if #available(macOS 10.15, *) {
+            switch uiState.with({ $0.localVoiceTranscriptions[id] }) {
+            case nil, .failed?, .collapsed?:
+                transcribeVoiceMessageLocally(message, file: file)
+            default:
+                break
+            }
+        }
+    }
+
+    private func showKeptServerTranscription(_ message: Message) {
+        let id = message.id
+        guard !serverAskedMessages.contains(id), TranscribeServerChoice.keptServerText(in: message) != nil else { return }
+        transcribeDisposable.set(writeServerChoice(id, TranscribeServerChoice(showsServerText: true)).start(), forKey: id)
+        updateState { state in
+            var state = state
+            state.transribe[id] = .revealed(true)
+            return state
+        }
+    }
+
     private let messageProcessingManager = ChatMessageThrottledProcessingManager()
     private let unsupportedMessageProcessingManager = ChatMessageThrottledProcessingManager()
     private let reactionsMessageProcessingManager = ChatMessageThrottledProcessingManager(submitInterval: 4.0)
@@ -2106,6 +2225,24 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }))
         }
 
+        updateTranscribeServerOfferKey { $0.buttonEnabled = TranscribeOnServerButton.isEnabled }
+        transcribeServerButtonObserver = TranscribeOnServerButton.observe { [weak self] in
+            Queue.mainQueue().async {
+                self?.updateTranscribeServerOfferKey { $0.buttonEnabled = TranscribeOnServerButton.isEnabled }
+            }
+        }
+        let offerPremium = context.account.postbox.peerView(id: context.account.peerId)
+        |> map { view in (view.peers[view.peerId] as? TelegramUser)?.isPremium ?? false }
+        |> distinctUntilChanged
+        presentationDisposable.add((combineLatest(offerPremium, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.AudioTranscriptionTrial()))
+        |> deliverOnMainQueue).start(next: { [weak self] premium, trial in
+            self?.updateTranscribeServerOfferKey {
+                $0.isPremium = premium
+                $0.remainingCount = trial.remainingCount
+                $0.cooldownUntilTime = trial.cooldownUntilTime
+            }
+        }))
+
         if #available(macOS 10.15, *) {
             let models = SpeechModels.shared
             let premium = context.account.postbox.peerView(id: context.account.peerId)
@@ -2113,11 +2250,15 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             |> distinctUntilChanged
             let assistant = mode.customChatContents?.kind.isAIAssistant == true
             let useLocal = combineLatest(models.changes, premium)
-            |> map { _, premium in models.isAvailable && (assistant || models.localVoiceTranscription(isPremium: premium, account: context.account)) }
-            |> distinctUntilChanged
+            |> map { _, premium -> (enabled: Bool, switchOn: Bool) in
+                let switchOn = assistant || models.localVoiceTranscription(isPremium: premium, account: context.account)
+                return (models.isAvailable && switchOn, switchOn)
+            }
+            |> distinctUntilChanged(isEqual: { $0 == $1 })
             |> deliverOnMainQueue
-            presentationDisposable.add(useLocal.start(next: { [weak self] enabled in
+            presentationDisposable.add(useLocal.start(next: { [weak self] value in
                 guard let self else { return }
+                let enabled = value.enabled
                 if !enabled {
                     let requests = Array(self.localVoiceTranscriptionRequests.values)
                     self.localVoiceTranscriptionRequests.removeAll()
@@ -2126,6 +2267,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 self.updateState { state in
                     var state = state
                     state.useLocalVoiceTranscription = enabled
+                    state.localVoiceTranscriptionSwitchOn = value.switchOn
                     if !enabled { state.localVoiceTranscriptions.removeAll() }
                     return state
                 }
@@ -2138,6 +2280,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
 
         let historyUiState: Signal<State, NoError> = stateValue.get() |> filter { $0.presentationResolved } |> distinctUntilChanged(isEqual: { lhs, rhs in
             return lhs.useLocalVoiceTranscription == rhs.useLocalVoiceTranscription &&
+                lhs.transcribeServerOfferKey == rhs.transcribeServerOfferKey &&
                 lhs.localVoiceTranscriptions == rhs.localVoiceTranscriptions &&
                 lhs.topicCreatorId == rhs.topicCreatorId &&
                 lhs.translate?.canTranslate == rhs.translate?.canTranslate &&
@@ -2474,7 +2617,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                     let project: (ChatHistoryViewPatch.Slice) -> [ChatWrappedEntry] = { slice in
                         let atStart = slice.atStart
                         let atEnd = slice.atEnd
-                        return messageEntries(slice.entries, location: chatLocation, maxReadIndex: view.isAnchorOnlyWhileLoading || hiddenChatsFloor != nil ? nil : shownReadIndex, dayGrouping: customChatContents == nil, renderType: chatTheme.bubbled && !plainContent ? .bubble : .list, includeBottom: atEnd, timeDifference: timeDifference, ranks: ranks, pollAnswersLoading: pollAnswersLoading, threadLoading: threadLoading, groupingPhotos: true, autoplayMedia: initialData.autoplayMedia, searchState: searchState, animatedEmojiStickers: bigEmojiEnabled ? animatedEmojiStickers : [:], topFixedMessages: atStart ? topMessages : nil, customChannelDiscussionReadState: customChannelDiscussionReadState, customThreadOutgoingReadState: customThreadOutgoingReadState, addRepliesHeader: atStart && peerId == repliesPeerId && view.earlierId == nil, addWelcomeMessagesHeader: atStart && customChatContents?.kind == .welcomeMessages, updatingMedia: updatingMedia, adMessage: atEnd ? ads.fixed : nil, dynamicAdMessages: atEnd ? ads.opportunistic : [], chatTheme: chatTheme, reactions: reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: uiState.useLocalVoiceTranscription, localVoiceTranscriptions: uiState.localVoiceTranscriptions, topicCreatorId: uiState.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: uiState.translate, storyState: uiState.storyState, peerStoryStats: view.peerStoryStats, cachedData: peerView?.cachedData, peer: peer, holeLater: atEnd && view.holeLater, holeEarlier: atStart && hiddenChatsFloor == nil && view.holeEarlier, recommendedChannels: atEnd ? recommendedChannels : nil, includeJoin: atEnd && includeJoin, earlierId: atStart && hiddenChatsFloor == nil ? view.earlierId : nil, laterId: atEnd ? view.laterId : nil, automaticDownload: initialData.autodownloadSettings, widgetsGeneration: uiState.widgetsGeneration, savedMessageTags: savedMessageTags, contentSettings: context.contentSettings, codeSyntaxData: uiState.codeSyntaxes.values, messageEffects: messageEffects, factCheckRevealed: overlay.factCheck, solutionRevealed: overlay.solutionRevealed, quoteRevealed: uiState.quoteRevealed, detailsExpanded: uiState.detailsExpanded, peerStatus: uiState.peerStatus, commonGroups: uiState.commonGroups, monoforumState: uiState.monoforumState, accountPeerId: context.peerId, contentConfig: context.contentConfig, walletFiatRate: uiState.walletFiatRate).map { entry in
+                        return messageEntries(slice.entries, location: chatLocation, maxReadIndex: view.isAnchorOnlyWhileLoading || hiddenChatsFloor != nil ? nil : shownReadIndex, dayGrouping: customChatContents == nil, renderType: chatTheme.bubbled && !plainContent ? .bubble : .list, includeBottom: atEnd, timeDifference: timeDifference, ranks: ranks, pollAnswersLoading: pollAnswersLoading, threadLoading: threadLoading, groupingPhotos: true, autoplayMedia: initialData.autoplayMedia, searchState: searchState, animatedEmojiStickers: bigEmojiEnabled ? animatedEmojiStickers : [:], topFixedMessages: atStart ? topMessages : nil, customChannelDiscussionReadState: customChannelDiscussionReadState, customThreadOutgoingReadState: customThreadOutgoingReadState, addRepliesHeader: atStart && peerId == repliesPeerId && view.earlierId == nil, addWelcomeMessagesHeader: atStart && customChatContents?.kind == .welcomeMessages, updatingMedia: updatingMedia, adMessage: atEnd ? ads.fixed : nil, dynamicAdMessages: atEnd ? ads.opportunistic : [], chatTheme: chatTheme, reactions: reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: uiState.useLocalVoiceTranscription, localVoiceTranscriptions: uiState.localVoiceTranscriptions, topicCreatorId: uiState.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: uiState.translate, storyState: uiState.storyState, peerStoryStats: view.peerStoryStats, cachedData: peerView?.cachedData, peer: peer, holeLater: atEnd && view.holeLater, holeEarlier: atStart && hiddenChatsFloor == nil && view.holeEarlier, recommendedChannels: atEnd ? recommendedChannels : nil, includeJoin: atEnd && includeJoin, earlierId: atStart && hiddenChatsFloor == nil ? view.earlierId : nil, laterId: atEnd ? view.laterId : nil, automaticDownload: initialData.autodownloadSettings, widgetsGeneration: uiState.widgetsGeneration, savedMessageTags: savedMessageTags, contentSettings: context.contentSettings, codeSyntaxData: uiState.codeSyntaxes.values, messageEffects: messageEffects, factCheckRevealed: overlay.factCheck, solutionRevealed: overlay.solutionRevealed, quoteRevealed: uiState.quoteRevealed, detailsExpanded: uiState.detailsExpanded, peerStatus: uiState.peerStatus, commonGroups: uiState.commonGroups, monoforumState: uiState.monoforumState, accountPeerId: context.peerId, contentConfig: context.contentConfig, walletFiatRate: uiState.walletFiatRate, transcribeServerOfferKey: uiState.transcribeServerOfferKey).map { entry in
                         if customChatContents?.kind.isAIAssistant == true, entry.renderType == .list, let message = entry.message, !message.flags.contains(.Incoming) {
                             return entry.withUpdatedRenderType(.bubble)
                         }
@@ -6542,6 +6685,10 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
         }
         
+        chatInteraction.transcribeServerAction = { [weak self] message, action in
+            self?.performTranscribeServerAction(message, action)
+        }
+
         chatInteraction.transcribeAudio = { [weak self] message in
             
             let messageId = message.id
@@ -6551,10 +6698,32 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             }
             
          
-            if #available(macOS 10.15, *), strongSelf.uiState.with({ $0.useLocalVoiceTranscription }),
-               let file = LocalVoiceTranscript.voiceFile(in: message) {
-                strongSelf.transcribeVoiceMessageLocally(message, file: file)
-                return
+            let serverChosen = TranscribeServerChoice.isServerChosen(in: message)
+            if let file = LocalVoiceTranscript.voiceFile(in: message) {
+                let route = TranscribeOnServerRule.route(
+                    switchOn: strongSelf.uiState.with({ $0.localVoiceTranscriptionSwitchOn }),
+                    deviceRuns: strongSelf.uiState.with({ $0.useLocalVoiceTranscription }),
+                    serverChosen: serverChosen,
+                    isSecretChat: messageId.peerId.namespace == Namespaces.Peer.SecretChat
+                )
+                switch route {
+                case .device:
+                    if #available(macOS 10.15, *) {
+                        strongSelf.transcribeVoiceMessageLocally(message, file: file)
+                        return
+                    }
+                case .deviceUnavailable:
+                    if messageId.peerId.namespace == Namespaces.Peer.SecretChat || messageId.namespace != Namespaces.Message.Cloud || strongSelf.mode.customChatContents?.kind.isAIAssistant == true || !TranscribeOnServerButton.isEnabled {
+                        showModalText(for: strongSelf.context.window, text: L.chat.inputDictationErrorUnavailable)
+                    } else {
+                        verifyAlert_button(for: strongSelf.context.window, information: L.chat.inputDictationErrorUnavailable, ok: L.chat.voiceTranscriptionTranscribeOnServer, successHandler: { [weak strongSelf] _ in
+                            strongSelf?.transcribeOnServerAfterDevice(message)
+                        })
+                    }
+                    return
+                case .server:
+                    break
+                }
             }
 
             guard strongSelf.mode.customChatContents?.kind.isAIAssistant != true else { return }
@@ -6576,26 +6745,18 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }
             } else {
                 
-                func transcribeOnServer() {
-                let currentTime = Int32(Date().timeIntervalSince1970)
-                if !context.isPremium, message.audioTranscription == nil {
-                    if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, cooldownUntilTime > currentTime {
-                        let time = stringForMediumDate(timestamp: Int32(cooldownUntilTime))
-                        let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)
-                        let usedString = L.conversation.freeTranscriptionCooldownTooltip(Int(trialCount))
-                        let waitString = L.conversation.freeTranscriptionWaitOrSubscribe(time)
-                        let fullString = "\(usedString) \(waitString)"
-                        showModalText(for: context.window, text: fullString, callback: { _ in
-                            prem(with: PremiumBoardingController(context: context, source: .translations), for: context.window)
-                        })
-                        return
-                    } else {
-                        let remainingCount = context.audioTranscriptionTrial.remainingCount
-                        let text = L.conversation.freeTranscriptionLimitTooltip(Int(remainingCount))
-                        showModalText(for: context.window, text: text)
+                if serverChosen, let kept = message.audioTranscription, !kept.isPending, kept.error == nil, !kept.text.isEmpty {
+                    strongSelf.updateState { state in
+                        var state = state
+                        state.transribe[messageId] = .revealed(true)
+                        return state
                     }
+                    return
                 }
-                
+
+                func transcribeOnServer() {
+                guard strongSelf.allowsServerTranscription(message) else { return }
+
                 strongSelf.updateState { state in
                     var state = state
                     state.transribe[messageId] = .loading
@@ -6616,6 +6777,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                             state.transribe[messageId] = .revealed(false)
                         }
                         return state
+                    }
+                    if case .success = result {
+                        strongSelf.noteServerTranscriptionAnswer()
                     }
                     
                 }), forKey: messageId)

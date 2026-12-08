@@ -56,6 +56,10 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
                 return layout
             })
         }
-        return .init(state: state, text: text, isPending: pending, fontColor: color, backgroundColor: background, timedWords: transcript?.words ?? [])
+        let finished: Bool
+        if case .revealed = entry.additionalData.localVoiceTranscription { finished = true } else { finished = false }
+        let serverLines = ChatTranscribeServerLines.lines(for: message, interaction: interaction, deviceRuns: true, deviceFinished: finished, deviceFailed: failed)
+        return .init(state: state, text: text, isPending: pending, fontColor: color, backgroundColor: background, timedWords: transcript?.words ?? [],
+                     serverLines: serverLines, performServerAction: ChatTranscribeServerLines.performer(message: message, interaction: interaction))
     }
 }

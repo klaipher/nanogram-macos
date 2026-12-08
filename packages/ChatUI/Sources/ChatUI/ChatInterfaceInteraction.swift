@@ -791,6 +791,7 @@ public final class ChatInteraction: NSObject {
     public var openReplyThread:(MessageId, Bool, Bool, ReplyThreadMode)->Void = {  _, _, _, _ in }
     
     public var transcribeAudio:(Message)->Void = { _ in }
+    public var transcribeServerAction:(Message, TranscribeServerAction)->Void = { _, _ in }
     
     public var joinGroupCall:(CachedChannelData.ActiveCall, String?)->Void = { _, _ in }
     
@@ -1918,6 +1919,7 @@ public final class ChatInteraction: NSObject {
         self.scrollToTheFirst = { }
         self.openReplyThread = { _, _, _, _ in }
         self.transcribeAudio = { _ in }
+        self.transcribeServerAction = { _, _ in }
         self.joinGroupCall = { _, _ in }
         self.runEmojiScreenEffect = { _, _, _, _ in }
         self.runPremiumScreenEffect = { _, _, _ in }

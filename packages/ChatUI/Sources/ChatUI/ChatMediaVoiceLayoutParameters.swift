@@ -53,7 +53,9 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
         public let backgroundColor: NSColor
         public let footer: TextViewLayout?
         public let timedWords: [LocalVoiceTranscript.TimedWord]
-        public init(state: TranscribeState, text: FoldingTextLayout?, footer: TextViewLayout? = nil, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor, timedWords: [LocalVoiceTranscript.TimedWord] = []) {
+        public let serverLines: [TranscribeServerLine]
+        public let performServerAction: (TranscribeServerAction) -> Void
+        public init(state: TranscribeState, text: FoldingTextLayout?, footer: TextViewLayout? = nil, isPending: Bool, isTranslateLoading: Bool = false, fontColor: NSColor, backgroundColor: NSColor, timedWords: [LocalVoiceTranscript.TimedWord] = [], serverLines: [TranscribeServerLine] = [], performServerAction: @escaping (TranscribeServerAction) -> Void = { _ in }) {
             self.state = state
             self.text = text
             self.footer = footer
@@ -62,6 +64,23 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
             self.fontColor = fontColor
             self.backgroundColor = backgroundColor
             self.timedWords = timedWords
+            self.serverLines = serverLines
+            self.performServerAction = performServerAction
+        }
+
+        public static let serverLineHeight: CGFloat = 17
+        public static let serverSubLineHeight: CGFloat = 15
+        public static let serverLinesSpacing: CGFloat = 4
+
+        static func serverLineBlockHeight(_ line: TranscribeServerLine) -> CGFloat {
+            return ChatTranscribeServerLines.titleParts(line).sub == nil ? serverLineHeight : serverLineHeight + serverSubLineHeight
+        }
+
+        public var serverLinesHeight: CGFloat {
+            if serverLines.isEmpty || isPending {
+                return 0
+            }
+            return TranscribeData.serverLinesSpacing + serverLines.reduce(CGFloat(0)) { $0 + TranscribeData.serverLineBlockHeight($1) }
         }
 
         public let dotsSize: NSSize = NSMakeSize(18, 18)
@@ -93,6 +112,7 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
                             footer.measure(width: width)
                             size.height += TranscribeData.footerSpacing + footer.layoutSize.height
                         }
+                        size.height += serverLinesHeight
                         self.size = size
                     } else {
                         self.size = dotsSize

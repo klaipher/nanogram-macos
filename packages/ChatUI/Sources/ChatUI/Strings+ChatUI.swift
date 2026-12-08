@@ -867,6 +867,11 @@ enum L {
         static var voiceSingleClose: String { Localization.translate(key: "Chat.Voice.Single.Close", hash: 0x7895e5505a07b4cc) }
         static var voiceSingleDeleteAndClose: String { Localization.translate(key: "Chat.Voice.Single.DeleteAndClose", hash: 0x237089e7899143ed) }
         static var voiceTranscriptionOnDevice: String { Localization.translate(key: "Chat.Voice.Transcription.OnDevice", hash: 0xf9363eaec2b30a49) }
+        static var voiceTranscriptionShowOnDeviceText: String { Localization.translate(key: "Chat.Voice.Transcription.ShowOnDeviceText", hash: 0x2acd4a5569dffadf) }
+        static var voiceTranscriptionShowServerText: String { Localization.translate(key: "Chat.Voice.Transcription.ShowServerText", hash: 0x7df711433399d112) }
+        static var voiceTranscriptionTranscribeOnServer: String { Localization.translate(key: "Chat.Voice.Transcription.TranscribeOnServer", hash: 0xe76a8962301e4e57) }
+        static var voiceTranscriptionTranscribeOnServerFree: String { Localization.translate(key: "Chat.Voice.Transcription.TranscribeOnServerFree", hash: 0x26fd24f35e9e40f6) }
+        static func voiceTranscriptionTranscribeOnServerLeft(_ p1: Int) -> String { Localization.translate(key: "Chat.Voice.Transcription.TranscribeOnServerLeft", hash: 0x64f26390c163331a, [p1]) }
         static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
         static func webpageMediaCount1(_ p1: Int, _ p2: Int) -> String { Localization.translate(key: "Chat.Webpage.MediaCount1", hash: 0x9376edfb9abe5dc5, [p1, p2]) }
         static var widgetInstall: String { Localization.translate(key: "Chat.Widget.Install", hash: 0x4a4025dbdd6542e8) }

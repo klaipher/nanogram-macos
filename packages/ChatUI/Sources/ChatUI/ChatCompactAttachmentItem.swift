@@ -268,11 +268,14 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
 
     private static func transcription(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                       grayText: NSColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? {
-        if entry.additionalData.usesLocalVoiceTranscription {
+        let serverLoading: Bool
+        if case .loading? = entry.additionalData.transribeState { serverLoading = true } else { serverLoading = false }
+        let serverPath = TranscribeServerChoice.isServerChosen(in: message) || serverLoading
+        if entry.additionalData.usesLocalVoiceTranscription, !serverPath {
             return .local(message, entry: entry, interaction: interaction, theme: presentation, grayText: grayText, incoming: incoming, bubbled: bubbled)
         }
         let context = interaction.interactionContext
-        guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(message, context: context) else { return nil }
+        guard interaction.mode.customChatContents?.kind.isAIAssistant != true, serverPath || canTranscribeMessage(message, context: context) else { return nil }
         var pending = message.audioTranscription?.isPending ?? false
         let background = (incoming || !bubbled ? presentation.colors.accent : presentation.chat.grayText(false, true)).withAlphaComponent(0.1)
         var color = presentation.chat.textColor(incoming, bubbled)
@@ -309,7 +312,9 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             })
         }
         let footer: TextViewLayout? = isOnDevice ? TextViewLayout(.initialize(string: L.chat.voiceTranscriptionOnDevice, color: grayText, font: .normal(presentation.fontSize - 2)), maximumNumberOfLines: 1) : nil
-        return .init(state: .state(state), text: text, footer: footer, isPending: pending, fontColor: color, backgroundColor: background)
+        let serverLines = ChatTranscribeServerLines.lines(for: message, interaction: interaction, deviceRuns: entry.additionalData.usesLocalVoiceTranscription, deviceFinished: false, deviceFailed: false)
+        return .init(state: .state(state), text: text, footer: footer, isPending: pending, fontColor: color, backgroundColor: background,
+                     serverLines: serverLines, performServerAction: ChatTranscribeServerLines.performer(message: message, interaction: interaction))
     }
 
     static func text(_ source: NSAttributedString, width: CGFloat) -> ChatHostSelectableText? {

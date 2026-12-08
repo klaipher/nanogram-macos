@@ -13,6 +13,8 @@ import ThemeSettings
 struct ChatControllerState : Equatable {
     var transribe: [MessageId: TranscribeAudioState] = [:]
     var useLocalVoiceTranscription = false
+    var localVoiceTranscriptionSwitchOn = false
+    var transcribeServerOfferKey = TranscribeServerOfferKey()
     var localVoiceTranscriptions: [MessageId: LocalVoiceTranscriptionState] = [:]
     var topicCreatorId: PeerId?
     var threadLoading: MessageId?

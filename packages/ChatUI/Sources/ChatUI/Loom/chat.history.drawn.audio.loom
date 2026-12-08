@@ -55,6 +55,13 @@ component AudioTranscribe(a) {
     if a.dots {
         DrawnTypingDots(d: a.dots)
     }
+    if a.sl {
+        for l, i in a.sl key i {
+            ZStack(alignment: .topLeading) {
+                Text(l.t).font(size: l.sub ? 11 : 13, weight: l.b ? "medium" : "regular").color(l.c).opacity(l.sub ? 0.7 : 1).lineLimit(1)
+            }.frame(width: l.w, height: l.h).margin(leading: 0, top: l.y).onTap { emit("chatAudio", a.id, l.k) }
+        }
+    }
 }
 
 component AudioWave(a, v) {

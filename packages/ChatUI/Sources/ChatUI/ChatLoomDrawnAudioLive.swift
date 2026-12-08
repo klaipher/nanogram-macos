@@ -676,6 +676,9 @@ final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             (entry.parameters as? ChatMediaVoiceLayoutParameters)?.transcribe()
             (entry.parameters as? ChatCompactAttachmentParameters)?.voice?.transcribe()
             (entry.parameters as? ChatMediaVideoMessageLayoutParameters)?.transcribe()
+        case TranscribeServerAction.askServer.rawValue, TranscribeServerAction.showDeviceText.rawValue, TranscribeServerAction.showServerText.rawValue:
+            guard let action = TranscribeServerAction(rawValue: part) else { return }
+            (entry.parameters as? ChatCompactAttachmentParameters)?.voice?.transcription?.performServerAction(action)
         case "finder":
             if status == .Local, !entry.parameters.isProtected { showInFinder(entry.file, account: context.account) }
         case "download":
