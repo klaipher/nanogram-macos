@@ -208,6 +208,32 @@ Nanogram for macOS releases, newest first.
     against the refreshed `core-xprojects/webrtc/build/src`, and re-check the `sqlcipher` (194) and `tgcalls` (413)
     warning baselines, since `sqlite3.c` and tgcalls changed.
 
+## 13.4.0 (202612082012) — 2026-12-08
+
+Source: `nanogram/mac-server-transcription` @ 72ad196d (also `nanogram/integration`) · core 1c1406a2e, tgcalls b1719415,
+webrtc f2477bfd, widget-sandbox c5e6c10a, twidget 724c7f42 (pins unchanged from 202612072228).
+Artifacts: `Nanogram-13.4.0-202612082012.dmg` (Developer ID, notarized and stapled, app submission 4a36fc86, dmg
+submission 26c92e0e; Sparkle EdDSA-signed), `appcast.xml`, `Nanogram-13.4.0-202612082012-source.tar.gz` (kept
+locally), `BUILD-INFO.txt` (dirty no, pushed yes); published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.4.0-202612082012 (Latest; the latest appcast serves
+202612082012).
+Changes since 202612072228 (ff588380): `git log ff588380..72ad196d`: "Transcribe on Telegram Server" under on-device
+voice transcriptions, as on iOS (72ad196d; details in the Unreleased entry "Sync 13.4.0: Transcribe on Telegram Server
+under on-device transcriptions", now released).
+Public notes (short): voice messages can be transcribed by Telegram's server right under the on-device text, with a
+switch between the two (Premium, or free tries each week); when on-device recognition is not ready, the server is
+offered instead of an error; a Nanogram Features setting hides the server button.
+Verification: package tests of ChatHistoryModel, NanogramRuntime and ChatUI, the pre-push gate of 72ad196d; the Release
+archive (1144 s) with buildcheck and the direct-edition checks, notarization of the app and the dmg, `spctl` on both.
+Not verified on screen: no recorded frames of the server line, the switch between texts or the "unavailable" dialog;
+that check is the owner's.
+Open: round videos always go to Telegram's server when Transcribe is clicked (no on-device transcription for them on
+the Mac); no "This may be inaccurate" line; the offer key can lag the trial state by one update; the
+`shared/feature-parity.md` row is not updated yet.
+Environment: `probe.ps1` in `tools/agent-harness/third-party/agent-desktop` kept skip-worktree as for 202612072228
+(the source archive still holds it). Disk: the build needed 25 GB free; build outputs of the finished
+`ios-deps-update` worktree (`tg clean`) and this worktree's stale Xcode DerivedData were removed first.
+
 ## 13.4.0 (202612072228) — 2026-12-07
 
 Source: `nanogram/integration` @ fd89dd22 · core 1c1406a2e (nanogram-deps 34a1300d), tgcalls b1719415, webrtc f2477bfd
