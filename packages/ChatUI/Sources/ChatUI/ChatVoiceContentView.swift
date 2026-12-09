@@ -351,7 +351,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
                 transition = .immediate
             }
             transition.updateFrame(view: current, frame: NSMakeRect(0, 45, size.width, size.height))
-            current.update(data: data, animated: animated)
+            current.update(data: data, lineColor: parameters.presentation.activityBackground, animated: animated)
             current.updateLayout(size: size, transition: transition)
             current.updatePlaybackHighlight(at: transcriptionPlaybackTime)
         } else if let view = self.transcribeAudio {

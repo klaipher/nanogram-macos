@@ -231,6 +231,44 @@ final class ChatHistoryDrawnAudioFlowTests: XCTestCase {
         XCTAssertEqual(events, [["3", "button"], ["3", "download"], ["3", "button"], ["3", "button"], ["3", "finder"]].map { $0.map(Value.string) })
     }
 
+    func testVoiceTranscriptionServerLinesAreDrawnAndClickable() throws {
+        guard case var .record(payload) = voice(live: [:]), case var .record(audio)? = payload["audio"],
+              case var .record(bubble)? = payload["bubble"] else { return XCTFail("Missing voice fixture") }
+        audio["id"] = .string("3")
+        audio["ch"] = .int(110)
+        audio["sl"] = .list([.record(["t": .string("Transcribe on Telegram Server"), "c": .string("#3390ecff"), "b": .bool(false), "sub": .bool(false),
+                                      "y": .int(84), "w": .int(170), "h": .int(17), "k": .string("askServer")])])
+        bubble["h"] = .int(126)
+        payload["audio"] = .record(audio)
+        payload["bubble"] = .record(bubble)
+        let libraries = LoomLibraries([LoomTelegramLibraries.chatHistoryDrawn])
+        libraries.implement("chatHistoryDrawn.presentation") { _ in .record(payload) }
+        var context = LoomUIContext(theme: LoomTheme.dark, localize: { $0 })
+        context.libraries = libraries
+        let view = LoomView(document: try document(), context: context, frame: CGRect(x: 0, y: 0, width: 560, height: 130),
+                            trust: .app, rendersInitially: false, hostTextRegistry: LoomHostText())
+        view.runtime.set("rows", .list([.record(["h": .int(130), "k": .int(3), "r": .int(1)])]))
+        view.updateNow()
+        var events: [[Value]] = []
+        view.onEmit = { name, args in
+            if name == "chatAudio" { events.append(args) }
+        }
+        let list = try XCTUnwrap(view.runtime.lazyForEaches.first)
+        let row = try XCTUnwrap(list.lazyRows?.first ?? nil)
+        let line = try XCTUnwrap(descendants(row, .text).first { $0.style.text == "Transcribe on Telegram Server" })
+        let frame = view.rect(of: line)
+        XCTAssertGreaterThan(frame.width, 0)
+        XCTAssertGreaterThan(frame.height, 0)
+        XCTAssertTrue(view.bounds.intersects(frame), "\(frame)")
+        let point = view.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                                         windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+        }
+        XCTAssertEqual(events, [["3", "askServer"].map(Value.string)])
+    }
+
     private func openingFile(_ key: Int) -> Value {
         guard case var .record(payload) = file("download"), case var .record(audio)? = payload["audio"] else { return .null }
         audio["k"] = .int(key)
