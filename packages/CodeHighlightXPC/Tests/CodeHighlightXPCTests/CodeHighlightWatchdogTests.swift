@@ -90,4 +90,24 @@ final class CodeHighlightWatchdogTests: XCTestCase {
         XCTAssertEqual(marker[0], 2)
         CodeHighlightCrashMarker.leave(previous)
     }
+
+    func testTimerIsArmedOnlyWhileARequestIsGuarded() {
+        let watchdog = CodeHighlightWatchdog(limit: 5, terminate: { XCTFail("must not terminate") })
+        watchdog.start()
+        XCTAssertFalse(watchdog.isArmed)
+        watchdog.guarded(marker: nil) {
+            XCTAssertTrue(watchdog.isArmed)
+            watchdog.guarded(marker: nil) { XCTAssertTrue(watchdog.isArmed) }
+            XCTAssertTrue(watchdog.isArmed)
+        }
+        XCTAssertFalse(watchdog.isArmed)
+    }
+
+    func testArmedTimerTerminatesAnOverdueRequest() {
+        let terminated = expectation(description: "terminated")
+        terminated.assertForOverFulfill = false
+        let watchdog = CodeHighlightWatchdog(limit: 0.03, terminate: { terminated.fulfill() })
+        watchdog.start()
+        watchdog.guarded(marker: nil) { wait(for: [terminated], timeout: 5) }
+    }
 }

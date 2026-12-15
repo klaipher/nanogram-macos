@@ -10,6 +10,17 @@ final class ImageDecodeWatchdog {
     private let lock = NSLock()
     private var active: [UUID: (TimeInterval, UnsafeMutablePointer<UInt32>?)] = [:]
     private var timer: DispatchSourceTimer?
+    private var armed = false
+
+    // Nanogram: the 1 s timer ticks only while a decode is guarded (upstream ticked forever, even idle). The 250 ms
+    // leeway lets the system coalesce wakeups and delays a kill by at most 250 ms against a 5 s limit.
+    static let tickInterval: DispatchTimeInterval = .seconds(1)
+    static let tickLeeway: DispatchTimeInterval = .milliseconds(250)
+
+    var isArmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return armed
+    }
 
     init(limit: TimeInterval, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, terminate: @escaping () -> Void) {
         self.limit = limit
@@ -20,12 +31,27 @@ final class ImageDecodeWatchdog {
     deinit { timer?.cancel() }
 
     func start() {
+        lock.lock(); defer { lock.unlock() }
         guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.schedule(deadline: .distantFuture)
         timer.setEventHandler { [weak self] in self?.check() }
         self.timer = timer
         timer.resume()
+        updateTimerLocked()
+    }
+
+    /// Lock held. Arms the repeating timer while a decode is guarded, parks it otherwise.
+    private func updateTimerLocked() {
+        guard let timer else { return }
+        let needed = !active.isEmpty
+        guard needed != armed else { return }
+        armed = needed
+        if needed {
+            timer.schedule(deadline: .now() + Self.tickInterval, repeating: Self.tickInterval, leeway: Self.tickLeeway)
+        } else {
+            timer.schedule(deadline: .distantFuture)
+        }
     }
 
     func check() {
@@ -41,6 +67,7 @@ final class ImageDecodeWatchdog {
         lock.lock()
         active[id] = (clock(), marker)
         marker?.pointee = 1
+        updateTimerLocked()
         lock.unlock()
         let previous = ImageDecodeCrashMarker.enter(marker)
         defer {
@@ -48,6 +75,7 @@ final class ImageDecodeWatchdog {
             lock.lock()
             active.removeValue(forKey: id)
             if marker?.pointee == 1 { marker?.pointee = 0 }
+            updateTimerLocked()
             lock.unlock()
         }
         return body()

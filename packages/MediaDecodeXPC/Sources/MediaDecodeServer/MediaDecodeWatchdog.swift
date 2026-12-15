@@ -11,6 +11,19 @@ final class MediaDecodeWatchdog {
     private let terminate: () -> Void
     private var active: [UUID: (TimeInterval, UnsafeMutableRawPointer, Bool, TimeInterval?)] = [:]
     private var timer: DispatchSourceTimer?
+    private var armed = false
+
+    // Nanogram: the timer ticks only while a guarded call is running and not suspended (upstream ticked every 10 ms
+    // forever, which kept the idle service and its standby twin waking ~12 times a second). Expiry is polled every
+    // 10 ms as before; the 5 ms leeway lets the system coalesce wakeups and delays a kill by at most 5 ms against an
+    // 8 s limit (`MediaDecodeLimits.watchdog`), so the watchdog's purpose is unchanged.
+    static let tickInterval: DispatchTimeInterval = .milliseconds(10)
+    static let tickLeeway: DispatchTimeInterval = .milliseconds(5)
+
+    var isArmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return armed
+    }
 
     init(limit: TimeInterval, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, terminate: @escaping () -> Void) {
         self.limit = limit; self.clock = clock; self.terminate = terminate
@@ -22,9 +35,23 @@ final class MediaDecodeWatchdog {
         lock.lock(); defer { lock.unlock() }
         guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "org.telegram.MediaDecode.watchdog", qos: .userInteractive))
-        timer.schedule(deadline: .now() + .milliseconds(10), repeating: .milliseconds(10))
+        timer.schedule(deadline: .distantFuture)
         timer.setEventHandler { [weak self] in self?.check() }
         self.timer = timer; timer.resume()
+        updateTimerLocked()
+    }
+
+    /// Lock held. Arms the repeating timer while some guarded call is running and not suspended, parks it otherwise.
+    private func updateTimerLocked() {
+        guard let timer else { return }
+        let needed = active.values.contains { !$0.2 && $0.3 == nil }
+        guard needed != armed else { return }
+        armed = needed
+        if needed {
+            timer.schedule(deadline: .now() + Self.tickInterval, repeating: Self.tickInterval, leeway: Self.tickLeeway)
+        } else {
+            timer.schedule(deadline: .distantFuture)
+        }
     }
 
     func check() {
@@ -35,6 +62,7 @@ final class MediaDecodeWatchdog {
             active[key]?.2 = true
             expired = true
         }
+        updateTimerLocked()
         if expired { terminate() }
     }
 
@@ -43,6 +71,7 @@ final class MediaDecodeWatchdog {
         for key in active.keys where active[key]?.1 == marker && active[key]?.3 == nil {
             active[key]?.3 = clock()
         }
+        updateTimerLocked()
         if MDAtomicLoad32(marker) == 1 { MDAtomicStore32(marker, 0) }
     }
 
@@ -54,6 +83,7 @@ final class MediaDecodeWatchdog {
                 active[key]?.3 = nil
             }
         }
+        updateTimerLocked()
         if MDAtomicLoad32(marker) == 0 { MDAtomicStore32(marker, 1) }
     }
 
@@ -62,6 +92,7 @@ final class MediaDecodeWatchdog {
         lock.lock()
         active[token] = (clock(), marker, false, nil)
         MDAtomicStore32(marker, 1)
+        updateTimerLocked()
         lock.unlock()
         let previous = MDCrashEnter(marker)
         defer {
@@ -71,6 +102,7 @@ final class MediaDecodeWatchdog {
                 MDAtomicStore32(marker, 3); terminate()
             }
             if MDAtomicLoad32(marker) == 1 { MDAtomicStore32(marker, 0) }
+            updateTimerLocked()
             lock.unlock()
         }
         return body()

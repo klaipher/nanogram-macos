@@ -10,6 +10,17 @@ final class CodeHighlightWatchdog {
     private let lock = NSLock()
     private var active: [UUID: (started: TimeInterval, marker: UnsafeMutablePointer<UInt32>?, expired: Bool)] = [:]
     private var timer: DispatchSourceTimer?
+    private var armed = false
+
+    // Nanogram: the timer ticks only while a request is guarded (upstream ticked every 5 ms forever, even idle).
+    // Interval and 1 ms leeway are unchanged, so expiry against the 0.75 s limit is detected as before.
+    static let tickInterval: DispatchTimeInterval = .milliseconds(5)
+    static let tickLeeway: DispatchTimeInterval = .milliseconds(1)
+
+    var isArmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return armed
+    }
 
     init(limit: TimeInterval, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, terminate: @escaping () -> Void) {
         self.limit = limit
@@ -24,10 +35,24 @@ final class CodeHighlightWatchdog {
         defer { lock.unlock() }
         guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "org.telegram.CodeHighlight.watchdog", qos: .userInteractive))
-        timer.schedule(deadline: .now() + .milliseconds(5), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        timer.schedule(deadline: .distantFuture)
         timer.setEventHandler { [weak self] in self?.check() }
         self.timer = timer
         timer.resume()
+        updateTimerLocked()
+    }
+
+    /// Lock held. Arms the repeating timer while a request that has not expired is guarded, parks it otherwise.
+    private func updateTimerLocked() {
+        guard let timer else { return }
+        let needed = active.values.contains { !$0.expired }
+        guard needed != armed else { return }
+        armed = needed
+        if needed {
+            timer.schedule(deadline: .now() + Self.tickInterval, repeating: Self.tickInterval, leeway: Self.tickLeeway)
+        } else {
+            timer.schedule(deadline: .distantFuture)
+        }
     }
 
     func check() {
@@ -39,6 +64,7 @@ final class CodeHighlightWatchdog {
             entry.marker?.pointee = CodeHighlightLimits.boardSlotCulprit
             active[id]?.expired = true
         }
+        updateTimerLocked()
         if !overdue.isEmpty { terminate() }
     }
 
@@ -47,6 +73,7 @@ final class CodeHighlightWatchdog {
         lock.lock()
         active[id] = (clock(), marker, false)
         marker?.pointee = CodeHighlightLimits.boardSlotBusy
+        updateTimerLocked()
         lock.unlock()
         let previous = CodeHighlightCrashMarker.enter(marker)
         defer {
@@ -58,6 +85,7 @@ final class CodeHighlightWatchdog {
             }
             active.removeValue(forKey: id)
             if marker?.pointee == CodeHighlightLimits.boardSlotBusy { marker?.pointee = CodeHighlightLimits.boardSlotIdle }
+            updateTimerLocked()
             lock.unlock()
         }
         return body()
