@@ -149,9 +149,7 @@ enum NanogramLogExportFlow {
         let relay = NanogramProgressRelay()
         let control = NanogramReportControl(onProgress: { progress in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    relay.handle?.update(progress.fraction, nanogramReportProgressText(progress))
-                }
+                relay.handle?.update(progress.fraction, nanogramReportProgressText(progress))
             }
         })
         relay.handle = NanogramLogExportHooks.shared.showProgress(window, {
