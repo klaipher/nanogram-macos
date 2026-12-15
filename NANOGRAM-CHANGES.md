@@ -10,6 +10,9 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Dictator agent (tools/agent-harness) is opt-in
+- What: `tools/agent-harness` is our fork klaipher/Dictator, branch `nanogram` (was TelegramMessenger/Dictator a14fb34d; now b058bdd). The LocalAgent services start only when the host Info.plist sets `TGLocalAgentAppGroup`; Nanogram does not set it, so there is no agent socket watcher, polling or client (Telegram's app group belongs to another team and cannot be reached). Setting the key to `6N38VWS5BX.ru.keepcoder.Telegram` gives upstream behaviour. The fork also reads the asset key from `TGDictatorAssetPublicKey` and locks more screens from the agent. Records: the fork's `NANOGRAM.md`. `.gitmodules` URL changes to the fork (created at push time).
+
 ### Merge of Telegram for macOS 13.5.0 (46a3378e) and the report and settings round
 - What: upstream 13.5.0 is taken as shipped, our changes ported on top (same rule as 13.4.0). The core submodule moves to iOS `r1215/int2` 8e6db6b4, which already contains upstream's `scripts/telegram-ios-macos.patch` (API layer 237, Lean 4.36.0, mimalloc 3.7.2, libuv 1.53.0), so the Mac applies no patch to the core and `prepare-telegram-ios.sh` is gone. tgcalls and webrtc pins equal the core's (42040ea3, 2bd3e3a5).
 - News (differs from upstream): shown to every account, not only where Telegram enables it; Settings > Nanogram Features > News (default on) switches it off completely: the core's `newsFeedSwitchIsOn` stops every feed request, event and background job, and the News screens are not built. Where: `packages/NewsUI` (`NewsFeedConfiguration.swift`), `AppDelegate`, `AccountContext`.
