@@ -289,12 +289,13 @@ public func restoreReleasedBuiltinBackground() {
     }
 }
 
-public func prewarmBuiltinBackground() {
-    let isDark = theme.colors.isDark
+/// Call where the saved theme is applied, with that theme's variant. The main thread may wait on this render
+/// (first chat list paint), so it runs at `.userInitiated`.
+public func prewarmBuiltinBackground(isDark: Bool) {
     guard builtinBackgroundStore.needsRender(isDark: isDark) else {
         return
     }
-    DispatchQueue.global(qos: .utility).async {
+    DispatchQueue.global(qos: .userInitiated).async {
         _ = builtinBackgound(isDark: isDark, fallback: nil)
     }
 }
@@ -307,10 +308,11 @@ private func builtinBackgound(isDark: Bool, fallback: NSColor?) -> NSImage {
     if let image = builtinBackgroundStore.image(isDark: isDark, render: { renderBuiltinBackground(isDark: isDark) }) {
         return image
     }
-    return generateImage(NSMakeSize(400, 800), contextGenerator: { size, ctx in
+    let empty = generateImage(NSMakeSize(400, 800), contextGenerator: { size, ctx in
         ctx.clear(size.bounds)
         ctx.setFillColor((fallback ?? .clear).cgColor)
-    })!._NSImage
+    })
+    return empty?._NSImage ?? NSImage(size: NSMakeSize(400, 800))
 }
 
 private func renderBuiltinBackground(isDark: Bool) -> NSImage? {
@@ -320,16 +322,22 @@ private func renderBuiltinBackground(isDark: Bool) -> NSImage? {
     let intense = CGFloat(0.5)
     if isDark {
         let source = image
-        image = generateImage(source.size, contextGenerator: { size, ctx in
+        guard let sourceMask = source._cgImage else {
+            return nil
+        }
+        guard let darkened = generateImage(source.size, contextGenerator: { size, ctx in
             ctx.clear(size.bounds)
             ctx.setFillColor(NSColor.black.cgColor)
             ctx.fill(size.bounds)
-            ctx.clip(to: size.bounds, mask: source._cgImage!)
+            ctx.clip(to: size.bounds, mask: sourceMask)
 
             ctx.clear(size.bounds)
             ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
             ctx.fill(size.bounds)
-        })!._NSImage
+        }) else {
+            return nil
+        }
+        image = darkened._NSImage
     }
     return image
 }

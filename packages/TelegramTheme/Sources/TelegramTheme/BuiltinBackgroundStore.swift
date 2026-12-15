@@ -10,7 +10,7 @@ final class BuiltinBackgroundStore: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let renderLock = NSLock()
+    private let renderLocks: [Bool: NSLock] = [false: NSLock(), true: NSLock()]
     private var cache: [Bool: Weak] = [:]
     private var held: [Bool: NSImage] = [:]
     private var released = Set<Bool>()
@@ -30,6 +30,7 @@ final class BuiltinBackgroundStore: @unchecked Sendable {
         if let image = cached(isDark: isDark) {
             return image
         }
+        let renderLock = renderLocks[isDark] ?? NSLock()
         renderLock.lock()
         defer { renderLock.unlock() }
         if let image = cached(isDark: isDark) {

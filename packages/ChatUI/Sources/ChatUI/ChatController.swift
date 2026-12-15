@@ -89,6 +89,13 @@ private final class ChatPresentationCacheEntry {
 private let sharedEmoticonPresentationLock = NSLock()
 nonisolated(unsafe) private var sharedEmoticonPresentation: ChatPresentationCacheEntry?
 
+/// Drops the process-wide emoticon presentation so the last chat's theme objects do not stay alive while the app is unused.
+public func releaseSharedEmoticonPresentation() {
+    sharedEmoticonPresentationLock.lock()
+    sharedEmoticonPresentation = nil
+    sharedEmoticonPresentationLock.unlock()
+}
+
 private func chatPresentation(_ base: TelegramPresentationTheme, withEmoticonThemes emoticonThemes: [(ChatTheme, TelegramPresentationTheme)], cache: inout ChatPresentationCacheEntry?) -> TelegramPresentationTheme {
     let global = theme
     let liteMode = TelegramPresentationTheme.currentLiteMode()
