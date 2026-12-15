@@ -13,6 +13,8 @@ public final class VideoFormatDescriptionCache {
         let primaries: String?
         let transfer: String?
         let matrix: String?
+        let chromaTop: String?
+        let chromaBottom: String?
     }
 
     private let lock = NSLock()
@@ -26,7 +28,8 @@ public final class VideoFormatDescriptionCache {
             CVBufferCopyAttachment(imageBuffer, name, nil) as? String
         }
         return Key(width: CVPixelBufferGetWidth(imageBuffer), height: CVPixelBufferGetHeight(imageBuffer), pixelFormat: CVPixelBufferGetPixelFormatType(imageBuffer),
-                   primaries: attachment(kCVImageBufferColorPrimariesKey), transfer: attachment(kCVImageBufferTransferFunctionKey), matrix: attachment(kCVImageBufferYCbCrMatrixKey))
+                   primaries: attachment(kCVImageBufferColorPrimariesKey), transfer: attachment(kCVImageBufferTransferFunctionKey), matrix: attachment(kCVImageBufferYCbCrMatrixKey),
+                   chromaTop: attachment(kCVImageBufferChromaLocationTopFieldKey), chromaBottom: attachment(kCVImageBufferChromaLocationBottomFieldKey))
     }
 
     public func reset() {
