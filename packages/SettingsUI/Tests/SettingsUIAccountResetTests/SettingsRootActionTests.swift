@@ -61,6 +61,12 @@ final class SettingsRootActionTests: XCTestCase {
         }
     }
 
+    func testNanogramFeaturesCanBeFoundInSettingsSearch() {
+        XCTAssertEqual(SettingsSearchableItemId(index: SettingsSearchableItemId.nanogramFeatures(0).index), .nanogramFeatures(0))
+        XCTAssertNotEqual(SettingsSearchableItemId.nanogramFeatures(0).index, SettingsSearchableItemId.debugSettings(0).index)
+        XCTAssertTrue(SettingsAgentSearch.opensScreen(.nanogramFeatures(0)))
+    }
+
     func testSendReportAndDebugSettingsCanBeFoundInSettingsSearch() {
         XCTAssertEqual(SettingsSearchableItemId(index: SettingsSearchableItemId.sendReport(0).index), .sendReport(0))
         XCTAssertEqual(SettingsSearchableItemId(index: SettingsSearchableItemId.debugSettings(0).index), .debugSettings(0))

@@ -286,7 +286,8 @@ public enum MediaDecodeImages {
         return context.createCGImage(image, from: image.extent)
     }
 
-    private static func sourceImage(_ buffer: CVPixelBuffer) -> CIImage? {
+    /// CIImage cannot read the alpha-planar WebM format (v0a8); those frames are converted first. Every CIImage built from a decoded frame goes through here.
+    public static func sourceImage(_ buffer: CVPixelBuffer) -> CIImage? {
         guard CVPixelBufferGetPixelFormatType(buffer) == MediaDecodePixels.alphaPlanarFormat else { return CIImage(cvPixelBuffer: buffer) }
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)

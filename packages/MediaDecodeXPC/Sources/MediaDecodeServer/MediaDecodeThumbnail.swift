@@ -86,7 +86,7 @@ enum MediaDecodeThumbnail {
         defer { MDDecodedFrameRelease(&frame) }
         let info = MDDecoderGetInfo(decoder)
         guard MediaDecodeVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), to: buffer) else { return nil }
-        var image = CIImage(cvPixelBuffer: buffer)
+        guard var image = MediaDecodeImages.sourceImage(buffer) else { return nil }
         image = image.transformed(by: CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1)).transformed(by: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY))
         let extent = image.extent
         guard !extent.isInfinite, !extent.isNull, extent.width > 0, extent.height > 0 else { return nil }
