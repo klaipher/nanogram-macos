@@ -13,7 +13,7 @@ final class MediaDecodeWatchdog {
     private var timer: DispatchSourceTimer?
     private var armed = false
 
-    // Nanogram: the timer ticks only while a guarded call is running and not suspended (upstream ticked every 10 ms
+    // Nanogram: the timer ticks only while a guarded call is running (suspended or not; upstream ticked every 10 ms
     // forever, which kept the idle service and its standby twin waking ~12 times a second). Expiry is polled every
     // 10 ms as before; the 5 ms leeway lets the system coalesce wakeups and delays a kill by at most 5 ms against an
     // 8 s limit (`MediaDecodeLimits.watchdog`), so the watchdog's purpose is unchanged.
@@ -41,10 +41,12 @@ final class MediaDecodeWatchdog {
         updateTimerLocked()
     }
 
-    /// Lock held. Arms the repeating timer while some guarded call is running and not suspended, parks it otherwise.
+    /// Lock held. Arms the repeating timer while some non-expired guarded call exists, suspended or not (a suspended call must keep
+    /// the timer: a decode that suspends and resumes around every input read would otherwise re-arm it each time and
+    /// never reach a tick), and parks it when there is none.
     private func updateTimerLocked() {
         guard let timer else { return }
-        let needed = active.values.contains { !$0.2 && $0.3 == nil }
+        let needed = active.values.contains { !$0.2 }
         guard needed != armed else { return }
         armed = needed
         if needed {
