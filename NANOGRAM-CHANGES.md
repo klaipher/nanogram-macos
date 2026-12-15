@@ -10,6 +10,9 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- Sticky date headers (ours, Loom chat UI): `layout` uses a scoped `CATransaction.setDisableActions` without commit and skips the mutation block when the `ChatLoomStickyHeaderSignature` is unchanged. Visible behaviour identical; upstream has no such code after 13.4 (headers are ours).
+
 ### Dictator agent (tools/agent-harness) is opt-in
 - What: `tools/agent-harness` is our fork klaipher/Dictator, branch `nanogram` (was TelegramMessenger/Dictator a14fb34d; now 72c358c). The LocalAgent services (action service, socket watcher, usage collector, paired bots, `AIAssistantService` polling) start only when the host Info.plist sets `TGLocalAgentAppGroup`; Nanogram does not set it, so none of them runs and there are no group-container lookups (Telegram's app group belongs to another team and cannot be reached). Setting the key to `6N38VWS5BX.ru.keepcoder.Telegram` gives upstream behaviour. The fork also reads the asset key from `TGDictatorAssetPublicKey` and locks more screens from the agent. Records: the fork's `NANOGRAM.md`. `.gitmodules` URL changes to the fork (created at push time).
 

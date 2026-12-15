@@ -165,6 +165,26 @@ struct ChatLoomStickyHeaderLayout: Equatable {
     }
 }
 
+/// What the mutation block of `ChatLoomHistoryStickyHeaders.layout` reads from a layout pass, minus `naturalY` (refreshed separately).
+/// Two equal signatures mean the mounted views already show exactly this state, so the block can be skipped.
+struct ChatLoomStickyHeaderSignature: Equatable {
+    struct Entry: Equatable {
+        let primary: Bool
+        let id: AnyHashable
+        let item: ObjectIdentifier
+        let y: CGFloat
+        let height: CGFloat
+        let partner: AnyHashable?
+        let revision: Int?
+        let visibleOnTop: Bool
+    }
+
+    let width: CGFloat
+    let flashing: Bool
+    let followsRows: Bool
+    let entries: [Entry]
+}
+
 final class ChatLoomHistoryStickyHeaders {
     private struct Key: Hashable {
         let primary: Bool
@@ -194,6 +214,7 @@ final class ChatLoomHistoryStickyHeaders {
     private var timerArmed = false
     private var floatingItems = Set<ObjectIdentifier>()
     private var nearby: [HostedRowItem] = []
+    private var lastSignature: ChatLoomStickyHeaderSignature?
 
     var isActive: Bool { primaryClass != nil || secondaryClass != nil }
 
@@ -287,9 +308,33 @@ final class ChatLoomHistoryStickyHeaders {
         let width = container.frame.width
         let steadyWidth = width == lastLayoutWidth && container.window?.inLiveResize != true
         lastLayoutWidth = width
-        CATransaction.begin()
+        var entries: [ChatLoomStickyHeaderSignature.Entry] = []
+        for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
+            for layout in group where layout.shown && layout.floating {
+                let item = items[layout.row]
+                entries.append(.init(primary: isPrimary, id: layout.id, item: ObjectIdentifier(item), y: layout.y, height: layout.height, partner: layout.offsetBy,
+                                     revision: (item as? ChatLoomHistorySeparatorItem)?.layoutRevision,
+                                     visibleOnTop: !isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5))
+            }
+        }
+        let signature = ChatLoomStickyHeaderSignature(width: width, flashing: flashing, followsRows: followsRows, entries: entries)
+        // No header moved, resized or changed: skip the whole mutation block (no timer, nothing frozen). A glide path animates per step, so it never skips.
+        if glide == nil, signature == lastSignature, mounted.count == entries.count {
+            for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
+                for layout in group where layout.shown && layout.floating {
+                    mounted[Key(primary: isPrimary, id: layout.id)]?.naturalY = layout.naturalY
+                }
+            }
+            if flashing {
+                armTimeout()
+            }
+            return
+        }
+        lastSignature = signature
+        // Scoped flag instead of begin()/commit(): an outermost commit() synchronously forces the window layout pass on every scroll step.
+        let previousDisableActions = CATransaction.disableActions()
         CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
+        defer { CATransaction.setDisableActions(previousDisableActions) }
         for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
             for layout in group where layout.shown && layout.floating {
                 let item = items[layout.row]
@@ -493,6 +538,7 @@ final class ChatLoomHistoryStickyHeaders {
 
     func removeAll() {
         stable = nil
+        lastSignature = nil
         for header in mounted.values {
             header.view.removeFromSuperview()
         }
