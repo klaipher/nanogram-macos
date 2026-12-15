@@ -6,6 +6,7 @@ import TGUIKit
 
 public struct WalletEnvironmentHooks {
     let restrictsCollectibleTrading: () -> Bool
+    let walletIsAvailable: (AppConfiguration) -> Bool
     let openChat: (PeerId) -> Void
     let rarityBadgeColor: (StarGift.UniqueGift.Attribute.Rarity) -> NSColor?
     let openGiftStore: (StarGift.Gift) -> Void
@@ -18,6 +19,7 @@ public struct WalletEnvironmentHooks {
 
     public init(
         restrictsCollectibleTrading: @escaping () -> Bool,
+        walletIsAvailable: @escaping (AppConfiguration) -> Bool,
         openChat: @escaping (PeerId) -> Void,
         rarityBadgeColor: @escaping (StarGift.UniqueGift.Attribute.Rarity) -> NSColor?,
         openGiftStore: @escaping (StarGift.Gift) -> Void,
@@ -29,6 +31,7 @@ public struct WalletEnvironmentHooks {
         webFilePhoto: @escaping (Account, TelegramMediaWebFile, CGFloat, Bool) -> Signal<ImageDataTransformation, NoError> = { _, _, _, _ in .complete() }
     ) {
         self.restrictsCollectibleTrading = restrictsCollectibleTrading
+        self.walletIsAvailable = walletIsAvailable
         self.openChat = openChat
         self.rarityBadgeColor = rarityBadgeColor
         self.openGiftStore = openGiftStore

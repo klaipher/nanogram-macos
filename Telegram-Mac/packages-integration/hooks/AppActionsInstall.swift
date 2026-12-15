@@ -2694,6 +2694,7 @@ private let walletOnchainGiftHooks = WalletOnchainGiftHooks(
 func makeAppWalletUIEnvironment(_ context: AccountContext) -> WalletAccountEnvironment {
     WalletAccountEnvironment(context: context, hooks: .init(
         restrictsCollectibleTrading: { StarsHooks.shared.restrictGiftResaleToStars },
+        walletIsAvailable: { walletIsAvailable(appConfiguration: $0) },
         openChat: { peerId in
             confirmLockdownChatNavigation(context: context, peerId: peerId) {
                 context.bindings.rootNavigation().push(ChatController(context: context, chatLocation: .peer(peerId)))
@@ -2759,7 +2760,8 @@ private func installWalletAppActions() {
         WalletUIHooks.install(.init(
             walletContext: { ($0 as? AccountContext)?.walletContext },
             makeEnvironment: { makeAppWalletUIEnvironment($0 as! AccountContext) },
-            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:)
+            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:),
+            walletIsAvailable: { walletIsAvailable(appConfiguration: $0) }
         ))
     }
     AppActions.register(.walletAppPasslock) { _, _ in

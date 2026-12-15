@@ -80,6 +80,7 @@ public final class NotificationListener {
     }
 
     private func startNotifyListener(with account: Account, primary: Bool) {
+        let hooks = self.hooks
         let screenLocked = self.screenLocked
         var alreadyNotified = NotificationHistory()
 
@@ -241,6 +242,10 @@ public final class NotificationListener {
                                         peerSettings: peerSettings
                                     )
                                 }
+                                var presentation = presentation
+                                if case .messages = source {
+                                    presentation.focusChat = hooks.focusChat(transaction, account.id.int64, message.id.peerId, presentation.muted || source.threadData?.notificationSettings.isMuted == true, message.consumableMention != nil)
+                                }
                                 result[source.key(for: message)] = presentation
                             }
                         }
@@ -293,6 +298,10 @@ public final class NotificationListener {
                             if message.consumableMention == nil {
                                 continue
                             }
+                        }
+
+                        if !self.hooks.allowsDelivery(account.id.int64, presentation.focusChat, message.id.peerId) {
+                            continue
                         }
 
                         if message.author?.id != account.peerId || message.wasScheduled {
@@ -459,6 +468,12 @@ public final class NotificationListener {
 
                             dict["accountId"] = account.id.int64
                             dict["timestamp"] = Int32(Date().timeIntervalSince1970)
+
+                            if case .messages = source, !screenIsLocked, !presentation.hideSender {
+                                for (key, value) in self.hooks.communicationInfo(message, account.id.int64) {
+                                    dict[key] = value
+                                }
+                            }
 
                             alreadyNotified.record(source.key(for: message))
 

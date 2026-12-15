@@ -14,7 +14,7 @@ public func walletLogoutConfirmationText(balance: Int64?, defaultText: String) -
 
 @available(macOS 10.15, *)
 public func walletLogoutConfirmationText(walletContext: WalletContext?, appConfiguration: AppConfiguration, defaultText: String) -> Signal<String, NoError> {
-    guard WalletConfiguration.with(appConfiguration: appConfiguration).isAvailable, let walletContext else {
+    guard walletIsAvailable(appConfiguration: appConfiguration), let walletContext else {
         return .single(defaultText)
     }
     return walletContext.logoutWarningBalance()

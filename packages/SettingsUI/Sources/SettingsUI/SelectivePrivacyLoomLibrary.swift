@@ -543,8 +543,10 @@ enum SelectivePrivacyLoomLibrary {
             let callSettingsChanged = callSettings != initialCallSettings
             let phoneDiscoveryChanged = phoneDiscoveryEnabled != initialPhoneDiscovery
             let globalSettingsChanged = updatedGlobalSettings != globalSettings
+            // The P2P rule is sent only from the calls page, and only when it changed (Nanogram).
+            let sendsCallSettings = kind == .voiceCalls && callSettingsChanged && callSettings != nil
 
-            if settingsChanged || callSettingsChanged || phoneDiscoveryChanged || globalSettingsChanged {
+            if settingsChanged || sendsCallSettings || phoneDiscoveryChanged || globalSettingsChanged {
                 var updatePhoneDiscoverySignal: Signal<Void, NoError> = .complete()
                 if let phoneDiscoveryEnabled, phoneDiscoveryChanged {
                     updatePhoneDiscoverySignal = context.engine.privacy.updatePhoneNumberDiscovery(value: phoneDiscoveryEnabled)
@@ -554,7 +556,7 @@ enum SelectivePrivacyLoomLibrary {
                     basic = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: updateType(kind), settings: settings)
                 }
                 var callP2P: Signal<Void, NoError> = .complete()
-                if let callSettings, callSettingsChanged {
+                if sendsCallSettings, let callSettings {
                     callP2P = context.engine.privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: callSettings)
                 }
                 var global: Signal<Never, NoError> = .complete()

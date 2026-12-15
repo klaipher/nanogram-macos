@@ -9,7 +9,7 @@ import WidgetSandbox
 
 @available(macOS 10.15, *)
 public func widgetWalletAvailable(_ context: any AccountContextProtocol) -> Bool {
-    WalletUIHooks.shared?.walletContext(context) != nil && WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable
+    WalletUIHooks.shared?.walletContext(context) != nil && walletIsAvailable(appConfiguration: context.appConfiguration)
 }
 
 @available(macOS 10.15, *)

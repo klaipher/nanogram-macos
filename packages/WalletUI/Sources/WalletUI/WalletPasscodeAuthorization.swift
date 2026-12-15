@@ -68,7 +68,7 @@ public func requestWalletPasscodeAuthorization(context: (any AccountContextProto
     guard let context, let hooks = WalletUIHooks.shared else {
         throw PasscodeError.cancelled
     }
-    if request.reason == "TON Connect", !WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable {
+    if request.reason == "TON Connect", !walletIsAvailable(appConfiguration: context.appConfiguration) {
         throw PasscodeError.cancelled
     }
     let settings = try walletProtectionSettings()

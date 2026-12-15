@@ -68,7 +68,7 @@ public struct BasicAlertsPresenter {
 
 public func alert(
     for window: Window,
-    header: String? = "Telegram",
+    header: String? = appName,
     info: String?,
     ok: String = translate(key: "Modal.OK", []),
     disclaimer: String? = nil,

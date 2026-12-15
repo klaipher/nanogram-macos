@@ -1,5 +1,6 @@
 import Cocoa
 import CodeHighlightXPC
+import HardenedMedia
 
 public final class SyntaxterTheme {
     public let dark: Bool
@@ -49,12 +50,20 @@ public final class CodeSyntax {
     }
 
     public static func syntax(code: String, language: String, theme: SyntaxterTheme, completion: @escaping (NSAttributedString?) -> Void) {
+        // Lockdown Mode: code is never sent to the highlighting service (Nanogram, HardenedMediaPolicy).
+        guard HardenedMediaPolicy.current.allowsCodeHighlighting else {
+            completion(nil)
+            return
+        }
         CodeHighlightClient.shared.highlight(code: code, language: language) { spans in
             completion(spans.map { attributed(code: code, spans: $0, theme: theme) })
         }
     }
 
     public static func cachedSyntax(code: String, language: String, theme: SyntaxterTheme) -> NSAttributedString? {
+        guard HardenedMediaPolicy.current.allowsCodeHighlighting else {
+            return nil
+        }
         guard let language = CodeHighlightLimits.normalizedLanguage(language),
               code.utf8.prefix(CodeHighlightLimits.maximumCodeBytes + 1).count <= CodeHighlightLimits.maximumCodeBytes else {
             return nil

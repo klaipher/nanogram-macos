@@ -22,6 +22,10 @@ public final class WalletAccountEnvironment: WalletUIEnvironment {
         hooks.restrictsCollectibleTrading()
     }
 
+    public func walletIsAvailable(_ appConfiguration: AppConfiguration) -> Bool {
+        hooks.walletIsAvailable(appConfiguration)
+    }
+
     public func peerTitle(_ peer: Peer, compact: Bool) -> String {
         compact ? TelegramUtilsHooks.shared.peerCompactTitle(peer) : TelegramUtilsHooks.shared.peerTitle(peer)
     }

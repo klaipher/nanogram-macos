@@ -78,7 +78,7 @@ public func performOnchainGiftWalletAction(
         showSaleError(.saleInactive)
         return
     }
-    guard let walletHooks = WalletUIHooks.shared, let wallet = walletHooks.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+    guard let walletHooks = WalletUIHooks.shared, let wallet = walletHooks.walletContext(context), walletIsAvailable(appConfiguration: context.appConfiguration) else {
         showSaleError(.walletUnavailable)
         return
     }
@@ -353,7 +353,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
 @available(macOS 10.15, *)
 public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks) -> Bool {
     guard !hooks.restrictsCollectibleTrading(),
-          let wallet = WalletUIHooks.shared?.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
+          let wallet = WalletUIHooks.shared?.walletContext(context), walletIsAvailable(appConfiguration: context.appConfiguration),
           gift.giftAddress != nil, !gift.slug.isEmpty, gift.hostPeerId != context.peerId,
           !gift.flags.contains(.isBurned), !gift.isMySale, !gift.isListedOnchain, gift.resellAmounts?.isEmpty != false,
           case let .address(owner) = gift.owner else {
@@ -517,7 +517,7 @@ private func performGiftOfferTransfer(
     retry: (() -> Void)? = nil,
     request: @escaping () -> Signal<StarGiftOnchainOfferTransaction, TonApiRequestError>
 ) {
-    guard let walletHooks = WalletUIHooks.shared, let wallet = walletHooks.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable else {
+    guard let walletHooks = WalletUIHooks.shared, let wallet = walletHooks.walletContext(context), walletIsAvailable(appConfiguration: context.appConfiguration) else {
         fundingForm?.finishPreparation()
         alert(for: window, info: L.walletUI.integrationWalletUnavailable)
         return

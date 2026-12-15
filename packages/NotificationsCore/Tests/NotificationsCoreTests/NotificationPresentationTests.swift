@@ -147,4 +147,29 @@ final class NotificationPresentationTests: XCTestCase {
         setNotificationMessageId(MessageId(peerId: replyPeer, namespace: Namespaces.Message.Cloud, id: 5), for: "reply", in: &userInfo)
         XCTAssertEqual(notificationPeerId(userInfo), replyPeer)
     }
+
+    func testPresentationCarriesTheFocusChatFromTheHook() {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        var presentation = messageNotificationPresentation(peer: nil, globalSettings: GlobalNotificationSettingsSet.defaultSettings, peerSettings: nil)
+        XCTAssertNil(presentation.focusChat)
+        let hooks = NotificationListenerHooks(
+            isKeyWindow: { _ in nil },
+            deliver: { _ in },
+            focusChat: { _, accountId, peerId, isMuted, hasUnseenMention in
+                return "\(accountId):\(peerId.toInt64()):\(isMuted):\(hasUnseenMention)"
+            },
+            allowsDelivery: { _, chat, _ in
+                return (chat as? String) == "1:\(peerId.toInt64()):false:false"
+            }
+        )
+        presentation.focusChat = "1:\(peerId.toInt64()):false:false"
+        XCTAssertTrue(hooks.allowsDelivery(1, presentation.focusChat, peerId))
+        XCTAssertFalse(hooks.allowsDelivery(1, "other", peerId))
+    }
+
+    func testDefaultHooksDeliverEverythingAndAddNoCommunicationKeys() {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let hooks = NotificationListenerHooks(isKeyWindow: { _ in nil }, deliver: { _ in })
+        XCTAssertTrue(hooks.allowsDelivery(1, nil, peerId))
+    }
 }

@@ -8,6 +8,8 @@ struct NotificationPresentation {
     let sound: PeerMessageSound
     let showPreview: Bool
     let hideSender: Bool
+    /// Nanogram (Focus filter): the chat's details for the Focus check, set by the listener's `focusChat` hook.
+    var focusChat: Any? = nil
 }
 
 private func effectiveCategorySound(_ sound: PeerMessageSound) -> PeerMessageSound {
