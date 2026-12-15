@@ -43,7 +43,7 @@ private final class IsolatedServiceEarlyLog {
             return
         }
         lock.unlock()
-        Logger.shared.log(tag, text)
+        Logger.shared.logCritical(tag, text)
     }
 
     func loggerReady() {
@@ -53,7 +53,7 @@ private final class IsolatedServiceEarlyLog {
         pending = []
         lock.unlock()
         for (tag, text) in items {
-            Logger.shared.log(tag, text)
+            Logger.shared.logCritical(tag, text)
         }
     }
 }

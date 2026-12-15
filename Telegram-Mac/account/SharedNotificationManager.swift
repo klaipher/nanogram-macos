@@ -460,7 +460,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             let lock = acquireLocalWipeLock(rootPath: rootPath)
             guard writeLocalWipeMarker(rootPath: rootPath) else {
                 releaseLocalWipeLock(lock)
-                Logger.shared.log("LocalWipe", "marker could not be written, logout aborted")
+                Logger.shared.logCritical("LocalWipe", "marker could not be written, logout aborted")
                 subscriber.putNext(false)
                 subscriber.putCompletion()
                 return EmptyDisposable
@@ -469,7 +469,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
             if #available(macOS 10.15, *) {
                 _ = try? resetWalletLocalSecrets()
             }
-            Logger.shared.log("LocalWipe", "marker written, key shredded: \(shredded)")
+            Logger.shared.logCritical("LocalWipe", "marker written, key shredded: \(shredded)")
             subscriber.putNext(true)
             subscriber.putCompletion()
             return EmptyDisposable
@@ -501,7 +501,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
         do {
             try appRelaunchProcess().run()
         } catch {
-            Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
+            Logger.shared.logCritical("LocalWipe", "relaunch failed: \(error)")
         }
         NSApp.terminate(nil)
     }

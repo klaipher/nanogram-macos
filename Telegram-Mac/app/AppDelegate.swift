@@ -599,7 +599,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             localWipe = performPendingLocalWipe(rootPath: rootPath, holdingLock: true)
             releaseLocalWipeLock(lock)
             if localWipe == .failed {
-                Logger.shared.log("LocalWipe", "pending wipe at launch failed")
+                Logger.shared.logCritical("LocalWipe", "pending wipe at launch failed")
                 guard confirmLocalWipeRetry(rootPath: rootPath) else {
                     NSApp.terminate(nil)
                     return
@@ -610,12 +610,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             setupLogger(containerPath: rootPath)
         }
         if localWipe != .notPending {
-            Logger.shared.log("LocalWipe", "pending wipe at launch: \(localWipe)")
+            Logger.shared.logCritical("LocalWipe", "pending wipe at launch: \(localWipe)")
         }
         Queue.concurrentBackgroundQueue().async {
             let remaining = removeLocalWipeLeftovers(rootPath: rootPath)
             if remaining > 0 {
-                Logger.shared.log("LocalWipe", "\(remaining) wipe leftovers could not be removed yet")
+                Logger.shared.logCritical("LocalWipe", "\(remaining) wipe leftovers could not be removed yet")
             }
         }
 
@@ -723,7 +723,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             if !coldStart.launchWithoutPasscode() {
                 let status = coldStart.initialStatus()
                 let passcode = coldStart.passcodeState()
-                Logger.shared.log("ColdStartLock", "launch needs the lock screen: status \(status.rawValue), passcode \(passcode.rawValue)")
+                Logger.shared.logCritical("ColdStartLock", "launch needs the lock screen: status \(status.rawValue), passcode \(passcode.rawValue)")
                 subscriber.putNext((coldStart, status, passcode, openedAccountManager))
             }
             subscriber.putCompletion()
@@ -765,13 +765,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         let lock = acquireLocalWipeLock(rootPath: rootPath)
                         guard writeLocalWipeMarker(rootPath: rootPath) else {
                             releaseLocalWipeLock(lock)
-                            Logger.shared.log("LocalWipe", "cold start logout: marker could not be written, logout aborted")
+                            Logger.shared.logCritical("LocalWipe", "cold start logout: marker could not be written, logout aborted")
                             subscriber.putNext(false)
                             subscriber.putCompletion()
                             return EmptyDisposable
                         }
                         let shredded = shredLocalDatabaseKey(rootPath: rootPath)
-                        Logger.shared.log("LocalWipe", "cold start logout: marker written, key shredded: \(shredded)")
+                        Logger.shared.logCritical("LocalWipe", "cold start logout: marker written, key shredded: \(shredded)")
                         DispatchQueue.main.async {
                             SharedNotificationManager.relaunchAfterLocalWipe()
                         }
@@ -782,7 +782,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     self.coldStartLock = coldStartLock
                     showModal(with: coldStartLock, for: window)
                 } else {
-                    Logger.shared.log("ColdStartLock", "the lock screen could not be loaded")
+                    Logger.shared.logCritical("ColdStartLock", "the lock screen could not be loaded")
                 }
                 self.revealLaunchWindow()
             })
@@ -2006,24 +2006,25 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
         let marker = readCrashMarker(folder: containerPath)
         AppDelegate.previousRunCrashed = marker != nil
+        Logger.shared.shortLog("App", "launch: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")), previous run crashed \(marker != nil), Log to File \(Logger.shared.logToFile ? "on" : "off")")
         self.rustEngineCrash = marker?.crashedRun(onThread: rustEngineOwnsThread(named:), orQueue: rustEngineOwnsQueue(label:))
         clearCrashMarker(folder: containerPath)
         guard let marker = marker else {
             return
         }
-        Logger.shared.log("CrashRecovery", "the previous run crashed: signal \(marker.signal) after \(marker.elapsed) s, build \(marker.bundleVersion ?? "unknown"), queue \(marker.queueLabel ?? "unknown"), thread \(marker.threadName ?? "unnamed")")
+        Logger.shared.logCritical("CrashRecovery", "the previous run crashed: signal \(marker.signal) after \(marker.elapsed) s, build \(marker.bundleVersion ?? "unknown"), queue \(marker.queueLabel ?? "unknown"), thread \(marker.threadName ?? "unnamed")")
         guard marker.isInstantCrash else {
             return
         }
-        Logger.shared.log("CrashRecovery", "crashed on the previous launch, showing recovery")
+        Logger.shared.logCritical("CrashRecovery", "crashed on the previous launch, showing recovery")
         disarmCrashMarker()
         let result = runCrashRecovery(update: crashRecoveryUpdate(), links: crashRecoveryLinks())
-        Logger.shared.log("CrashRecovery", "result: \(result)")
+        Logger.shared.logCritical("CrashRecovery", "result: \(result)")
         if result == .resetLocalData {
             try? FileManager.default.removeItem(atPath: containerPath)
             try? FileManager.default.createDirectory(atPath: containerPath, withIntermediateDirectories: true, attributes: nil)
             setupLogger(containerPath: containerPath)
-            Logger.shared.log("CrashRecovery", "local data was reset")
+            Logger.shared.logCritical("CrashRecovery", "local data was reset")
         }
         armCrashMarker(folder: containerPath)
     }
@@ -2705,5 +2706,16 @@ extension ColdStartStrings {
         let primaryComponent = LocalizationComponent(languageCode: primary.code, localizedName: localizedName, localization: Localization(version: 0, entries: entries), customPluralizationCode: primary.customPluralizationCode)
         let secondaryComponent = secondary.map { LocalizationComponent(languageCode: $0.code, localizedName: localizedName, localization: Localization(version: 0, entries: []), customPluralizationCode: $0.customPluralizationCode) }
         return LocalizationSettings(primaryComponent: primaryComponent, secondaryComponent: secondaryComponent)
+    }
+}
+
+extension Logger {
+    /// Nanogram: a line the app writes for diagnosis. It goes to the full log (only when Log to File is on) and, always,
+    /// to the critical log (critlog-*), which Send Report includes. Same as iOS, where app lines reach the short log.
+    /// Only for rare events (crash recovery, local wipe, memory pressure, service failures, call start and end).
+    func logCritical(_ tag: String, _ what: @autoclosure () -> String) {
+        let text = what()
+        self.log(tag, text)
+        self.shortLog(tag, text)
     }
 }

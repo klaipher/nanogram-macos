@@ -61,6 +61,7 @@ final class ColdStartLock {
         }
 
         Logger.shared.log("ColdStartLock", "shown: status \(initialStatus.rawValue), passcode \(passcode.rawValue)")
+        Logger.shared.shortLog("ColdStartLock", "shown: status \(initialStatus.rawValue), passcode \(passcode.rawValue)")
         if initialStatus == .ok {
             showOpening()
             Queue.mainQueue().async { [weak self] in
@@ -245,6 +246,7 @@ final class ColdStartLock {
     private func erase() {
         guard !unlocked, let window = self.window else { return }
         Logger.shared.log("ColdStartLock", "erasing, passcode \(passcode.rawValue)")
+        Logger.shared.shortLog("ColdStartLock", "erasing, passcode \(passcode.rawValue)")
         deviceKeyRecovery.cancel()
         _ = showModalProgress(signal: self.logoutImpl(), for: window).start(next: { [weak self] loggedOut in
             if loggedOut {

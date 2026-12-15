@@ -1645,6 +1645,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                     isStream: self.isStream
                 )
                 self.engineSelection = engineSelection
+                Logger.shared.shortLog("GroupCall", "joining: stream \(self.isStream), conference \(self.isConference)")
                 Logger.shared.log("GroupCall", engineSelection.buildsReferenceEngine(bridgeSupportsReferenceEngine: OngoingGroupCallContext.supportsReferenceEngine) ? "engine: reference" : "engine: custom\(self.isStream ? ", stream" : "")\(engineSelection.usesReferenceEngine ? ", reference selected but not in this build" : "")")
                 let genericCallContext = OngoingGroupCallContext(inputDeviceId: devicesContext.currentMicroId ?? "", outputDeviceId: devicesContext.currentOutputId ?? "", audioSessionActive: .single(true), video: self.videoCapturer, requestMediaChannelDescriptions: { [weak self] ssrcs, completion in
                     let disposable = MetaDisposable()
@@ -2849,6 +2850,7 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
     public func leave(terminateIfPossible: Bool) -> Signal<Bool, NoError> {
+        Logger.shared.shortLog("GroupCall", "leaving: terminate \(terminateIfPossible)")
         self.leaving = true
         self.cancelDredJoin()
         if let callInfo = self.internalState.callInfo, let localSsrc = self.currentLocalSsrc {

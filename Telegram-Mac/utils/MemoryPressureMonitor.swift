@@ -109,7 +109,7 @@ public final class MemoryPressureMonitor {
         URLCache.shared.removeAllCachedResponses()
         let accounts = self.releaseAccountCaches?() ?? 0
         let released = self.trimAllocator()
-        Logger.shared.log("Memory", "pressure \(event.contains(.critical) ? "critical" : "warning"): image caches purged, postbox caches cleared for \(accounts) accounts, allocator released \(released / 1024) KB")
+        Logger.shared.logCritical("Memory", "pressure \(event.contains(.critical) ? "critical" : "warning"): image caches purged, postbox caches cleared for \(accounts) accounts, allocator released \(released / 1024) KB")
         Logger.shared.log("Memory", "image caches before purge: \(imageCaches)")
     }
 
@@ -136,7 +136,7 @@ public final class MemoryPressureMonitor {
                     return
                 }
                 let released = self.trimAllocator()
-                Logger.shared.log("Memory", "inactive trim released \(released / 1024) KB")
+                Logger.shared.logCritical("Memory", "inactive trim released \(released / 1024) KB")
                 Logger.shared.log("Memory", "image caches: \(ScopedImageCache.diagnosticsSummary())")
             })
         }, queue: .mainQueue())
@@ -183,7 +183,7 @@ public final class MemoryPressureMonitor {
                 return
             }
             let released = self.trimAllocator()
-            Logger.shared.log("Memory", "unused release: \(images / 1024) KB of cached images, allocator released \(released / 1024) KB")
+            Logger.shared.logCritical("Memory", "unused release: \(images / 1024) KB of cached images, allocator released \(released / 1024) KB")
         })
         #endif
     }
@@ -226,7 +226,7 @@ public final class MemoryPressureMonitor {
             }
             let accounts = self.releaseAccountCaches?() ?? 0
             let released = self.trimAllocator()
-            Logger.shared.log("Memory", "inactive for 10 min: postbox caches cleared for \(accounts) accounts, allocator released \(released / 1024) KB")
+            Logger.shared.logCritical("Memory", "inactive for 10 min: postbox caches cleared for \(accounts) accounts, allocator released \(released / 1024) KB")
         }, queue: .mainQueue())
         self.inactiveReleaseTimer = timer
         timer.start()

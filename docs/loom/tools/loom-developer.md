@@ -4,7 +4,7 @@ Loom Developer is the one workspace for Loom in the app. It builds add-ons (Loom
 
 ## Opening it
 
-Settings → Developer → Loom → **Loom Developer**, in every build: the Developer screen opens with five clicks on the Settings tab, so developers can test add-ons on stable releases too. It is the only Loom row there besides Mockups and the resets. In Debug, ⌘⌥L opens it on the front Loom screen (the Screens navigator with that screen open), or on the Screens navigator when no Loom screen is in front. A development folder installs without a signature even where the registry requires signed packages (`requireTrustedInstall`), and it compiles in the XPC compiler at user trust like any add-on; only the App level is limited to Debug builds.
+Settings → Developer → Loom → **Loom Developer**, in every build: the Developer screen is the visible "Debug Settings" row at the bottom of Settings (also in Settings search, the App menu and `settings.developer`), so developers can test add-ons on stable releases too. It is the only Loom row there besides Mockups and the resets. In Debug, ⌘⌥L opens it on the front Loom screen (the Screens navigator with that screen open), or on the Screens navigator when no Loom screen is in front. A development folder installs without a signature even where the registry requires signed packages (`requireTrustedInstall`), and it compiles in the XPC compiler at user trust like any add-on; only the App level is limited to Debug builds.
 
 ## Layout
 
