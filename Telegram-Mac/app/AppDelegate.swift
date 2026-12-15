@@ -61,6 +61,7 @@ import AppLabs
 import InputDataUI
 import SettingsUI
 import NanogramDebug
+import NewsUI
 import NanogramDebugUI
 import NanogramRuntime
 import NanogramKit
@@ -1916,6 +1917,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     private func installNanogramDebugMenu() {
         let settings = NanogramDebugSettings.shared
+        // News: shown to every account whatever the server's news_feed says (owner decision 2026-12-15). Off hides the
+        // tab and stops every feed request. The core's switch is set here, before any account context exists.
+        settings.register(newsFeedSwitchOption)
+        let _ = newsFeedSwitchIsOn.swap(isNewsFeedSwitchOn(settings: settings))
+        nanogramDebugObservations.append(settings.observe(newsFeedSwitchOptionId) { settings in
+            let _ = newsFeedSwitchIsOn.swap(isNewsFeedSwitchOn(settings: settings))
+        })
         settings.register(SearchOperators.debugOption)
         settings.register(CenteredChatHeader.debugOption)
         settings.register(LinkHygiene.stripOption)

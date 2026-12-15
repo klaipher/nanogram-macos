@@ -161,14 +161,23 @@ enum NewsSettingsLoomLibrary {
             })
             return { disposable.dispose() }
         }
+        // Added's sources are saved on the server (and stored by the core); the Added feed does not follow, so it is
+        // loaded anew when the save went through. A failed save reloads the stored settings so the switches show the truth.
+        let saveAddedSources: (EngineFeedSourcesSettings) -> Void = { sources in
+            let _ = (service.saveAddedSources(sources) |> deliverOnMainQueue).start(next: { _ in
+                model.addedFeed?.reload()
+            }, error: { _ in
+                service.refreshFeedSettings()
+            })
+        }
         libraries.implementAction("newsSettings.setArchive") { args, _ in
             guard let include = args.first?.isTruthy else { return }
-            model.addedFeed?.updateSources(EngineFeedSourcesSettings(excludeArchive: !include, filterIds: nil))
+            saveAddedSources(EngineFeedSourcesSettings(excludeArchive: !include, filterIds: nil))
         }
         libraries.implementAction("newsSettings.setFolders") { args, _ in
             guard let ids = args.first?.asList else { return }
             let settings = current.with { $0 }
-            model.addedFeed?.updateSources(EngineFeedSourcesSettings(excludeArchive: settings.excludeArchive, filterIds: ids.compactMap { $0.asInt.map(Int32.init(clamping:)) }))
+            saveAddedSources(EngineFeedSourcesSettings(excludeArchive: settings.excludeArchive, filterIds: ids.compactMap { $0.asInt.map(Int32.init(clamping:)) }))
         }
         libraries.implementAction("newsSettings.setTranslation") { args, _ in
             let language = args.first?.asString

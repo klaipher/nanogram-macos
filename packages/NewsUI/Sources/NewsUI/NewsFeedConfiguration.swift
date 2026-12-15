@@ -1,73 +1,53 @@
+import Foundation
+import NanogramDebug
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public let newsFeedAppConfigurationKey = "news_feed"
+/// Owner decision 2026-12-15: News is shown to every account whatever the server's `news_feed` says, behind the
+/// Nanogram Features switch "News" (default on). Off hides the tab and Add to News and stops every feed request
+/// (the core's `newsFeedSwitchIsOn`). The server's own refusals (PREMIUM_ACCOUNT_REQUIRED, ACCESS_DENIED) are shown
+/// by News's own error states.
+public let newsFeedSwitchOptionId = "news.enabled"
 
-public enum NewsFeedAccess: Equatable {
-    case enabled
-    case premium
-    case disabled
-}
+public let newsFeedSwitchOption = NanogramDebugOption.toggle(id: newsFeedSwitchOptionId, section: "News", title: "News", detail: "Shows the News tab. Off hides it and Telegram receives no News requests.", defaultValue: true).userFacing("Shows the News tab. Off hides it and Telegram receives no News requests.")
 
-public func newsFeedAccess(appConfiguration: AppConfiguration) -> NewsFeedAccess? {
-    guard let data = appConfiguration.data, let value = data[newsFeedAppConfigurationKey] as? String else {
-        return nil
+/// The switch's value. A settings object that has not registered the option yet counts as on (the default), so a
+/// read before the app registers its options never hides News.
+public func isNewsFeedSwitchOn(settings: NanogramDebugSettings = NanogramDebugSettings.shared) -> Bool {
+    guard settings.option(newsFeedSwitchOptionId) != nil else {
+        return true
     }
-    switch value {
-    case "enabled":
-        return .enabled
-    case "premium":
-        return .premium
-    case "disabled":
-        return .disabled
-    default:
-        return nil
-    }
+    return settings.bool(newsFeedSwitchOptionId)
 }
 
 public enum NewsFeedAvailability: Equatable {
     case available
-    case needsPremium
     case unavailable
 }
 
-public func newsFeedAvailability(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> NewsFeedAvailability {
-    guard apiIsAvailable else {
-        return .unavailable
-    }
-    switch newsFeedAccess(appConfiguration: appConfiguration) {
-    case .enabled:
-        return .available
-    case .premium:
-        return isPremium ? .available : .needsPremium
-    case .disabled, nil:
-        return .unavailable
-    }
+public func newsFeedAvailability(isSwitchedOn: Bool = isNewsFeedSwitchOn(), apiIsAvailable: Bool = newsFeedApiIsAvailable) -> NewsFeedAvailability {
+    return apiIsAvailable && isSwitchedOn ? .available : .unavailable
 }
 
-public func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
-    return newsFeedAvailability(appConfiguration: appConfiguration, isPremium: isPremium, apiIsAvailable: apiIsAvailable) == .available
+public func isNewsFeedEnabled(isSwitchedOn: Bool = isNewsFeedSwitchOn(), apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
+    return newsFeedAvailability(isSwitchedOn: isSwitchedOn, apiIsAvailable: apiIsAvailable) == .available
 }
 
 public func isNewsFeedEnabled(context: any AccountContextProtocol) -> Bool {
-    return isNewsFeedEnabled(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
+    return isNewsFeedEnabled()
 }
 
-public func newsFeedEnabled(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
-    let isPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
-    |> map { peer -> Bool in
-        return peer?.isPremium ?? false
+public func newsFeedEnabled(context: any AccountContextProtocol, settings: NanogramDebugSettings = NanogramDebugSettings.shared) -> Signal<Bool, NoError> {
+    return Signal { subscriber in
+        subscriber.putNext(isNewsFeedEnabled(isSwitchedOn: isNewsFeedSwitchOn(settings: settings)))
+        let observation = settings.observe(newsFeedSwitchOptionId) { settings in
+            subscriber.putNext(isNewsFeedEnabled(isSwitchedOn: isNewsFeedSwitchOn(settings: settings)))
+        }
+        return ActionDisposable {
+            observation.cancel()
+        }
     }
-    |> distinctUntilChanged
-    let live = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()), isPremium)
-    |> map { appConfiguration, isPremium -> Bool in
-        return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
-    }
-    let current: Signal<Bool, NoError> = deferred {
-        return .single(isNewsFeedEnabled(context: context))
-    }
-    return (current |> then(live))
     |> distinctUntilChanged
 }
 

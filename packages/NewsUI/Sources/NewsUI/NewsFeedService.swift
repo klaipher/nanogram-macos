@@ -30,7 +30,6 @@ protocol NewsAddedFeedSource: AnyObject {
     func markRead(upTo position: EngineFeedPosition)
     func markAllRead()
     func flushRead()
-    func updateSources(_ sources: EngineFeedSourcesSettings)
 }
 
 extension NewsAddedFeedSource {
@@ -38,7 +37,6 @@ extension NewsAddedFeedSource {
         self.loadNewer(force: false)
     }
 
-    func updateSources(_ sources: EngineFeedSourcesSettings) {}
 }
 
 extension ForYouFeedContext: NewsForYouFeedSource {}
@@ -92,10 +90,6 @@ private final class VisibleAddedFeedSource: NewsAddedFeedSource {
     func flushRead() {
         self.feed.flushRead()
     }
-
-    func updateSources(_ sources: EngineFeedSourcesSettings) {
-        self.feed.updateSources(sources)
-    }
 }
 
 protocol NewsFeedService: AnyObject {
@@ -111,6 +105,7 @@ protocol NewsFeedService: AnyObject {
     func feedSettings() -> Signal<EngineFeedSettings?, NoError>
     func refreshFeedSettings()
     func setSelectedTab(openAdded: Bool)
+    func saveAddedSources(_ sources: EngineFeedSourcesSettings) -> Signal<EngineFeedSettings, EngineFeedSettingsError>
     func setForYouTranslation(language: String?, exceptions: [String])
     func translatePosts(ids: [MessageId], toLanguage: String)
     func hiddenChannels(query: String?, offset: String, limit: Int32) -> Signal<EngineFeedHiddenChannelsPage, EngineFeedSettingsError>
@@ -122,6 +117,7 @@ extension NewsFeedService {
     func feedSettings() -> Signal<EngineFeedSettings?, NoError> { .single(nil) }
     func refreshFeedSettings() {}
     func setSelectedTab(openAdded: Bool) {}
+    func saveAddedSources(_ sources: EngineFeedSourcesSettings) -> Signal<EngineFeedSettings, EngineFeedSettingsError> { .fail(.generic) }
     func setForYouTranslation(language: String?, exceptions: [String]) {}
     func translatePosts(ids: [MessageId], toLanguage: String) {}
     func hiddenChannels(query: String?, offset: String, limit: Int32) -> Signal<EngineFeedHiddenChannelsPage, EngineFeedSettingsError> { .fail(.generic) }
@@ -192,6 +188,10 @@ private final class EngineNewsFeedService: NewsFeedService {
 
     func refreshFeedSettings() {
         _ = self.context.engine.feed.refreshSettings().startStandalone()
+    }
+
+    func saveAddedSources(_ sources: EngineFeedSourcesSettings) -> Signal<EngineFeedSettings, EngineFeedSettingsError> {
+        return self.context.engine.feed.saveAddedSources(sources)
     }
 
     func setSelectedTab(openAdded: Bool) {

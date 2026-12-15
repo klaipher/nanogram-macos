@@ -33,6 +33,10 @@ import struct TelegramContextShare.StorePurchasePolicy
 #else
 import struct TelegramContext.StorePurchasePolicy
 import HiddenChats
+#if !SHARE
+import NanogramDebug
+import NewsUI
+#endif
 import DataUsageUI
 #endif
 
@@ -586,6 +590,10 @@ final class AccountContext {
     
     let engine: TelegramEngine
 
+    #if !SHARE
+    private var newsSwitchObservation: NanogramDebugObservation?
+    #endif
+
     public private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
 
 
@@ -595,7 +603,18 @@ final class AccountContext {
         self.account = account
         self.window = window
         self.engine = TelegramEngine(account: account)
-        self.engine.feed.resumeEventReporting()
+        #if !SHARE
+        // News off: the core sends no feed request or event (`newsFeedSwitchIsOn`); turning it on starts the reporting.
+        if isNewsFeedSwitchOn() {
+            self.engine.feed.resumeEventReporting()
+        }
+        let newsEngine = self.engine
+        self.newsSwitchObservation = NanogramDebugSettings.shared.observe(newsFeedSwitchOptionId) { settings in
+            if isNewsFeedSwitchOn(settings: settings) {
+                newsEngine.feed.resumeEventReporting()
+            }
+        }
+        #endif
         self.isSupport = isSupport
         self.isExternal = isExternal
         #if !SHARE
@@ -1135,6 +1154,9 @@ final class AccountContext {
     }
     
     deinit {
+       #if !SHARE
+       newsSwitchObservation?.cancel()
+       #endif
        cleanup()
        #if !SHARE
        let mainQueueContexts = self.mainQueueContexts
