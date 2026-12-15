@@ -31,15 +31,15 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
     @MainActor
     private func install(_ recorder: DeliveryRecorder, availableKinds: [NanogramLogExportKind] = NanogramLogExportKind.allCases) {
         NanogramLogExportHooks.install(NanogramLogExportHooks(collect: { _ in
-            return { [] }
+            return { _, _ in }
         }, canSendInApp: {
             return true
         }, sendToChat: { files, _, completion in
             recorder.chatFiles = files
             recorder.chatCompletion = completion
             recorder.chatAsked?()
-        }, showProgress: { _ in
-            return {}
+        }, showProgress: { _, _ in
+            return NanogramLogExportProgressHandle(update: { _, _ in }, hide: {})
         }, showMessage: { _, text in
             recorder.messages.append(text)
         }, availableKinds: {
@@ -54,6 +54,13 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
         return logs
     }
 
+    private func reportJob(_ logs: URL) -> NanogramReportJob {
+        return { archive, control in
+            let plan = NanogramReport.plan(sections: [NanogramReportSection(folder: "logs", title: "App logs", sources: [logs], treatment: .redactedText)])
+            _ = try NanogramReport.write(plan: plan, device: NanogramReportDevice.current(), settings: [], archive: archive, control: control)
+        }
+    }
+
     @MainActor
     private func startChatSend(_ recorder: DeliveryRecorder) throws -> URL {
         let logs = try self.writeLogs()
@@ -62,12 +69,14 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
         recorder.chatAsked = {
             asked.fulfill()
         }
-        let spec = NanogramLogExportSpec(kind: .appLogs, appVersion: "1", buildNumber: "2")
-        NanogramLogExportFlow.perform(spec: spec, destination: .nanogram, collect: { [logs] }, window: nil, anchor: nil, root: root, onDelivered: {
+        let spec = NanogramLogExportSpec(kind: .fullReport, appVersion: "1", buildNumber: "2")
+        NanogramLogExportFlow.perform(spec: spec, destination: .nanogram, job: self.reportJob(logs), window: nil, anchor: nil, root: root, onDelivered: {
             recorder.delivered += 1
         })
         self.wait(for: [asked], timeout: 10)
-        XCTAssertEqual(recorder.chatFiles.map(\.lastPathComponent), ["nanogram-logs-app.zip"])
+        let name = try XCTUnwrap(recorder.chatFiles.first?.lastPathComponent)
+        XCTAssertEqual(recorder.chatFiles.count, 1)
+        XCTAssertTrue(name.hasPrefix("nanogram-report-mac-") && name.hasSuffix(".zip"), name)
         return try XCTUnwrap(recorder.chatFiles.first)
     }
 
@@ -85,11 +94,11 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
         recorder.chatCompletion?(.sent)
         XCTAssertFalse(NanogramLogExportGate.shared.isRunning)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
-        XCTAssertEqual(recorder.messages, ["App Logs sent."])
+        XCTAssertEqual(recorder.messages, ["Report sent."])
         XCTAssertEqual(recorder.delivered, 1)
 
         recorder.chatCompletion?(.failed)
-        XCTAssertEqual(recorder.messages, ["App Logs sent."])
+        XCTAssertEqual(recorder.messages, ["Report sent."])
         XCTAssertEqual(recorder.delivered, 1)
     }
 
@@ -133,7 +142,7 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
         recorder.chatCompletion?(.failed)
         XCTAssertFalse(NanogramLogExportGate.shared.isRunning)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
-        XCTAssertEqual(recorder.messages, ["Could not send app logs."])
+        XCTAssertEqual(recorder.messages, ["Could not send report."])
         XCTAssertEqual(recorder.delivered, 0)
     }
 
@@ -155,7 +164,7 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
             let gate = NanogramLogExportGate()
             let run = try XCTUnwrap(NanogramLogExportRun(gate: gate, onDelivered: nil))
             let prepared = try NanogramLogExportFiles.makeDirectory(root: self.directory)
-            try Data("x".utf8).write(to: prepared.appendingPathComponent("nanogram-logs-app.zip"))
+            try Data("x".utf8).write(to: prepared.appendingPathComponent("nanogram-report.zip"))
             run.attach(directory: prepared)
             run.finish(delivered: delivered)
             XCTAssertFalse(FileManager.default.fileExists(atPath: prepared.path), "\(delivered)")
@@ -204,12 +213,34 @@ final class NanogramLogExportDeliveryTests: XCTestCase {
     }
 
     @MainActor
-    func testAnUnavailableKindSaysWhy() {
+    func testAnUnavailableReportSaysWhy() {
         let recorder = DeliveryRecorder()
-        self.install(recorder, availableKinds: [.fullReport, .appLogs, .callLogs, .metricKit])
-        NanogramLogExportFlow.present(kind: .crashReports, window: nil, anchor: nil, collect: nil, onDelivered: nil)
-        XCTAssertEqual(recorder.messages, ["Crash reports aren't available in the App Store edition."])
+        self.install(recorder, availableKinds: [])
+        NanogramLogExportFlow.present(kind: .fullReport, window: nil, anchor: nil, job: nil, onDelivered: nil)
+        XCTAssertEqual(recorder.messages, ["Report isn't available in this edition."])
         XCTAssertFalse(NanogramLogExportGate.shared.isRunning)
+    }
+
+    @MainActor
+    func testACancelledReportRemovesItsFolderAndSaysNothing() throws {
+        let recorder = DeliveryRecorder()
+        self.install(recorder)
+        let root = self.directory.appendingPathComponent("export", isDirectory: true)
+        let spec = NanogramLogExportSpec(kind: .fullReport, appVersion: "1", buildNumber: "2")
+        let job: NanogramReportJob = { _, control in
+            control.cancel()
+            throw NanogramReportError.cancelled
+        }
+        NanogramLogExportFlow.perform(spec: spec, destination: .saveToFolder, job: job, window: nil, anchor: nil, root: root, onDelivered: {
+            recorder.delivered += 1
+        })
+        let released = self.expectation(for: NSPredicate { _, _ in
+            return MainActor.assumeIsolated { !NanogramLogExportGate.shared.isRunning }
+        }, evaluatedWith: nil)
+        self.wait(for: [released], timeout: 5)
+        XCTAssertEqual(recorder.messages, [])
+        XCTAssertEqual(recorder.delivered, 0)
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [], [])
     }
 
     func testUserFacingStringsAreMarkedForLocalization() throws {

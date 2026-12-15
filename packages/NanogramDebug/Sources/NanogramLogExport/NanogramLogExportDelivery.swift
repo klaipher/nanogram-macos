@@ -31,6 +31,15 @@ public func nanogramLogEmailRoute(hasMailApp: Bool, canCompose: Bool) -> Nanogra
     return hasMailApp && canCompose ? .compose : .picker
 }
 
+/// Mail servers refuse attachments over about 20 MB; a bigger report goes through the share picker instead.
+public func nanogramLogExportFilesAreTooBigForEmail(_ files: [URL]) -> Bool {
+    let total = files.reduce(Int64(0)) { sum, file in
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return sum + Int64(size)
+    }
+    return total > NanogramReport.emailByteLimit
+}
+
 public func nanogramLogEmailFailureOffersPicker(_ error: Error) -> Bool {
     let error = error as NSError
     return !(error.domain == NSCocoaErrorDomain && error.code == NSUserCancelledError)

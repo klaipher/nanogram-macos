@@ -19,9 +19,7 @@ let nanogramCrashReportStore = CrashReportStore(handledKey: "crashReports.handle
 
 func nanogramLogExportKindIsAvailable(_ kind: NanogramLogExportKind) -> Bool {
     switch kind {
-    case .crashReports:
-        return nanogramCrashReportStore.isAvailable
-    case .appLogs, .callLogs, .metricKit, .fullReport:
+    case .fullReport:
         return true
     }
 }
@@ -135,10 +133,6 @@ private final class NanogramLogChatSend {
     }
 }
 
-private final class NanogramLogExportProgress: @unchecked Sendable {
-    let done = ValuePromise<Bool>(false, ignoreRepeated: true)
-}
-
 @MainActor
 private func currentLogExportContext() -> AccountContext? {
     guard let context = appDelegate?.currentContext, !context.isSupport else {
@@ -147,8 +141,41 @@ private func currentLogExportContext() -> AccountContext? {
     return context
 }
 
+/// Names the system uses at the start of a diagnostic report file for this app and its helper processes: the main
+/// executable, every XPC service (decoders, document, Lottie, code highlight, share) and every other executable in the bundle.
+private func nanogramDiagnosticProcessNames(bundle: Bundle = .main) -> [String] {
+    var names: [String] = ["Nanogram"]
+    if let executable = bundle.executableURL?.lastPathComponent {
+        names.append(executable)
+    }
+    let fileManager = FileManager.default
+    let services = bundle.bundleURL.appendingPathComponent("Contents/XPCServices", isDirectory: true)
+    for url in (try? fileManager.contentsOfDirectory(at: services, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] where url.pathExtension == "xpc" {
+        if let executable = Bundle(url: url)?.infoDictionary?["CFBundleExecutable"] as? String {
+            names.append(executable)
+        }
+        names.append(url.deletingPathExtension().lastPathComponent)
+    }
+    let executables = bundle.bundleURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
+    for url in (try? fileManager.contentsOfDirectory(at: executables, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
+        names.append(url.lastPathComponent)
+    }
+    var seen = Set<String>()
+    return names.filter { seen.insert($0).inserted }
+}
+
+private func nanogramEditionName() -> String {
+    #if NANOGRAM_MAS
+    return "App Store" //TODOLANG
+    #elseif NANOGRAM
+    return "Direct"
+    #else
+    return "Development"
+    #endif
+}
+
 @MainActor
-private func nanogramLogCollector(_ kind: NanogramLogExportKind) -> NanogramLogCollector {
+private func nanogramLogCollector(_ kind: NanogramLogExportKind) -> NanogramReportJob {
     switch kind {
     case .fullReport:
         let logs = ApiEnvironment.containerURL?.appendingPathComponent("logs", isDirectory: true)
@@ -156,7 +183,7 @@ private func nanogramLogCollector(_ kind: NanogramLogExportKind) -> NanogramLogC
             return [callLogsPath(account: context.account), groupCallLogsPath(account: context.account)].map { URL(fileURLWithPath: $0, isDirectory: true) }
         } ?? []
         let settings = NanogramDebugSettings.shared
-        let settingsLines = NanogramReport.settingsLines(settings.options.map { option in
+        let optionLines = NanogramReport.settingsLines(settings.options.map { option in
             switch option.kind {
             case .toggle:
                 return (option.id, settings.bool(option.id) ? "on" : "off")
@@ -164,42 +191,40 @@ private func nanogramLogCollector(_ kind: NanogramLogExportKind) -> NanogramLogC
                 return (option.id, settings.choice(option.id) ?? "default")
             }
         })
-        return {
-            let sections = [
-                NanogramReportSection(folder: "call-logs", title: "Call logs", sources: callDirectories), //TODOLANG
-                NanogramReportSection(folder: "crash-reports", title: "Crash and hang reports", sources: nanogramCrashReportStore.allReports().map { $0.url }), //TODOLANG
-                NanogramReportSection(folder: "metrickit", title: "MetricKit reports", sources: MetricReportStore.shared.reports().map { URL(fileURLWithPath: $0.path) }), //TODOLANG
-                NanogramReportSection(folder: "logs", title: "App logs and critical logs", sources: logs.map { [$0] } ?? []), //TODOLANG
-            ]
-            let staging = NanogramLogExportFiles.stagingRoot(under: NanogramLogExportFiles.defaultRoot())
-            let energy = NanogramExperimentEnergy.reportText()
-            guard let staged = try? NanogramReport.stage(device: NanogramReportDevice.current(), sections: sections, settings: settingsLines, extraFiles: [(NanogramReport.energyFileName, energy)], in: staging) else {
-                return []
+        let logToFile = Logger.shared.logToFile
+        let settingsLines = optionLines + NanogramReport.settingsLines([
+            ("developer.enableLogs", logToFile ? "on" : "off"),
+            ("developer.removeSensitiveData", Logger.shared.redactSensitiveData ? "on" : "off"),
+            ("app.edition", nanogramEditionName()),
+            ("app.sandboxed", CrashReportStore.isSandboxed() ? "yes" : "no"),
+        ])
+        let processNames = nanogramDiagnosticProcessNames()
+        let energy = NanogramExperimentEnergy.reportText()
+        let headerLines = [
+            "Edition: \(nanogramEditionName())\(CrashReportStore.isSandboxed() ? " (sandboxed)" : "")", //TODOLANG
+            logToFile ? "Log to File: on (the full text log is recorded)" : "Log to File: off (the full text log is not recorded; the critical logs are always recorded)", //TODOLANG
+        ]
+        let metricKitReports = MetricReportStore.shared.reports().map { URL(fileURLWithPath: $0.path) }
+        return { archive, control in
+            // One flush so the newest critical-log lines are on disk before the files are read.
+            Logger.shared.sync()
+            let scan = DiagnosticReportScanner.scan(processNames: processNames)
+            let crashNote: String
+            if scan.files.isEmpty && !scan.unreadable.isEmpty {
+                crashNote = "unavailable in this build (the app is not allowed to read \(scan.unreadable.map { $0.path }.joined(separator: ", ")))" //TODOLANG
+            } else {
+                crashNote = "none found" //TODOLANG
             }
-            return [staged]
-        }
-    case .appLogs:
-        let logs = ApiEnvironment.containerURL?.appendingPathComponent("logs", isDirectory: true)
-        return {
-            return logs.map { [$0] } ?? []
-        }
-    case .callLogs:
-        guard let account = currentLogExportContext()?.account else {
-            return { [] }
-        }
-        let directories = [callLogsPath(account: account), groupCallLogsPath(account: account)].map { URL(fileURLWithPath: $0, isDirectory: true) }
-        return {
-            return directories
-        }
-    case .crashReports:
-        return {
-            return nanogramCrashReportStore.allReports().map { $0.url }
-        }
-    case .metricKit:
-        let logs = ApiEnvironment.containerURL?.appendingPathComponent("logs", isDirectory: true)
-        let ledger = logs.map { NanogramLogExportSpec.current(.metricKit).ledgerSources(logsDirectory: $0) } ?? []
-        return {
-            return MetricReportStore.shared.reports().map { URL(fileURLWithPath: $0.path) } + ledger
+            let ledger = logs.map { [$0.appendingPathComponent(NanogramLogExportSpec.diskWriteLedgerFileName)] } ?? []
+            let sections = [
+                NanogramReportSection(folder: "crash-reports", title: "Crash, hang and spin reports", sources: scan.files.map { $0.url }, emptyNote: crashNote), //TODOLANG
+                NanogramReportSection(folder: "critical-logs", title: "Critical logs (always recorded)", sources: logs.map { [$0] } ?? [], namePrefixes: ["critlog-"], flat: true), //TODOLANG
+                NanogramReportSection(folder: "metrickit", title: "MetricKit reports and disk-write ledger", sources: metricKitReports + ledger), //TODOLANG
+                NanogramReportSection(folder: "call-logs", title: "Call logs", sources: callDirectories, treatment: .redactedText, emptyNote: "none (no call has been made on this Mac)"), //TODOLANG
+                NanogramReportSection(folder: "logs", title: "App text logs (Log to File)", sources: logs.map { [$0] } ?? [], treatment: .redactedText, namePrefixes: ["log-"], flat: true, emptyNote: logToFile ? "none yet" : "none (Log to File is off)"), //TODOLANG
+            ]
+            let plan = NanogramReport.plan(sections: sections)
+            _ = try NanogramReport.write(plan: plan, device: NanogramReportDevice.current(), settings: settingsLines, extraFiles: [(NanogramReport.energyFileName, energy)], headerLines: headerLines, archive: archive, control: control)
         }
     }
 }
@@ -226,16 +251,7 @@ func installNanogramLogExportHooks() {
             return
         }
         showModal(with: modal, for: context.window)
-    }, showProgress: { window in
-        guard let window = window as? Window else {
-            return {}
-        }
-        let progress = NanogramLogExportProgress()
-        _ = showModalProgress(signal: progress.done.get() |> filter { $0 } |> take(1), for: window).start()
-        return {
-            progress.done.set(true)
-        }
-    }, showMessage: { window, text in
+    }, showProgress: NanogramLogExportHooks.standalone.showProgress, showMessage: { window, text in
         if let window = window as? Window {
             showModalText(for: window, text: text)
         } else {

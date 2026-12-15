@@ -15,79 +15,20 @@ final class NanogramLogExportTests: XCTestCase {
         try? FileManager.default.removeItem(at: self.directory)
     }
 
-    func testAppLogsSpec() {
-        let spec = NanogramLogExportSpec(kind: .appLogs, appVersion: self.version, buildNumber: self.build)
-        XCTAssertEqual(spec.what, "App Logs")
-        XCTAssertEqual(spec.menuTitle, "Send App Logs")
-        XCTAssertEqual(spec.subject, "Nanogram macOS logs (13.1.0 (202611031630))")
-        XCTAssertEqual(spec.fileBaseName, "nanogram-logs-app")
-        XCTAssertEqual(spec.archiveName, "nanogram-logs-app.zip")
-        XCTAssertEqual(spec.packaging, .archive)
-    }
-
-    func testMetricKitExportListsTheDiskWriteLedger() {
-        let logs = URL(fileURLWithPath: "/tmp/container/logs", isDirectory: true)
-        let metricKit = NanogramLogExportSpec(kind: .metricKit, appVersion: self.version, buildNumber: self.build)
-        XCTAssertEqual(metricKit.ledgerSources(logsDirectory: logs).map { $0.path }, ["/tmp/container/logs/disk-writes.json"])
-        for kind in [NanogramLogExportKind.appLogs, .callLogs, .crashReports, .fullReport] {
-            let spec = NanogramLogExportSpec(kind: kind, appVersion: self.version, buildNumber: self.build)
-            XCTAssertEqual(spec.ledgerSources(logsDirectory: logs), [], "\(kind)")
+    func testTheReportSpecIsNamedNanogram() {
+        let spec = NanogramLogExportSpec(kind: .fullReport, appVersion: self.version, buildNumber: self.build)
+        XCTAssertEqual(spec.what, "Report")
+        XCTAssertEqual(spec.menuTitle, "Send Report")
+        XCTAssertEqual(spec.subject, "Nanogram macOS report (13.1.0 (202611031630))")
+        XCTAssertEqual(spec.unavailableText, "Report isn't available in this edition.")
+        XCTAssertEqual(NanogramLogExportSpec.diskWriteLedgerFileName, "disk-writes.json")
+        for text in [spec.what, spec.menuTitle, spec.subject, NanogramReport.includedNote] {
+            XCTAssertFalse(text.lowercased().contains("telegram"), text)
         }
     }
 
-    func testMissingLedgerDoesNotBreakTheMetricKitArchive() throws {
-        let report = self.directory.appendingPathComponent("report.json")
-        try Data("{}".utf8).write(to: report)
-        let spec = NanogramLogExportSpec(kind: .metricKit, appVersion: self.version, buildNumber: self.build)
-        let sources = [report] + spec.ledgerSources(logsDirectory: self.directory.appendingPathComponent("logs", isDirectory: true))
-        let output = try NanogramLogExportFiles.makeDirectory(root: self.directory.appendingPathComponent("out", isDirectory: true))
-        let files = try NanogramLogExportFiles.prepare(spec: spec, sources: sources, in: output)
-        XCTAssertEqual(files.map { $0.lastPathComponent }, ["nanogram-logs-metrickit.zip"])
-    }
-
-    func testEveryKindIsNamedNanogram() {
-        var baseNames = Set<String>()
-        for kind in NanogramLogExportKind.allCases {
-            let spec = NanogramLogExportSpec(kind: kind, appVersion: self.version, buildNumber: self.build)
-            XCTAssertEqual(spec.menuTitle, "Send \(spec.what)", "\(kind)")
-            XCTAssertTrue(spec.subject.hasPrefix("Nanogram macOS "), "\(kind): \(spec.subject)")
-            XCTAssertTrue(spec.subject.hasSuffix(" (13.1.0 (202611031630))"), "\(kind): \(spec.subject)")
-            XCTAssertTrue(spec.fileBaseName.hasPrefix("nanogram-logs-"), "\(kind): \(spec.fileBaseName)")
-            XCTAssertEqual(spec.archiveName, spec.fileBaseName + ".zip", "\(kind)")
-            XCTAssertEqual(spec.fileBaseName, spec.fileBaseName.lowercased(), "\(kind)")
-            XCTAssertFalse(spec.fileBaseName.contains(" "), "\(kind)")
-            for text in [spec.what, spec.menuTitle, spec.subject, spec.fileBaseName] {
-                XCTAssertFalse(text.lowercased().contains("telegram"), "\(kind): \(text)")
-            }
-            baseNames.insert(spec.fileBaseName)
-        }
-        XCTAssertEqual(baseNames.count, NanogramLogExportKind.allCases.count)
-    }
-
-    func testOnlyCrashReportsAreSeparateFiles() {
-        XCTAssertEqual(NanogramLogExportKind.allCases.filter { NanogramLogExportSpec(kind: $0, appVersion: "", buildNumber: "").packaging == .separateFiles }, [.crashReports])
-    }
-
-    func testMetricKitReportsAreZippedIntoOneFile() throws {
-        let reports = self.directory.appendingPathComponent("MetricKit", isDirectory: true)
-        try FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true)
-        var sources: [URL] = []
-        for index in 0 ..< 60 {
-            let file = reports.appendingPathComponent("metrics-\(index)-aa.json")
-            try Data("{\"index\":\(index)}".utf8).write(to: file)
-            sources.append(file)
-        }
-        let output = self.directory.appendingPathComponent("out", isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-
-        let files = try NanogramLogExportFiles.prepare(spec: NanogramLogExportSpec(kind: .metricKit, appVersion: self.version, buildNumber: self.build), sources: sources, in: output)
-        XCTAssertEqual(files.map(\.lastPathComponent), ["nanogram-logs-metrickit.zip"])
-        let archive = try Data(contentsOf: files[0])
-        XCTAssertEqual(Array(archive.prefix(2)), [0x50, 0x4b])
-        for index in 0 ..< 60 {
-            XCTAssertNotNil(archive.range(of: Data("metrics-\(index)-aa.json".utf8)), "\(index)")
-        }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path), ["nanogram-logs-metrickit.zip"])
+    func testThereAreNoPerLogExportsLeft() {
+        XCTAssertEqual(NanogramLogExportKind.allCases.map(\.rawValue), ["fullReport"])
     }
 
     func testDestinations() {
@@ -99,42 +40,14 @@ final class NanogramLogExportTests: XCTestCase {
         }
     }
 
-    func testArchiveKindZipsEverySource() throws {
-        let logs = self.directory.appendingPathComponent("logs", isDirectory: true)
-        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-        try Data("first".utf8).write(to: logs.appendingPathComponent("log-1.txt"))
-        try Data("second".utf8).write(to: logs.appendingPathComponent("log-2.txt"))
-        let output = self.directory.appendingPathComponent("out", isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-
-        let spec = NanogramLogExportSpec(kind: .appLogs, appVersion: self.version, buildNumber: self.build)
-        let files = try NanogramLogExportFiles.prepare(spec: spec, sources: [logs, self.directory.appendingPathComponent("missing")], in: output)
-        XCTAssertEqual(files.map(\.lastPathComponent), ["nanogram-logs-app.zip"])
-        let archive = try Data(contentsOf: files[0])
-        XCTAssertEqual(Array(archive.prefix(2)), [0x50, 0x4b])
-        XCTAssertNotNil(archive.range(of: Data("log-1.txt".utf8)))
-        XCTAssertNotNil(archive.range(of: Data("log-2.txt".utf8)))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path), ["nanogram-logs-app.zip"])
-    }
-
-    func testSeparateFilesKindCopiesEveryReport() throws {
-        let second = self.directory.appendingPathComponent("Nanogram-2026-11-03-120000.ips")
-        try Data("{\"bug_type\":\"309\"}\n{}".utf8).write(to: second)
-        let output = self.directory.appendingPathComponent("out", isDirectory: true)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-
-        let crash = try NanogramLogExportFiles.prepare(spec: NanogramLogExportSpec(kind: .crashReports, appVersion: self.version, buildNumber: self.build), sources: [second], in: output)
-        XCTAssertEqual(crash.map(\.lastPathComponent), ["nanogram-logs-crash-Nanogram-2026-11-03-120000.ips"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
-    }
-
-    func testNothingToPrepare() throws {
-        let empty = self.directory.appendingPathComponent("empty", isDirectory: true)
-        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
-        for kind in NanogramLogExportKind.allCases {
-            let spec = NanogramLogExportSpec(kind: kind, appVersion: self.version, buildNumber: self.build)
-            XCTAssertEqual(try NanogramLogExportFiles.prepare(spec: spec, sources: [empty, self.directory.appendingPathComponent("missing")], in: self.directory), [], "\(kind)")
-        }
+    func testBigReportsAreNotOfferedByEmail() throws {
+        let small = self.directory.appendingPathComponent("small.zip")
+        try Data(count: 1024).write(to: small)
+        let big = self.directory.appendingPathComponent("big.zip")
+        try Data(count: Int(NanogramReport.emailByteLimit) + 1).write(to: big)
+        XCTAssertFalse(nanogramLogExportFilesAreTooBigForEmail([small]))
+        XCTAssertTrue(nanogramLogExportFilesAreTooBigForEmail([big]))
+        XCTAssertTrue(nanogramLogExportFilesAreTooBigForEmail([small, big]))
     }
 
     func testExportDirectoriesArePrunedAfterAWeek() throws {
@@ -162,6 +75,7 @@ final class NanogramLogExportTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let paths = [
             "packages/CrashReports/Sources/CrashReports/CrashReportStore.swift",
+            "packages/CrashReports/Sources/CrashReports/DiagnosticReportScanner.swift",
             "packages/SettingsUI/Sources/SettingsUI/NanogramOptionsLoomLibrary.swift",
             "packages/SettingsUI/Sources/SettingsUI/DeveloperLoomLibrary.swift",
             "packages/SettingsUI/Sources/SettingsUI/DeveloperHooks.swift",
