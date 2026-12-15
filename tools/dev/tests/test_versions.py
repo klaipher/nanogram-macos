@@ -227,7 +227,7 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertTrue((TG_IOS / "third-party" / "boost_regex" / "regex" / "include" / "boost" / "regex.hpp").exists())
 
     def test_sparkle_2(self):
-        self.assertEqual(gitlink(ROOT, "submodules/Sparkle"), "ab7d71291238df6e0492143b120c9b696a35f603")
+        self.assertEqual(gitlink(ROOT, "submodules/Sparkle"), "bef2743ccad93e1c04e70c44cd80252d90d2637f")
         self.assertIn("url = https://github.com/sparkle-project/Sparkle\n", read(ROOT / ".gitmodules"))
         direct = read(ROOT / "nanogram" / "editions" / "direct.xcconfig")
         for setting in ("SPARKLE_BUILD_LEGACY_SUUPDATER = 0", "SPARKLE_BUILD_LEGACY_DSA_SUPPORT = 0",
@@ -243,7 +243,7 @@ class PinnedVersionsTests(unittest.TestCase):
             self.skipTest("no direct build in build-output/apps/Debug-direct")
         import plistlib
         info = plistlib.loads((framework / "Resources" / "Info.plist").read_bytes())
-        self.assertEqual(info["CFBundleShortVersionString"], "2.10.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "2.11.0")
         symbols = subprocess.run(["nm", "-gU", str(framework / "Sparkle")], capture_output=True, text=True).stdout
         self.assertIn("_OBJC_CLASS_$_SPUUpdater", symbols)
         self.assertNotIn("_OBJC_CLASS_$_SUUpdater", symbols)
