@@ -7,6 +7,7 @@ import LoomNative
 
 public final class IsolatedVideoSource {
     public let filterFrames = ContentFilterVideoFrames()
+    public let formats = VideoFormatDescriptionCache()
     public let info: MediaDecodeInfo
     public let framerate: Int
     private let stream: MediaDecodeStream
@@ -79,7 +80,7 @@ public final class IsolatedVideoSource {
         switch takeFrame() {
         case let .value(frame):
             let offset = maxPts.flatMap { CMTimeCompare(frame.pts, $0) < 0 ? $0 : nil } ?? .zero
-            return (isolatedMediaTrackFrame(frame, offset: offset, filterFrames: filterFrames), CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
+            return (isolatedMediaTrackFrame(frame, offset: offset, filterFrames: filterFrames, formats: formats), CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
         case .end:
             return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), true, false)
         case .failed:
@@ -90,12 +91,28 @@ public final class IsolatedVideoSource {
     }
 }
 
-public func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: CMTime = .zero, filterFrames: ContentFilterVideoFrames?) -> MediaTrackFrame? {
+public func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: CMTime = .zero, filterFrames: ContentFilterVideoFrames?, formats: VideoFormatDescriptionCache? = nil) -> MediaTrackFrame? {
     let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: presentation.contentFilter) ?? frame.pixelBuffer
-    var format: CMVideoFormatDescription?
-    guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescriptionOut: &format) == noErr, let format else { return nil }
     var timing = CMSampleTimingInfo(duration: frame.duration, presentationTimeStamp: CMTimeAdd(frame.pts, offset), decodeTimeStamp: .invalid)
+    func makeSample(_ format: CMVideoFormatDescription) -> CMSampleBuffer? {
+        var sample: CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
+        return sample
+    }
     var sample: CMSampleBuffer?
-    guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr, let sample else { return nil }
+    if let formats {
+        sample = formats.formatDescription(for: imageBuffer).flatMap(makeSample)
+        if sample == nil {
+            // A reused description the buffer no longer matches: drop it and build a fresh one once.
+            formats.reset()
+            sample = formats.formatDescription(for: imageBuffer).flatMap(makeSample)
+        }
+    } else {
+        var created: CMVideoFormatDescription?
+        if CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: imageBuffer, formatDescriptionOut: &created) == noErr, let created {
+            sample = makeSample(created)
+        }
+    }
+    guard let sample else { return nil }
     return MediaTrackFrame(type: .video, sampleBuffer: sample, resetDecoder: false, decoded: true)
 }

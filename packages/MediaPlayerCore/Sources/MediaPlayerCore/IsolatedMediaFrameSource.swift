@@ -55,6 +55,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
     private var seekCompletion: ((Bool) -> Void)?
 
     private let filterFrames: ContentFilterVideoFrames?
+    private let formats = VideoFormatDescriptionCache()
 
     init(queue: Queue, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, tempFilePath: String?, limitedFileRange: Range<Int64>?, streamable: Bool, isSeekable: Bool, video: Bool, audio: Bool = true, preferSoftwareDecoding: Bool, fetchAutomatically: Bool, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         self.filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
@@ -213,7 +214,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                 case let .success(output?):
                     let frame: MediaTrackFrame?
                     switch output {
-                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames)
+                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames, formats: self.formats)
                     case let .audio(value): frame = isolatedMediaAudioTrackFrame(value, reset: true)
                     }
                     guard let frame, frame.type == track.type else { self.fail(); return }
@@ -319,7 +320,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                     track.busyAttempts = 0
                     let frame: MediaTrackFrame?
                     switch output {
-                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames)
+                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames, formats: self.formats)
                     case let .audio(value): frame = isolatedMediaAudioTrackFrame(value, reset: track.first)
                     }
                     guard let frame, frame.type == track.type else { self.fail(); return }

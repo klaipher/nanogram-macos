@@ -11,6 +11,7 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- Video frames (our MediaDecode XPC integration): `isolatedMediaTrackFrame(formats:)` reuses a per-track `VideoFormatDescriptionCache` description.
 - Lottie frame map saves (upstream Telegram-Mac `LottieBufferCompressor`) are coalesced to one per 5 s per animation via `LottieSaveCoalescer`; forced on background/memory pressure and in deinit.
 - `ApiEnvironment.containerURL`/`legacyContainerURL` (upstream Telegram-Mac code) memoize the app group lookup in `ApiMemoizedValue`; same paths, one lookup per process.
 - Sticky date headers (ours, Loom chat UI): `layout` uses a scoped `CATransaction.setDisableActions` without commit and skips the mutation block when the `ChatLoomStickyHeaderSignature` is unchanged. Visible behaviour identical; upstream has no such code after 13.4 (headers are ours).
