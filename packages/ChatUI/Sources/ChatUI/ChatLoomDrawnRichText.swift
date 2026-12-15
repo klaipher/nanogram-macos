@@ -395,8 +395,12 @@ struct ChatLoomDrawnRichTextContent {
         return content
     }
 
-    private static let measureContext: CGContext? = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
-                                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    /// Ink bounds of a label line. No CGContext: the shared static 1x1 bitmap context this used to read was mutated (textMatrix, textPosition)
+    /// from more than one thread and logged "CGAccessSession created on thread 0x0, used by <other thread>" (r1215). CTLineGetImageBounds with
+    /// a nil context returns the same rect the flipped context did (checked for Latin, Cyrillic, Arabic, CJK and emoji labels, sizes 10-30).
+    static func labelInkBounds(of line: CTLine) -> CGRect {
+        CTLineGetImageBounds(line, nil)
+    }
 
     mutating func map(_ layout: InstantPageV2Layout, at origin: CGPoint) -> Bool {
         let saved = (scope, local)
@@ -853,13 +857,9 @@ struct ChatLoomDrawnRichTextContent {
             let typographicY = labelOrigin.y + attachment.ascent - attachment.verticalPadding
             let line = CTLineCreateWithAttributedString(label)
             var y = typographicY
-            if let context = Self.measureContext {
-                context.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
-                context.textPosition = .zero
-                let ink = CTLineGetImageBounds(line, context)
-                if !ink.isNull, !ink.isInfinite, ink.height > 0 {
-                    y = frame.midY + ink.midY
-                }
+            let ink = Self.labelInkBounds(of: line)
+            if !ink.isNull, !ink.isInfinite, ink.height > 0 {
+                y = frame.midY + ink.midY
             }
             var fills: [(rect: CGRect, color: CGColor)] = []
             let strikeY = floor(frame.midY)
