@@ -86,24 +86,32 @@ final class MediaDecodeStreamBudget {
     private let reservedForAudio: Int
     private var count = 0
     private var audioCount = 0
+    private let didChange: ((Int) -> Void)?
 
-    init(maximum: Int, reservedForAudio: Int = 0) {
+    init(maximum: Int, reservedForAudio: Int = 0, didChange: ((Int) -> Void)? = nil) {
         self.maximum = maximum
         self.reservedForAudio = reservedForAudio
+        self.didChange = didChange
     }
 
     func reserve(audio: Bool = false) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard count < maximum, audio || count - audioCount < maximum - reservedForAudio else { return false }
+        lock.lock()
+        guard count < maximum, audio || count - audioCount < maximum - reservedForAudio else { lock.unlock(); return false }
         count += 1
         if audio { audioCount += 1 }
+        let now = count
+        lock.unlock()
+        didChange?(now)
         return true
     }
 
     func release(audio: Bool = false) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         count -= 1
         if audio { audioCount -= 1 }
+        let now = count
+        lock.unlock()
+        didChange?(now)
     }
 }
 
