@@ -5,7 +5,7 @@ meta priority = "medium"
 import nanogramOptions
 import ui
 
-state data = ["ready": false, "sections": [], "reset": false] from nanogramOptions.features()
+state data = ["ready": false, "sections": [], "reset": false, "widgets": false, "widgetsOn": false] from nanogramOptions.features()
 
 on picked(value) { nanogramOptions.choose(value) }
 
@@ -34,6 +34,12 @@ SettingsScreen {
             if s.notes != "" {
                 Footer(text: s.notes)
             }
+        }
+        if data.widgets {
+            SectionGap()
+            Header(text: "BOT WIDGETS")
+            Card { SwitchRow(title: "Bot widgets", on: data.widgetsOn, id: "botWidgets").onTap { nanogramOptions.setMessageWidgets(!data.widgetsOn) } }
+            Footer(text: "Some bots send messages with interactive widgets. When this is on, each widget runs in a separate, sandboxed process, never inside Nanogram itself. Off by default: such messages show a short note instead.")
         }
         if data.reset {
             SectionGap()

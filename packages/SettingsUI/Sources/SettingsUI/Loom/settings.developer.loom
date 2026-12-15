@@ -7,7 +7,7 @@ import nanogramOptions
 import ui
 
 state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
-state nano = ["ready": false, "sections": [], "reset": false, "widgets": false, "widgetsOn": false, "logs": []] from nanogramOptions.debug()
+state nano = ["ready": false, "sections": [], "reset": false, "logs": []] from nanogramOptions.debug()
 
 component DevSwitch(title, on, id) {
     HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
@@ -25,12 +25,6 @@ on resetLoomPermissionsConfirmed() { developer.resetLoomPermissions() }
 
 SettingsScreen {
     if settings.ready {
-        if nano.widgets {
-            SectionGap()
-            Header(text: "NANOGRAM")
-            Card { DevSwitch(title: "Message widgets", on: nano.widgetsOn, id: "messageWidgets").onTap { nanogramOptions.setMessageWidgets(!nano.widgetsOn) } }
-            Footer(text: "Widgets run a bot's script inside the message. Off for security. Turn on only for bots you trust.")
-        }
         for s in nano.sections key s.title {
             SectionGap()
             Header(text: s.title)

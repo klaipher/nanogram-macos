@@ -155,19 +155,21 @@ enum NanogramOptionsLoomLibrary {
 
     private static func featuresRecord() -> Value {
         guard DeveloperHooks.isInstalled else {
-            return .record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false)])
+            return .record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false)])
         }
         let hooks = DeveloperHooks.shared
         return .record([
             "ready": .bool(true),
             "sections": sectionRecords(hooks.nanogramFeatureSections?() ?? []),
             "reset": .bool(hooks.resetNanogramFeatures != nil),
+            "widgets": .bool(hooks.messageWidgets != nil),
+            "widgetsOn": .bool(hooks.messageWidgets?.isOn() ?? false),
         ])
     }
 
     private static func debugRecord() -> Value {
         guard DeveloperHooks.isInstalled else {
-            return .record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false), "logs": .list([])])
+            return .record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "logs": .list([])])
         }
         let hooks = DeveloperHooks.shared
         let sections = hooks.nanogramSections?() ?? []
@@ -175,8 +177,6 @@ enum NanogramOptionsLoomLibrary {
             "ready": .bool(true),
             "sections": sectionRecords(sections),
             "reset": .bool(hooks.resetNanogramSections != nil && sections.contains(where: { !$0.options.isEmpty })),
-            "widgets": .bool(hooks.messageWidgets != nil),
-            "widgetsOn": .bool(hooks.messageWidgets?.isOn() ?? false),
             "logs": .list(hooks.logExports.map { .record(["id": .string($0.id), "title": .string($0.title)]) }),
         ])
     }
