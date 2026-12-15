@@ -409,3 +409,9 @@ not re-verified against the code; correct them on the next change in that area.
   is merged into the fork first (tlottie stays equal to the core's pin; tgcalls, webrtc and twidget equal the core's,
   `tools/dev/tests/test_versions.py`); keep `FF_VERSION` at the core's FFmpeg (`test_ffmpeg`). At the 13.4.0 merge its
   tgcalls and tg_owt crash fixes are already here (the forks' records list them).
+
+## Decode and highlight watchdogs arm on demand (macOS)
+- What: `MediaDecodeWatchdog` (10 ms), `CodeHighlightWatchdog` (5 ms) and `ImageDecodeWatchdog` (1 s) start their repeating timer only while a guarded call is active (and, for media, not suspended) and park it afterwards; upstream's timers ticked forever and woke the idle decode services about 12 times a second. Leeway added (media 5 ms, image 250 ms). Expiry semantics unchanged.
+- Where: `packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeWatchdog.swift`, `packages/CodeHighlightXPC/Sources/CodeHighlightServer/CodeHighlightWatchdog.swift`, `packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeWatchdog.swift`.
+- Upstream: no (upstream starts the timer once and never stops it); commit 285f0ced.
+- Sync: on a new upstream version of these files, keep `updateTimerLocked()` and its calls in `guarded`/`suspend`/`resume`/`check`.
