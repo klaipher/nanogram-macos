@@ -132,10 +132,10 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "fdc3aca95237f01d19626d92dd4c0e4b0dcaa4a5")
 
     def test_tde2e(self):
-        self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "0e88653dcbf4e44c73cb655a05b58cd749a91169")
+        self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d")
         cmake = TG_IOS / "third-party" / "td" / "td" / "CMakeLists.txt"
         if cmake.is_file():
-            self.assertRegex(read(cmake), r"project\(TDLib VERSION 1\.8\.69 ")
+            self.assertRegex(read(cmake), r"project\(TDLib VERSION 1\.8\.71 ")
 
     def test_libjpeg_turbo_replaces_mozjpeg(self):
         script = read(CORE / "Mozjpeg" / "Mozjpeg" / "build.sh")
