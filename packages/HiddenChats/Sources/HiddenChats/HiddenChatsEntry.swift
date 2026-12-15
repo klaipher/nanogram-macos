@@ -71,10 +71,17 @@ public final class HiddenChatsEntry {
         }
     }
 
+    /// The launch-time uniform rewrite keeps every slot's file times together (no slot stands out as the one in use),
+    /// but it costs about 150-170 ms of F_FULLFSYNC writes. It runs once launch has settled; every write during use
+    /// still refreshes all slots through refreshSlotFiles() right away, so the times stay uniform.
+    static let launchRefreshDelay: Double = 20.0
+
     private func markSlotsReady(store: any HiddenChatsSpaceStore) {
         self.slotsReady = true
         try? store.ensureSlotFiles(names: Array(self.slotFileNames).sorted())
-        try? store.refreshSlotFiles()
+        self.prepareQueue.asyncAfter(deadline: .now() + HiddenChatsEntry.launchRefreshDelay) { [weak self] in
+            self?.refreshSlotFiles()
+        }
     }
 
     public var occupiedSlots: Set<Int> {
