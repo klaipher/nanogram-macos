@@ -19,10 +19,10 @@ private var sharedData:Atomic<[LottieAnimationEntryKey:WeakReference<LottieData>
 let lottieRecentDataCapacity = 24
 nonisolated(unsafe) private let recentData: Atomic<LottieRecentList<LottieAnimationEntryKey, LottieData>> = Atomic(value: LottieRecentList(capacity: lottieRecentDataCapacity))
 
-private func flushAndTrim(_ evicted: [LottieData]) {
+private func flushAndTrim(_ evicted: [LottieData], force: Bool = false) {
     for data in evicted {
         data.queue.async {
-            data.flushAndTrim()
+            data.flushAndTrim(force: force)
         }
     }
 }
@@ -34,7 +34,7 @@ func releaseRecentLottieData() {
         evicted = list.removeAll()
         return list
     }
-    flushAndTrim(evicted)
+    flushAndTrim(evicted, force: true)
 }
 
 private struct FrameDst : Codable {
@@ -160,8 +160,11 @@ final class LottieData {
         }
     }
 
+    private var saveCoalescer = LottieSaveCoalescer()
+
     private func save() {
         queue.sync {
+            self.saveCoalescer.didSave(now: CACurrentMediaTime())
             self.isDirty = false
             let data = try? PropertyListEncoder().encode(self.map)
             if let data = data {
@@ -170,10 +173,26 @@ final class LottieData {
         }
     }
     
-    fileprivate func flushAndTrim() {
+    /// LRU eviction and view teardown go through here. The map is a whole-file plist rewrite, so with more animated emoji than
+    /// `lottieRecentDataCapacity` the same entry was rewritten on every eviction; saves are coalesced to one per `LottieSaveCoalescer.interval`
+    /// (the first one is immediate, later ones run once, one-shot, at the end of the window). `force` (background, memory pressure) saves now.
+    fileprivate func flushAndTrim(force: Bool = false) {
         assert(queue.isCurrent())
         if self.isDirty {
-            self.save()
+            switch self.saveCoalescer.request(now: CACurrentMediaTime(), force: force) {
+            case .saveNow:
+                self.save()
+            case let .saveAfter(delay):
+                self.queue.after(delay, { [self] in
+                    if self.isDirty {
+                        self.save()
+                    } else {
+                        self.saveCoalescer.didSave(now: CACurrentMediaTime())
+                    }
+                })
+            case .skip:
+                break
+            }
         }
         self.reader = nil
         self.writer = nil
