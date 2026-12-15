@@ -611,7 +611,7 @@ private final class SettingsRootAvatarVideo: NSView, LoomNativeControl {
 final class SettingsRootImages: LoomImageSource {
     private static let prefix = "settingsRoot:"
     private static let avatarPrefix = "settingsRoot:avatar:"
-    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown"]
+    private static let drawnUpright: Set<String> = ["notificationsDenied", "lockdown", "nanogramFeatures", "nanogramFeaturesActive"]
     private let fallback: LoomImageSource?
     private var cache: [String: CGImage] = [:]
     private var botIcons: [String: CGImage] = [:]
@@ -717,6 +717,8 @@ final class SettingsRootImages: LoomImageSource {
         case "headerNext": return icons.generalNext
         case "settingsGeneral": return icons.settingsGeneral
         case "settingsGeneralActive": return icons.settingsGeneralActive
+        case "nanogramFeatures": return nanogramFeaturesIcon(like: icons.settingsGeneral, color: theme.colors.grayIcon)
+        case "nanogramFeaturesActive": return nanogramFeaturesIcon(like: icons.settingsGeneralActive, color: theme.colors.underSelectedColor)
         case "settingsStories": return icons.settingsStories
         case "settingsStoriesActive": return icons.settingsStoriesActive
         case "settingsProxy": return icons.settingsProxy
@@ -789,4 +791,25 @@ func settingsMoneyIcon() -> CGImage? {
     }
     image.size = NSMakeSize(24, 24)
     return image.precomposed(flipVertical: true)
+}
+
+/// The Nanogram Features row icon: a sliders symbol at the size of the stock settings icons (restored from 4f06df74).
+/// Drawn upright, so SettingsRootImages serves it without the flip the legacy theme icons need.
+func nanogramFeaturesIcon(like reference: CGImage, color: NSColor) -> CGImage? {
+    let width = reference.width
+    let height = reference.height
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+          let symbol = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: CGFloat(height) * 0.62, weight: .regular)) else {
+        return nil
+    }
+    let graphics = NSGraphicsContext(cgContext: context, flipped: false)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = graphics
+    let size = symbol.size
+    let target = NSRect(x: (CGFloat(width) - size.width) / 2, y: (CGFloat(height) - size.height) / 2, width: size.width, height: size.height)
+    symbol.draw(in: target)
+    color.setFill()
+    target.fill(using: .sourceIn)
+    NSGraphicsContext.restoreGraphicsState()
+    return context.makeImage()
 }

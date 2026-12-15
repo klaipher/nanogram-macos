@@ -331,6 +331,10 @@ ScrollView {
         if data.wallet {
             SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: data.walletBalance > 10000000 ? walletAmount(data.walletAmount, data.decimalSeparator) : "", after: true)
         }
+        if data.nanogramFeatures {
+            Gap(height: 10)
+            SectionRow(id: "nanogramFeatures", title: "Nanogram Features", image: "nanogramFeatures", active: "nanogramFeaturesActive")
+        }
         Gap(height: 10)
         for b in data.bots key b.id {
             SectionRow(id: b.id, title: b.title, image: b.icon, active: b.icon, isNew: b.notActivated || b.disclaimer, iconSize: 24)
@@ -349,9 +353,6 @@ ScrollView {
         SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
         SectionRow(id: "language", title: l10n("AccountSettings.Language"), image: "settingsLanguage", active: "settingsLanguageActive", value: data.language)
         SectionRow(id: "stickers", title: l10n("AccountSettings.StickersAndEmoji"), image: "settingsStickers", active: "settingsStickersActive")
-        if data.nanogramFeatures {
-            SectionRow(id: "nanogramFeatures", title: "Nanogram Features", image: "settingsGeneral", active: "settingsGeneralActive")
-        }
         if data.filters != false {
             SectionRow(id: "filters", title: l10n("AccountSettings.Filters"), image: "settingsFilters", active: "settingsFiltersActive")
         }
