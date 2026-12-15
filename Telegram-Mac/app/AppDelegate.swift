@@ -1897,9 +1897,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         })
         settings.register(.toggle(id: VideoFirstFrameGenerator.debugOptionId, section: "Media", title: "Async video thumbnails", detail: "Experiment: first-frame video thumbnails use the asynchronous AVFoundation generator and no temporary symlink, so cache threads are not blocked. Default: off. Applies to thumbnails made after the change.", defaultValue: false))
         #if NANOGRAM && !NANOGRAM_MAS
-        settings.register(.toggle(id: loomRemoteContentOptionId, section: "Loom", title: "Add-ons written by the assistant", detail: "Lets the app install add-ons that the assistant writes in a chat, as Telegram's app does. Over-the-air Loom screen updates also follow this switch, but they stay inactive until a build carries Telegram's update stamps (TGLoomFlavour, TGLoomABI). Applies after a restart. Default: off.", defaultValue: false).userFacing("Allows installing add-ons that the assistant writes in a chat. Applies after a restart. Off: nothing is installed this way."))
+        settings.register(.toggle(id: loomRemoteContentOptionId, section: "Add-ons", title: "Add-ons written by the assistant", detail: "Lets the app install add-ons that the assistant writes in a chat, as Telegram's app does. Over-the-air Loom screen updates also follow this switch, but they stay inactive until a build carries Telegram's update stamps (TGLoomFlavour, TGLoomABI). Applies after a restart. Default: off.", defaultValue: false).userFacing("Allows installing add-ons that the assistant writes in a chat. Applies after a restart. Off: nothing is installed this way."))
         #endif
-        settings.register(.toggle(id: "media.jpegWideGamut", section: "Media", title: "Keep wide-gamut colour in sent photos", detail: "Display P3 photos are sent with their ICC profile instead of being flattened to sRGB.", defaultValue: false).userFacing())
+        settings.register(.toggle(id: "media.jpegWideGamut", section: "Media", title: "Keep wide-gamut colour in sent photos", detail: "Display P3 photos are sent with their ICC profile instead of being flattened to sRGB.", defaultValue: false))
         let applyJPEGWideGamut = {
             setJPEGPreservesWideGamut(settings.bool("media.jpegWideGamut"))
         }
@@ -1919,9 +1919,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             applyGlassChromeReuse()
         })
         settings.register(OnDeviceTranslation.debugOption.userFacing("Translates messages in the Translate window on this Mac, so the text is not sent to Telegram. Needs the language installed in System Settings > General > Language & Region > Translation Languages (about 50-100 MB per language, downloaded by macOS); if it is missing the translation fails instead of going to Telegram. Translating a whole chat live can still use Telegram when the language is not installed or a tone is chosen. Off: Telegram translates."))
-        settings.register(LocalAudioTranscription.debugOption.userFacing("Turns voice messages into text on this Mac for every account, so the audio is not sent to Telegram. Needs a speech model for your language (about 50-150 MB, downloaded by macOS the first time; until it is ready you see a message and can try again). Off: Telegram transcribes (Premium or trial)."))
         settings.register(TranscribeOnServerButton.debugOption)
-        settings.register(.toggle(id: "voice.enhancement", section: "Voice", title: "Enhance voice messages", detail: "Cleans up the voice in voice messages while they play, using Opus speech enhancement (LACE and NoLACE, plus bandwidth extension of narrow messages) on this Mac. Uses a little more CPU during playback. Applies from the next message you play. Off: unchanged sound.", defaultValue: false).userFacing())
+        settings.register(.toggle(id: "voice.enhancement", section: "Voice messages", title: "Enhance voice messages", detail: "Cleans up the voice in voice messages while they play, using Opus speech enhancement (LACE and NoLACE, plus bandwidth extension of narrow messages) on this Mac. Uses a little more CPU during playback. Applies from the next message you play. Off: unchanged sound.", defaultValue: false).userFacing())
         let applyVoiceEnhancement = {
             OpusSpeechEnhancement.isEnabled = settings.bool("voice.enhancement")
         }

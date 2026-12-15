@@ -2397,12 +2397,12 @@ extension LoomTelegramLibraries {
 
 extension LoomTelegramLibraries {
     public static let nanogramOptions = LoomLibrary(name: "nanogramOptions", summary: "Nanogram's own switches: the Nanogram Features screen and the Nanogram section of the Developer screen. Only app-shipped screens may call them.", sensitive: .security, functions: [
-        LoomFunction("features", kind: .source, access: .app, summary: "Source: a record with ready, reset (true when the defaults can be restored) and sections, a list of records with title, notes and options. Each option has id, title, choice (false for a switch, true for a menu), on (the switch state), value (the chosen title of a menu) and menu (the items to pass to ui.menu, ids are optionId|index)."),
-        LoomFunction("debug", kind: .source, access: .app, summary: "Source: like features() for the Developer screen, plus widgets (the message widgets switch exists), widgetsOn and logs (records with id and title of the log exports)."),
+        LoomFunction("features", kind: .source, access: .app, summary: "Source: a record with ready, reset (true when the defaults can be restored) and sections, a list of records with title, notes and options. Each option has id, title, choice (false for a switch, true for a menu), on (the switch state), value (the chosen title of a menu) and menu (the items to pass to ui.menu, ids are optionId|index). Also widgets (the bot widgets switch exists) and widgetsOn."),
+        LoomFunction("debug", kind: .source, access: .app, summary: "Source: like features() for the Developer screen (the non-user-facing switches), plus logs (records with id and title of the log exports)."),
         LoomFunction("toggle", ["id"], parameterTypes: ["string"], kind: .action, access: .app, summary: "Flips the switch with this option id."),
         LoomFunction("choose", ["value"], parameterTypes: ["string"], kind: .action, access: .app, summary: "Picks a menu item given as optionId|index."),
         LoomFunction("reset", ["kind"], parameterTypes: ["string"], kind: .action, access: .app, summary: "Restores the defaults of the \"features\" switches or, for any other kind, of the developer switches."),
-        LoomFunction("setMessageWidgets", ["on"], parameterTypes: ["bool"], kind: .action, access: .app, summary: "Turns message widgets on or off."),
+        LoomFunction("setMessageWidgets", ["on"], parameterTypes: ["bool"], kind: .action, access: .app, summary: "Turns bot widgets (message widgets) on or off."),
         LoomFunction("sendLogs", ["id"], parameterTypes: ["string"], kind: .action, access: .app, summary: "Starts the log export with this id; the app asks where to send it."),
     ])
 }

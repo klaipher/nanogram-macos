@@ -6785,52 +6785,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }), forKey: messageId)
                 }
 
-                if let file = message.media.first as? TelegramMediaFile, LocalAudioTranscription.shouldTranscribeLocally(isEnabled: LocalAudioTranscription.isEnabled, isVoice: file.isVoice, hasServerTranscription: message.audioTranscription != nil) {
-                    strongSelf.updateState { state in
-                        var state = state
-                        state.transribe[messageId] = .loading
-                        return state
-                    }
-                    let mediaBox = context.account.postbox.mediaBox
-                    let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(messageId.peerId), userContentType: .audio, reference: .media(media: .message(message: MessageReference(message), media: file), resource: file.resource))
-                    let languages = LocalAudioTranscription.localeCandidates(appLanguage: appAppearance.languageCode)
-                    let signal = mediaBox.resourceData(file.resource)
-                    |> filter { $0.complete }
-                    |> take(1)
-                    |> deliverOn(Queue.concurrentDefaultQueue())
-                    |> mapToSignal { data -> Signal<Bool, NoError> in
-                        return transcribeLeasedVoice(data, transcribe: { path in
-                            return LocalAudioTranscription.shared.transcribe(path: path, localeIdentifiers: languages)
-                        })
-                        |> mapToSignal { text -> Signal<Bool, NoError> in
-                            guard let text = text else {
-                                return .single(false)
-                            }
-                            return context.engine.messages.storeLocallyTranscribedAudio(messageId: messageId, text: text, isFinal: true, error: nil) |> map { never -> Bool in switch never {} } |> then(.single(true))
-                        }
-                    }
-                    |> deliverOnMainQueue
-                    let disposable = DisposableSet()
-                    disposable.add(fetch.start())
-                    disposable.add(signal.start(next: { [weak strongSelf] success in
-                        guard let strongSelf = strongSelf else { return }
-                        strongSelf.updateState { state in
-                            var state = state
-                            if success {
-                                state.transribe[messageId] = .revealed(true)
-                            } else {
-                                state.transribe.removeValue(forKey: messageId)
-                            }
-                            return state
-                        }
-                        if !success {
-                            showModalText(for: context.window, text: "Not available on this Mac yet. The speech model for your language may still be downloading, or speech recognition is not allowed in System Settings > Privacy & Security. Try again in a moment.")
-                        }
-                    }))
-                    strongSelf.transcribeDisposable.set(disposable, forKey: messageId)
-                } else {
-                    transcribeOnServer()
-                }
+                // Voice messages the device route skips (self-destructing, still sending) always go to the server:
+                // Data and Storage > Speech is the only on-device switch.
+                transcribeOnServer()
             }
 
         }
