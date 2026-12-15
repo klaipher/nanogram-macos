@@ -168,10 +168,34 @@ public func groupCallLogsPath(account: Account) -> String {
     return account.basePath + "/group-calls"
 }
 
+/// Every group call writes a log (and its stats) here and nothing else clears the folder, so allocating a call's log
+/// keeps only the newest files, as the 1:1 call logs do and as iOS does for group calls.
+private let groupCallLogsLimit = 20
+
+private func pruneGroupCallLogs(path: String) {
+    guard let files = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: path, isDirectory: true), includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else {
+        return
+    }
+    let dated = files.compactMap { file -> (URL, Date)? in
+        guard let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else {
+            return nil
+        }
+        return (file, date)
+    }
+    for file in callLogsToRemove(dated, limit: groupCallLogsLimit) {
+        try? FileManager.default.removeItem(at: file)
+    }
+}
+
 public func allocateCallLogPath(account: Account) -> String {
     let path = groupCallLogsPath(account: account)
     
     let _ = try? FileManager.default.createDirectory(at: URL(fileURLWithPath: path), withIntermediateDirectories: true, attributes: nil)
+    // Off the main queue: the first prune of a folder that grew without a limit deletes its whole backlog. The new log is
+    // the newest file, so it is never pruned.
+    Queue.concurrentBackgroundQueue().async {
+        pruneGroupCallLogs(path: path)
+    }
     
     let name = "log-\(Date())".replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
     
