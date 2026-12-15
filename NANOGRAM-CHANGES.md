@@ -22,9 +22,9 @@ not re-verified against the code; correct them on the next change in that area.
 - `MediaDecodeThumbnail.renderFFmpeg` (upstream MediaDecode XPC) builds its `CIImage` through `MediaDecodeImages.sourceImage`, which converts alpha-planar (v0a8, WebM with alpha) frames first; the client path already did.
 - Nanogram Features footers (ours, SettingsUI): `NanogramFeatureFooters` maps option ids to `Nanogram.Features.*Footer` strings; the option's English `userDetail` stays the fallback for ids without a key.
 - Send Report (ours, `NanogramLogExport`, `CrashReports`): `MetricReportStore` keeps at most 40 files / 6 MB per kind inside the 60 files / 8 MB total; the README carries the iOS privacy paragraph.
-- Chat open (ours, ChatUI, InputDataUI): the last emoticon presentation is kept process-wide (`sharedEmoticonPresentation`); `LoomDefaultExportGate` exports a Loom screen's default file once per id off the main thread.
-- Memory (ours): `ChatLoomDrawnReactions.starImage()` is cached per backing scale; `LoomEditorTools.install()` no longer scans the bundled Loom catalog at launch (first use of the Loom Developer screen list).
-- Hidden-app memory (ours): `MemoryPressureMonitor.unusedReleaseDelay` is 15 s (was 3 min); the builtin wallpaper bitmap is rendered once, off the main thread (`BuiltinBackgroundStore`, `prewarmBuiltinBackground()`).
+- Chat open (ours, ChatUI, InputDataUI): the last emoticon presentation is kept process-wide (`sharedEmoticonPresentation`, dropped by the 60 s unused release); `LoomDefaultExportGate` exports a Loom screen's default file once per id off the main thread.
+- Memory (ours): `ChatLoomDrawnReactions.starImage()` is cached per backing scale and content filter; `LoomEditorTools.install()` no longer scans the bundled Loom catalog at launch (first use of the Loom Developer screen list, which still scans on the main thread then).
+- Hidden-app memory (ours): `MemoryPressureMonitor.unusedReleaseDelay` is 60 s (was 3 min); the builtin wallpaper bitmap is rendered once, off the main thread (`BuiltinBackgroundStore`, `prewarmBuiltinBackground(isDark:)` where the saved theme is applied).
 - Records (decisions): the unused upstream `LinearPCM16Resampler` (MediaRecorder) stays as upstream's code (owner rule 2026-12-16); S-02's tooltip and hit-test cost lives in the upstream Loom submodule and is not patched here.
 
 ### Dictator agent (tools/agent-harness) is opt-in
