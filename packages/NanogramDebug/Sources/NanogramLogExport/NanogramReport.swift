@@ -123,11 +123,28 @@ public enum NanogramReportError: Error, Equatable, Sendable {
     case cannotWriteArchive
 }
 
-private struct NanogramReportZipSink: NanogramReportSink {
+private final class NanogramReportZipSink: NanogramReportSink {
     let writer: ZipStreamWriter
+    /// Set by the first failed archive write, so a full disk is told apart from an unreadable source file.
+    private(set) var failed = false
+
+    init(writer: ZipStreamWriter) {
+        self.writer = writer
+    }
 
     func write(_ data: Data) -> Bool {
-        return self.writer.write(data)
+        if self.failed {
+            return false
+        }
+        if !self.writer.write(data) {
+            self.failed = true
+            return false
+        }
+        return true
+    }
+
+    func markFailed() {
+        self.failed = true
     }
 }
 
@@ -211,7 +228,9 @@ public enum NanogramReport {
             guard writer.beginEntry(name: name, modified: date), sink.write(Data(text.utf8)) else {
                 throw NanogramReportError.cannotWriteArchive
             }
-            writer.endEntry()
+            guard writer.endEntry() else {
+                throw NanogramReportError.cannotWriteArchive
+            }
         }
 
         try addText(settingsFileName, settingsFileText(settings))
@@ -236,7 +255,7 @@ public enum NanogramReport {
                 leftOut.append(NanogramReportLeftOut(path: entry.path, size: entry.size, reason: "over the archive size limit")) //TODOLANG
             } else {
                 let before = writer.archiveBytes
-                guard writer.beginEntry(name: entry.path, modified: entry.modified) else {
+                guard writer.beginEntry(name: entry.path, modified: entry.modified, sizeHint: entry.size) else {
                     throw NanogramReportError.cannotWriteArchive
                 }
                 let isCancelled: () -> Bool = { control?.isCancelled == true }
@@ -249,9 +268,14 @@ public enum NanogramReport {
                 case .redactedText:
                     completed = redactor.stream(path: entry.source.path, into: sink, isCancelled: isCancelled)
                 }
-                writer.endEntry()
+                if !writer.endEntry() {
+                    sink.markFailed()
+                }
                 if control?.isCancelled == true {
                     throw NanogramReportError.cancelled
+                }
+                if sink.failed {
+                    throw NanogramReportError.cannotWriteArchive
                 }
                 if completed {
                     included += 1

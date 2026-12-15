@@ -211,7 +211,12 @@ private func nanogramLogCollector(_ kind: NanogramLogExportKind) -> NanogramRepo
             let scan = DiagnosticReportScanner.scan(processNames: processNames)
             let crashNote: String
             if scan.files.isEmpty && !scan.unreadable.isEmpty {
-                crashNote = "unavailable in this build (the app is not allowed to read \(scan.unreadable.map { $0.path }.joined(separator: ", ")))" //TODOLANG
+                let paths = scan.unreadable.map { $0.path }.joined(separator: ", ")
+                if scan.unreadable.count >= DiagnosticReportScanner.defaultDirectories().count {
+                    crashNote = "unavailable in this build (the app is not allowed to read \(paths))" //TODOLANG
+                } else {
+                    crashNote = "none found (could not read: \(paths))" //TODOLANG
+                }
             } else {
                 crashNote = "none found" //TODOLANG
             }

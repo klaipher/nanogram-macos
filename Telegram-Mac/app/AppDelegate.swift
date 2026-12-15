@@ -1432,6 +1432,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     #else
                     Logger.shared.logToFile = loggingSettings.logToFile
                     #endif
+                    Logger.shared.shortLog("App", "Log to File \(Logger.shared.logToFile ? "on" : "off")")
                     Logger.shared.logToConsole = false//loggingSettings.logToConsole
                     Logger.shared.redactSensitiveData = true//loggingSettings.redactSensitiveData
                     return .single(sharedApplicationContext)
@@ -2006,7 +2007,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
         let marker = readCrashMarker(folder: containerPath)
         AppDelegate.previousRunCrashed = marker != nil
-        Logger.shared.shortLog("App", "launch: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")), previous run crashed \(marker != nil), Log to File \(Logger.shared.logToFile ? "on" : "off")")
+        Logger.shared.shortLog("App", "launch: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")), previous run crashed \(marker != nil)")
         self.rustEngineCrash = marker?.crashedRun(onThread: rustEngineOwnsThread(named:), orQueue: rustEngineOwnsQueue(label:))
         clearCrashMarker(folder: containerPath)
         guard let marker = marker else {

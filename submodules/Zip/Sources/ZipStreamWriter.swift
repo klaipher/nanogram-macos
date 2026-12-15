@@ -16,7 +16,7 @@ public final class ZipStreamWriter {
 
     /// Creates (or replaces) the archive at `path`. Returns nil when the file cannot be created.
     public init?(path: String) {
-        guard let opened = zipOpen(path, APPEND_STATUS_CREATE) else {
+        guard let opened = zipOpen64(path, APPEND_STATUS_CREATE) else {
             return nil
         }
         self.path = path
@@ -33,9 +33,10 @@ public final class ZipStreamWriter {
         return (attributes?[FileAttributeKey.size] as? NSNumber)?.int64Value ?? 0
     }
 
-    /// Starts a new entry. Ends the previous one if it is still open.
+    /// Starts a new entry. Ends the previous one if it is still open. `sizeHint` is the uncompressed size when known:
+    /// from 4 GB the entry gets zip64 headers (the 32-bit ones would be broken).
     @discardableResult
-    public func beginEntry(name: String, modified: Date?) -> Bool {
+    public func beginEntry(name: String, modified: Date?, sizeHint: Int64 = 0) -> Bool {
         guard let handle = self.handle else {
             return false
         }
@@ -50,7 +51,7 @@ public final class ZipStreamWriter {
             info.tmz_date.tm_mon = Int32(clamping: (components.month ?? 1) - 1)
             info.tmz_date.tm_year = Int32(clamping: components.year ?? 1980)
         }
-        let status = zipOpenNewFileInZip3(handle, name, &info, nil, 0, nil, 0, nil, Z_DEFLATED, Z_DEFAULT_COMPRESSION, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, nil, 0)
+        let status = zipOpenNewFileInZip3_64(handle, name, &info, nil, 0, nil, 0, nil, Z_DEFLATED, Z_DEFAULT_COMPRESSION, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, nil, 0, sizeHint >= 0xffff_ffff ? 1 : 0)
         if status != 0 {
             return false
         }
@@ -86,12 +87,14 @@ public final class ZipStreamWriter {
         }
     }
 
-    public func endEntry() {
+    /// Ends the open entry. Returns false when minizip could not close it (the entry is then damaged).
+    @discardableResult
+    public func endEntry() -> Bool {
         guard let handle = self.handle, self.entryIsOpen else {
-            return
+            return true
         }
         self.entryIsOpen = false
-        _ = zipCloseFileInZip(handle)
+        return zipCloseFileInZip(handle) == 0
     }
 
     /// Writes the central directory and closes the file. Safe to call twice.
