@@ -11,12 +11,13 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
-- Spotlight peer index (ours) starts 3 s after init; `HiddenChatsEntry.refreshSlotFiles` merges queued refreshes (`HiddenChatsRefreshCoalescer`). The slot-file rewrite itself stays (timestamp uniformity).
-- `MediaDecodeWatchdog` (upstream) arms a single one-shot deadline instead of a 10 ms tick; `MediaDecodeIdleTrim` trims malloc zones 5 s and exits the decode service 45 s after its last connection closes.
-- Video frames (our MediaDecode XPC integration): `isolatedMediaTrackFrame(formats:)` reuses a per-track `VideoFormatDescriptionCache` description.
+- Spotlight peer index (ours) starts 3 s after init; `HiddenChatsEntry.refreshSlotFiles` merges queued refreshes (`HiddenChatsRefreshCoalescer`). The slot-file rewrite itself stays (timestamp uniformity); at launch it runs 20 s later when the slot file mtimes are uniform and at once when they are uneven (`slotFileModificationTimes`, `HiddenChatsSlotTimes`).
+- `MediaDecodeWatchdog` (upstream) arms a single one-shot deadline instead of a 10 ms tick; `MediaDecodeIdleTrim` (ours) runs `malloc_zone_pressure_relief` once, 5 s after the last open decode stream closes (stream count from `MediaDecodeStreamBudget`); the service never exits itself.
+- Video frames (our MediaDecode XPC integration): `isolatedMediaTrackFrame(formats:)` reuses a per-track `VideoFormatDescriptionCache` description (re-created when size, pixel format, colour attachments or chroma location change).
 - Lottie frame map saves (upstream Telegram-Mac `LottieBufferCompressor`) are coalesced to one per 5 s per animation via `LottieSaveCoalescer`; forced on background/memory pressure and in deinit.
 - `ApiEnvironment.containerURL`/`legacyContainerURL` (upstream Telegram-Mac code) memoize the app group lookup in `ApiMemoizedValue`; same paths, one lookup per process.
-- Sticky date headers (ours, Loom chat UI): `layout` uses a scoped `CATransaction.setDisableActions` without commit and skips the mutation block when the `ChatLoomStickyHeaderSignature` is unchanged. Visible behaviour identical; upstream has no such code after 13.4 (headers are ours).
+- Sticky date headers (ours, Loom chat UI): `layout` uses a scoped `CATransaction.setDisableActions` without commit and skips only the per-header mutation loop when the `ChatLoomStickyHeaderSkipGate` sees an unchanged `ChatLoomStickyHeaderSignature` (invalidated by endFlash, glide, width, classes, inset); the layout tail always runs. Intended visible behaviour identical (headers reappear after the flash, glide animations are removed); upstream has no such code after 13.4 (headers are ours).
+- Rich-text button labels (ours, Loom chat UI): ink bounds come from `CTLineGetImageBounds(line, nil)`; the shared static `CGContext` is gone (CGAccessSession thread errors).
 - Settings search (ours): "Nanogram Features" (alternates Features, News, Switches, Experiments) opens Nanogram Features, like the Send Report and Debug Settings entries; `SettingsSearchableItemId.nanogramFeatures` (namespace 18), shown when `showsNanogramFeatures` is.
 - `MediaDecodeThumbnail.renderFFmpeg` (upstream MediaDecode XPC) builds its `CIImage` through `MediaDecodeImages.sourceImage`, which converts alpha-planar (v0a8, WebM with alpha) frames first; the client path already did.
 
