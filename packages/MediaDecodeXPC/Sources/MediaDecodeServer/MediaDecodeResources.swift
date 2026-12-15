@@ -99,9 +99,10 @@ final class MediaDecodeStreamBudget {
         guard count < maximum, audio || count - audioCount < maximum - reservedForAudio else { lock.unlock(); return false }
         count += 1
         if audio { audioCount += 1 }
-        let now = count
+        // Reported under the lock so two threads cannot deliver their counts out of order (a stale 0 after a 1 would
+        // arm the idle trim during playback). The idle trim never calls back into this budget, so there is no cycle.
+        didChange?(count)
         lock.unlock()
-        didChange?(now)
         return true
     }
 
@@ -109,9 +110,8 @@ final class MediaDecodeStreamBudget {
         lock.lock()
         count -= 1
         if audio { audioCount -= 1 }
-        let now = count
+        didChange?(count)
         lock.unlock()
-        didChange?(now)
     }
 }
 

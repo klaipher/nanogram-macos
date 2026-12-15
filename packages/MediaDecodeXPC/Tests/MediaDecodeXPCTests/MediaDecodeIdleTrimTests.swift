@@ -79,4 +79,28 @@ final class MediaDecodeIdleTrimTests: XCTestCase {
         clock.fire()
         XCTAssertEqual(trims, 1)
     }
+
+    /// Counts are reported in the order the budget changed: concurrent reserve/release can never deliver a stale 0
+    /// after a 1 (which armed the trim during playback). Each report differs from the previous one by exactly 1.
+    func testStreamCountsArriveInBudgetOrder() {
+        let reportLock = NSLock()
+        var reports: [Int] = []
+        let budget = MediaDecodeStreamBudget(maximum: 1000, didChange: { count in
+            reportLock.lock(); reports.append(count); reportLock.unlock()
+        })
+        DispatchQueue.concurrentPerform(iterations: 2000) { index in
+            if index % 2 == 0 {
+                if budget.reserve() { budget.release() }
+            } else {
+                if budget.reserve() { budget.release() }
+            }
+        }
+        reportLock.lock(); defer { reportLock.unlock() }
+        XCTAssertEqual(reports.last, 0)
+        var previous = 0
+        for count in reports {
+            XCTAssertEqual(abs(count - previous), 1)
+            previous = count
+        }
+    }
 }
