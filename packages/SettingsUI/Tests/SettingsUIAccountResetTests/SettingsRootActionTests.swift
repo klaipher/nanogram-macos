@@ -10,7 +10,7 @@ final class SettingsRootActionTests: XCTestCase {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, protectsAccount: Bool = false, addAccountTargets: [AccountWithInfo]? = nil, proxyStatus: (enabled: Bool, online: Bool)? = nil, update: Value? = nil, passport: TelegramUser? = nil, stars: StarsAmount? = nil, ton: StarsAmount? = nil) -> SettingsRootSource {
+    private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, protectsAccount: Bool = false, addAccountTargets: [AccountWithInfo]? = nil, proxyStatus: (enabled: Bool, online: Bool)? = nil, update: Value? = nil, passport: TelegramUser? = nil, stars: StarsAmount? = nil, ton: StarsAmount? = nil, showsDebug: Bool = false) -> SettingsRootSource {
         SettingsRootSource(
             user: user,
             story: nil,
@@ -34,7 +34,8 @@ final class SettingsRootActionTests: XCTestCase {
             showsPremium: premium,
             stars: stars,
             ton: ton,
-            dictator: dictator
+            dictator: dictator,
+            showsDebug: showsDebug
         )
     }
 
@@ -51,6 +52,21 @@ final class SettingsRootActionTests: XCTestCase {
         for id in ["info", "setStatus", "setProfileColor", "set2Fa", "addAccount", "proxy", "update", "passport", "stars", "ton", "account:42", "bot:7", "unknown", ""] {
             XCTAssertNil(SettingsRootAction.resolve(id, source: source), id)
         }
+    }
+
+    func testSendReportAndDebugSettingsAreVisibleRowsOnlyWhenTheDebugHooksAreInstalled() {
+        for id in ["sendReport", "debugSettings"] {
+            XCTAssertNil(SettingsRootAction.resolve(id, source: source()), id)
+            XCTAssertEqual(SettingsRootAction.resolve(id, source: source(showsDebug: true))?.name, id, id)
+        }
+    }
+
+    func testSendReportAndDebugSettingsCanBeFoundInSettingsSearch() {
+        XCTAssertEqual(SettingsSearchableItemId(index: SettingsSearchableItemId.sendReport(0).index), .sendReport(0))
+        XCTAssertEqual(SettingsSearchableItemId(index: SettingsSearchableItemId.debugSettings(0).index), .debugSettings(0))
+        XCTAssertNotEqual(SettingsSearchableItemId.sendReport(0).index, SettingsSearchableItemId.debugSettings(0).index)
+        XCTAssertFalse(SettingsAgentSearch.opensScreen(.sendReport(0)))
+        XCTAssertTrue(SettingsAgentSearch.opensScreen(.debugSettings(0)))
     }
 
     func testPremiumRowsFollowPremiumAvailability() {

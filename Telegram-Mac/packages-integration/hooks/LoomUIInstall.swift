@@ -1454,6 +1454,7 @@ func loomNamedImages(check: CGImage?, icons: TelegramIconsTheme, upright: @escap
         "icon.settingsProxy": { upright(icons.settingsProxy) },
         "icon.settingsAskQuestion": { upright(icons.settingsAskQuestion) },
         "icon.settingsFaq": { upright(icons.settingsFaq) },
+        "icon.settingsGeneral": { upright(icons.settingsGeneral) },
         "icon.logoutOptionAddAccount": { upright(icons.logoutOptionAddAccount) },
         "icon.logoutOptionSetPasscode": { upright(icons.logoutOptionSetPasscode) },
         "icon.logoutOptionClearCache": { upright(icons.logoutOptionClearCache) },

@@ -1,16 +1,9 @@
 import Foundation
 
+/// One kind of export is left: the report with everything in it. The per-log exports (app logs, call logs, crash reports,
+/// MetricKit) are part of it now.
 public enum NanogramLogExportKind: String, CaseIterable, Equatable, Sendable {
     case fullReport
-    case appLogs
-    case callLogs
-    case crashReports
-    case metricKit
-}
-
-public enum NanogramLogExportPackaging: Equatable, Sendable {
-    case archive
-    case separateFiles
 }
 
 public enum NanogramLogExportDestination: CaseIterable, Equatable, Sendable {
@@ -41,83 +34,27 @@ public struct NanogramLogExportSpec: Equatable, Sendable {
     public let kind: NanogramLogExportKind
     public let what: String
     public let subject: String
-    public let fileBaseName: String
-    public let packaging: NanogramLogExportPackaging
 
     public var menuTitle: String {
         return "Send \(self.what)" //TODOLANG
     }
 
     public var unavailableText: String {
-        switch self.kind {
-        case .crashReports:
-            return "Crash reports aren't available in the App Store edition." //TODOLANG
-        case .appLogs, .callLogs, .metricKit, .fullReport:
-            return "\(self.what) aren't available in this edition." //TODOLANG
-        }
+        return "\(self.what) isn't available in this edition." //TODOLANG
     }
 
-    /// One line shown before sending, for the report that bundles everything.
+    /// One line shown before sending: what the report bundles.
     public var includedNote: String? {
-        switch self.kind {
-        case .fullReport:
-            return NanogramReport.includedNote
-        case .appLogs, .callLogs, .crashReports, .metricKit:
-            return nil
-        }
+        return NanogramReport.includedNote
     }
 
-    /// The per-day disk-write ledger (DiskWriteAccounting), kept next to the app logs.
+    /// The per-day disk-write ledger (DiskWriteAccounting), sent with the MetricKit reports, as on iOS.
     public static let diskWriteLedgerFileName = "disk-writes.json"
 
-    /// Files that go into the export on top of what the collector returns. The MetricKit export carries the
-    /// disk-write ledger, as on iOS (the other kinds either have no use for it or already export the whole logs folder).
-    public func ledgerSources(logsDirectory: URL) -> [URL] {
-        switch self.kind {
-        case .metricKit:
-            return [logsDirectory.appendingPathComponent(NanogramLogExportSpec.diskWriteLedgerFileName)]
-        case .appLogs, .callLogs, .crashReports, .fullReport:
-            return []
-        }
-    }
-
-    public var archiveName: String {
-        return self.fileBaseName + ".zip"
-    }
-
     public init(kind: NanogramLogExportKind, appVersion: String, buildNumber: String) {
-        let subjectWhat: String
-        let tag: String
-        switch kind {
-        case .fullReport:
-            self.what = "Report" //TODOLANG
-            subjectWhat = "report" //TODOLANG
-            tag = "report"
-            self.packaging = .archive
-        case .appLogs:
-            self.what = "App Logs" //TODOLANG
-            subjectWhat = "logs" //TODOLANG
-            tag = "app"
-            self.packaging = .archive
-        case .callLogs:
-            self.what = "Call Logs" //TODOLANG
-            subjectWhat = "call logs" //TODOLANG
-            tag = "calls"
-            self.packaging = .archive
-        case .crashReports:
-            self.what = "Crash Reports" //TODOLANG
-            subjectWhat = "crash reports" //TODOLANG
-            tag = "crash"
-            self.packaging = .separateFiles
-        case .metricKit:
-            self.what = "MetricKit Reports" //TODOLANG
-            subjectWhat = "MetricKit reports" //TODOLANG
-            tag = "metrickit"
-            self.packaging = .archive
-        }
         self.kind = kind
-        self.subject = "Nanogram macOS \(subjectWhat) (\(appVersion) (\(buildNumber)))" //TODOLANG
-        self.fileBaseName = "nanogram-logs-\(tag)"
+        self.what = "Report" //TODOLANG
+        self.subject = "Nanogram macOS report (\(appVersion) (\(buildNumber)))" //TODOLANG
     }
 
     public static func current(_ kind: NanogramLogExportKind, bundle: Bundle = .main) -> NanogramLogExportSpec {

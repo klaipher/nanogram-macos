@@ -25,7 +25,7 @@ final class DeveloperFlowTests: XCTestCase {
             return {}
         }
         libraries.implementSource("nanogramOptions.debug") { _, _, update in
-            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false), "logs": .list([])]))
+            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "logs": .list([])]))
             return {}
         }
         libraries.implementAction("developer.set") { args, _ in
@@ -98,7 +98,7 @@ final class DeveloperFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("developer.settings") { _, _, _ in {} }
         libraries.implementSource("nanogramOptions.debug") { _, _, update in
-            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "widgets": .bool(false), "widgetsOn": .bool(false), "logs": .list([])]))
+            update(.record(["ready": .bool(false), "sections": .list([]), "reset": .bool(false), "logs": .list([])]))
             return {}
         }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())

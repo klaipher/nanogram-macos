@@ -6,8 +6,6 @@
         "ready": false,
         "sections": [],
         "reset": false,
-        "widgets": false,
-        "widgetsOn": false,
         "logs": []
       }
     },

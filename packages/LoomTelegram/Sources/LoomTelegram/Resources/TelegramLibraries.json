@@ -3152,12 +3152,12 @@
     "summary": "Nanogram's own switches: the Nanogram Features screen and the Nanogram section of the Developer screen. Only app-shipped screens may call them.",
     "sensitive": "security",
     "functions": [
-      {"name": "features","kind": "source","access": "app","summary": "Source: a record with ready, reset (true when the defaults can be restored) and sections, a list of records with title, notes and options. Each option has id, title, choice (false for a switch, true for a menu), on (the switch state), value (the chosen title of a menu) and menu (the items to pass to ui.menu, ids are optionId|index)."},
-      {"name": "debug","kind": "source","access": "app","summary": "Source: like features() for the Developer screen, plus widgets (the message widgets switch exists), widgetsOn and logs (records with id and title of the log exports)."},
+      {"name": "features","kind": "source","access": "app","summary": "Source: a record with ready, reset (true when the defaults can be restored) and sections, a list of records with title, notes and options. Each option has id, title, choice (false for a switch, true for a menu), on (the switch state), value (the chosen title of a menu) and menu (the items to pass to ui.menu, ids are optionId|index). Also widgets (the bot widgets switch exists) and widgetsOn."},
+      {"name": "debug","kind": "source","access": "app","summary": "Source: like features() for the Developer screen (the non-user-facing switches), plus logs (records with id and title of the log exports)."},
       {"name": "toggle","parameters": ["id"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Flips the switch with this option id."},
       {"name": "choose","parameters": ["value"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Picks a menu item given as optionId|index."},
       {"name": "reset","parameters": ["kind"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Restores the defaults of the \"features\" switches or, for any other kind, of the developer switches."},
-      {"name": "setMessageWidgets","parameters": ["on"],"parameterTypes": ["bool"],"kind": "action","access": "app","summary": "Turns message widgets on or off."},
+      {"name": "setMessageWidgets","parameters": ["on"],"parameterTypes": ["bool"],"kind": "action","access": "app","summary": "Turns bot widgets (message widgets) on or off."},
       {"name": "sendLogs","parameters": ["id"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Starts the log export with this id; the app asks where to send it."}
     ]
   },

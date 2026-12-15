@@ -93,6 +93,7 @@ struct SettingsRootSource {
     var dictator: Value?
     var currentAccount: AccountWithInfo? = nil
     var showsNanogramFeatures = false
+    var showsDebug = false
 
     var showsStatus: Bool {
         isPremium && peer != nil
@@ -193,7 +194,8 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
         ton: tonBalance,
         dictator: dictator,
         currentAccount: currentAccount,
-        showsNanogramFeatures: DeveloperHooks.isInstalled && DeveloperHooks.shared.nanogramFeatureSections != nil
+        showsNanogramFeatures: DeveloperHooks.isInstalled && DeveloperHooks.shared.nanogramFeatureSections != nil,
+        showsDebug: DeveloperHooks.isInstalled && !context.isSupport
     )
 }
 

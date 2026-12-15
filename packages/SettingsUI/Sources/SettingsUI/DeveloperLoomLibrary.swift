@@ -18,8 +18,6 @@ import LoomCore
 import LoomTelegram
 
 private final class DeveloperLoomStore {
-    var remoteVideo = UserDefaults.standard.object(forKey: "CallsRemoteSoftwareVideo") as? Bool ?? true
-    var remoteAudio = UserDefaults.standard.object(forKey: "CallsRemoteOpusAudio") as? Bool ?? true
     var compactMemory = UserDefaults.standard.object(forKey: "CompactMemoryAllocator") as? Bool ?? true
     var engine: NetworkEngineKind = .mtProtoKit
     let changes = ValuePromise(0, ignoreRepeated: true)
@@ -80,8 +78,6 @@ enum DeveloperLoomLibrary {
                     "logs": .bool(logging.logToFile),
                     "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
                     "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
-                    "remoteVideo": .bool(store.remoteVideo),
-                    "remoteAudio": .bool(store.remoteAudio),
                     "compactMemory": .bool(store.compactMemory),
                     "debugWebApp": .bool(FastSettings.debugWebApp),
                     "network": .bool(DeveloperNetworkSwitches(settings: networkSettings).networkFrameworkTransport),
@@ -134,12 +130,6 @@ enum DeveloperLoomLibrary {
                     FastSettings.toggleNativeGraphicContext()
                     AppActions.perform(.developerUpdateGraphicContext, context)
                 }
-            case "remoteVideo":
-                store.remoteVideo = on
-                UserDefaults.standard.set(on, forKey: "CallsRemoteSoftwareVideo")
-            case "remoteAudio":
-                store.remoteAudio = on
-                UserDefaults.standard.set(on, forKey: "CallsRemoteOpusAudio")
             case "compactMemory":
                 store.compactMemory = on
                 UserDefaults.standard.set(on, forKey: "CompactMemoryAllocator")

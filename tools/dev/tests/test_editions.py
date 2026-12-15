@@ -21,6 +21,8 @@ ENTITLEMENTS = Path(__file__).resolve().parents[3] / "nanogram" / "entitlements"
 MACH_LOOKUP = "com.apple.security.temporary-exception.mach-lookup.global-name"
 HOME_READ_ONLY = "com.apple.security.temporary-exception.files.home-relative-path.read-only"
 LEGACY_PREFERENCES = "/Library/Preferences/org.klaipher.Nanogram.plist"
+ABSOLUTE_READ_ONLY = "com.apple.security.temporary-exception.files.absolute-path.read-only"
+DIAGNOSTIC_REPORTS = "/Library/Logs/DiagnosticReports/"
 DIRECT_ENTITLEMENTS = {"com.apple.security.app-sandbox": True,
                        "com.apple.security.application-groups": [GROUP],
                        "com.apple.security.network.client": True,
@@ -132,6 +134,16 @@ class EditionRulesTests(unittest.TestCase):
         problems = editions.check_edition(self.direct_facts(entitlements=entitlements), "direct")
         self.assertTrue(any("/.ssh/" in p for p in problems), problems)
 
+    def test_direct_may_read_the_diagnostic_reports_folders(self):
+        entitlements = dict(DIRECT_ENTITLEMENTS, **{HOME_READ_ONLY: [LEGACY_PREFERENCES, DIAGNOSTIC_REPORTS],
+                                                    ABSOLUTE_READ_ONLY: [DIAGNOSTIC_REPORTS]})
+        self.assertEqual(editions.check_edition(self.direct_facts(entitlements=entitlements), "direct"), [])
+
+    def test_direct_rejects_other_absolute_read_paths(self):
+        entitlements = dict(DIRECT_ENTITLEMENTS, **{ABSOLUTE_READ_ONLY: [DIAGNOSTIC_REPORTS, "/.ssh/"]})
+        problems = editions.check_edition(self.direct_facts(entitlements=entitlements), "direct")
+        self.assertTrue(any("/.ssh/" in p for p in problems), problems)
+
     def test_direct_requires_the_network_client_entitlement(self):
         entitlements = dict(DIRECT_ENTITLEMENTS)
         del entitlements["com.apple.security.network.client"]
@@ -175,7 +187,8 @@ class DirectEntitlementsTests(unittest.TestCase):
         direct = self.load("Nanogram-Direct.entitlements")
         exceptions = direct.pop(MACH_LOOKUP)
         self.assertEqual(sorted(exceptions), ["$(PRODUCT_BUNDLE_IDENTIFIER)-spki", "$(PRODUCT_BUNDLE_IDENTIFIER)-spks"])
-        self.assertEqual(direct.pop(HOME_READ_ONLY), [LEGACY_PREFERENCES])
+        self.assertEqual(direct.pop(HOME_READ_ONLY), [LEGACY_PREFERENCES, DIAGNOSTIC_REPORTS])
+        self.assertEqual(direct.pop(ABSOLUTE_READ_ONLY), [DIAGNOSTIC_REPORTS])
         self.assertEqual(direct, self.load("Nanogram-MAS-Development.entitlements"))
 
     def test_mas_sets_have_no_temporary_exceptions(self):

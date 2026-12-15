@@ -50,6 +50,8 @@ enum SettingsRootAction {
     case ton
     case faq
     case ask
+    case sendReport
+    case debugSettings
     case dictator
     case about
 
@@ -85,6 +87,8 @@ enum SettingsRootAction {
         case .ton: return "ton"
         case .faq: return "faq"
         case .ask: return "ask"
+        case .sendReport: return "sendReport"
+        case .debugSettings: return "debugSettings"
         case .dictator: return "dictator"
         case .about: return "about"
         }
@@ -120,6 +124,8 @@ enum SettingsRootAction {
         case "ton": return source.ton != nil ? .ton : nil
         case "faq": return .faq
         case "ask": return .ask
+        case "sendReport": return source.showsDebug ? .sendReport : nil
+        case "debugSettings": return source.showsDebug ? .debugSettings : nil
         case "dictator": return source.dictator != nil ? .dictator : nil
         case "about": return .about
         default:
@@ -362,6 +368,14 @@ extension SettingsRootLoom {
                     AppActions.perform(.settingsOpenFaq, context)
                 }
             })
+        case .sendReport:
+            if DeveloperHooks.isInstalled {
+                DeveloperHooks.shared.sendLogs?(context.window)
+            }
+        case .debugSettings:
+            if DeveloperHooks.isInstalled, let controller = LoomScreens.controller("settings.developer", context: context) {
+                presentController(controller, main: true)
+            }
         case .dictator:
             AppActions.perform(.settingsDictatorOpen, context)
         case .about:

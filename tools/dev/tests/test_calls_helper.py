@@ -230,10 +230,11 @@ class SwitchDefaultsTests(unittest.TestCase):
         self.assertIn(".userFacing(", option.group(1))
         self.assertIn(".storedUnder(CallSystemDebugOptions.sandboxedVideoDefaultsKey)", option.group(1))
 
-    def test_developer_rows_show_the_same_defaults(self):
+    def test_developer_screen_no_longer_carries_the_sandboxed_call_rows(self):
+        # The rows live in Nanogram Features (MS-2); their defaults are pinned by the two features-switch tests.
         source = (ROOT / "packages" / "SettingsUI" / "Sources" / "SettingsUI" / "DeveloperLoomLibrary.swift").read_text()
-        self.assertIn(f'UserDefaults.standard.object(forKey: "{self.VIDEO_KEY}") as? Bool ?? true', source)
-        self.assertIn(f'UserDefaults.standard.object(forKey: "{self.AUDIO_KEY}") as? Bool ?? true', source)
+        self.assertNotIn(self.VIDEO_KEY, source)
+        self.assertNotIn(self.AUDIO_KEY, source)
 
     def test_features_switch_is_the_audio_key_on_by_default(self):
         source = (ROOT / "packages" / "CallVideoLayer" / "Sources" / "CallSystemDebugOptions.swift").read_text()

@@ -44,7 +44,7 @@ private final class IsolatedServiceEarlyLog {
             return
         }
         lock.unlock()
-        Logger.shared.log(tag, text)
+        Logger.shared.logCritical(tag, text)
     }
 
     func loggerReady() {
@@ -54,7 +54,7 @@ private final class IsolatedServiceEarlyLog {
         pending = []
         lock.unlock()
         for (tag, text) in items {
-            Logger.shared.log(tag, text)
+            Logger.shared.logCritical(tag, text)
         }
     }
 }
@@ -277,9 +277,8 @@ func installLottieRenderHooks() {
     installRemoteAnimationsEmojiHooks()
     installSceneEffectsHooks()
     installIsolatedServiceLogs()
-    let log: (String) -> Void = { text in
-        IsolatedServiceEarlyLog.shared.log("LottieRender", text)
-    }
+    // Through the limiter: the pool logs per open attempt, and every line here reaches the critical log.
+    let log = isolatedServiceLogLimiter.sink("LottieRender")
     LottieRenderPool.install(log: log)?.prewarm()
     LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
         return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)

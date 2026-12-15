@@ -17,6 +17,13 @@ final class CallAudioDebugOptionsTests: XCTestCase {
         }
     }
 
+    func testGroupNoiseAndThermalLimitsAreDebugOnlyNotNanogramFeatures() {
+        XCTAssertFalse(CallAudioDebugOptions.groupNoiseMode.isUserFacing)
+        XCTAssertFalse(CallSystemDebugOptions.thermalVideoLadder.isUserFacing)
+        XCTAssertEqual(CallSystemDebugOptions.thermalVideoLadder.kind, .toggle(defaultValue: true))
+        XCTAssertEqual(CallSystemDebugOptions.thermalVideoLadder.id, "calls.thermalVideoLadder")
+    }
+
     func testGroupNoiseDefaultsToRNNoiseOnly() {
         let settings = self.makeSettings()
         _ = CallVideoDebugOptions.install(in: settings)

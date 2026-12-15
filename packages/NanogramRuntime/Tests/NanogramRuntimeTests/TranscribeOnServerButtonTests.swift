@@ -18,7 +18,7 @@ final class TranscribeOnServerButtonTests: XCTestCase {
 
     func testIsListedInNanogramFeatures() throws {
         let titles = try makeSettings().sections(userFacing: true).flatMap { $0.options.map { $0.title } }
-        XCTAssertTrue(titles.contains("Show “Transcribe on Server” Button"))
+        XCTAssertTrue(titles.contains("Show “Transcribe on Server” button"))
         XCTAssertNotNil(TranscribeOnServerButton.debugOption.userFootnote)
     }
 

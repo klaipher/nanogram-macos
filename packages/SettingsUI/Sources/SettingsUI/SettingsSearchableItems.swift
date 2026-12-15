@@ -29,6 +29,8 @@ enum SettingsSearchableItemIcon {
     case passport
     case support
     case faq
+    case sendReport
+    case debugSettings
 }
 
 
@@ -671,6 +673,20 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
                 })
             })
             allItems.append(faq)
+
+            if DeveloperHooks.isInstalled && !context.isSupport {
+                let sendReport = SettingsSearchableItem<Context>(id: .sendReport(0), title: "Send Report", alternate: ["Logs", "Diagnostics", "Debug report", "Crash report", "Bug report"], icon: .sendReport, breadcrumbs: [], present: { context, _, _ in //TODOLANG
+                    DeveloperHooks.shared.sendLogs?(context.window)
+                })
+                allItems.append(sendReport)
+
+                let debugSettings = SettingsSearchableItem<Context>(id: .debugSettings(0), title: "Debug Settings", alternate: ["Developer", "Developer settings", "Debug", "Logs", "Experiments"], icon: .debugSettings, breadcrumbs: [], present: { context, _, present in //TODOLANG
+                    if let controller = LoomScreens.controller("settings.developer", context: context) {
+                        present(.push, controller)
+                    }
+                })
+                allItems.append(debugSettings)
+            }
             
             return allItems
     }
