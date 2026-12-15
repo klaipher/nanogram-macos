@@ -3,7 +3,8 @@ import XCTest
 
 final class LoomDefaultExportGateTests: XCTestCase {
     func testAnIdExportsOnceAndOffTheCallingThread() {
-        let gate = LoomDefaultExportGate(queue: DispatchQueue(label: "gate-test"))
+        let queue = DispatchQueue(label: "gate-test")
+        let gate = LoomDefaultExportGate(queue: queue)
         let ran = expectation(description: "ran")
         let lock = NSLock()
         var runs = 0
@@ -20,7 +21,7 @@ final class LoomDefaultExportGateTests: XCTestCase {
         wait(for: [ran], timeout: 2)
         gate.exportOnce(id: "chat") { XCTFail("second export of the same id") }
         let drained = expectation(description: "drained")
-        DispatchQueue(label: "gate-test").async { drained.fulfill() }
+        queue.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
         lock.lock()
         defer { lock.unlock() }
