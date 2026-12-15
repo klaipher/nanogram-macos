@@ -12,12 +12,16 @@ public final class MetricReportStore {
     private let directory: URL
     private let maxFiles: Int
     private let maxBytes: Int
+    private let maxFilesPerKind: Int
+    private let maxBytesPerKind: Int
     private let queue = DispatchQueue(label: "org.telegram.metric-reports")
 
-    public init(directory: URL, maxFiles: Int = 60, maxBytes: Int = 8 * 1024 * 1024) {
+    public init(directory: URL, maxFiles: Int = 60, maxBytes: Int = 8 * 1024 * 1024, maxFilesPerKind: Int = 40, maxBytesPerKind: Int = 6 * 1024 * 1024) {
         self.directory = directory
         self.maxFiles = max(1, maxFiles)
         self.maxBytes = max(1, maxBytes)
+        self.maxFilesPerKind = max(1, maxFilesPerKind)
+        self.maxBytesPerKind = max(1, maxBytesPerKind)
     }
 
     private static func defaultDirectory() -> URL {
@@ -92,8 +96,23 @@ public final class MetricReportStore {
     }
 
     private func prune() throws {
+        var perKindFiles: [String: Int] = [:]
+        var perKindBytes: [String: Int] = [:]
+        var kept: [(url: URL, date: Int64, size: Int)] = []
+        for file in try self.storedFiles() {
+            let kind = file.url.lastPathComponent.split(separator: "-").first.map(String.init) ?? ""
+            let count = perKindFiles[kind, default: 0]
+            let bytes = perKindBytes[kind, default: 0] + file.size
+            if count >= self.maxFilesPerKind || (count > 0 && bytes > self.maxBytesPerKind) {
+                try? FileManager.default.removeItem(at: file.url)
+                continue
+            }
+            perKindFiles[kind] = count + 1
+            perKindBytes[kind] = bytes
+            kept.append(file)
+        }
         var totalBytes = 0
-        for (index, file) in try self.storedFiles().enumerated() {
+        for (index, file) in kept.enumerated() {
             totalBytes += file.size
             if index >= self.maxFiles || (index > 0 && totalBytes > self.maxBytes) {
                 try? FileManager.default.removeItem(at: file.url)
