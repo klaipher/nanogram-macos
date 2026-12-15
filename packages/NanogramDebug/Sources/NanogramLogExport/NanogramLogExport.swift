@@ -1,17 +1,16 @@
 import AppKit
 
-public typealias NanogramLogCollector = @Sendable () -> [URL]
 public typealias NanogramLogChatSendCompletion = @MainActor @Sendable (NanogramLogChatSendResult) -> Void
 
 public struct NanogramLogExportHooks: Sendable {
-    public var collect: @MainActor @Sendable (NanogramLogExportKind) -> NanogramLogCollector
+    public var collect: @MainActor @Sendable (NanogramLogExportKind) -> NanogramReportJob
     public var canSendInApp: @MainActor @Sendable () -> Bool
     public var sendToChat: @MainActor @Sendable (_ files: [URL], _ window: NSWindow?, _ completion: @escaping NanogramLogChatSendCompletion) -> Void
-    public var showProgress: @MainActor @Sendable (NSWindow?) -> @MainActor @Sendable () -> Void
+    public var showProgress: @MainActor @Sendable (NSWindow?, _ cancel: @escaping @MainActor @Sendable () -> Void) -> NanogramLogExportProgressHandle
     public var showMessage: @MainActor @Sendable (NSWindow?, String) -> Void
     public var availableKinds: @MainActor @Sendable () -> [NanogramLogExportKind]
 
-    public init(collect: @escaping @MainActor @Sendable (NanogramLogExportKind) -> NanogramLogCollector, canSendInApp: @escaping @MainActor @Sendable () -> Bool, sendToChat: @escaping @MainActor @Sendable (_ files: [URL], _ window: NSWindow?, _ completion: @escaping NanogramLogChatSendCompletion) -> Void, showProgress: @escaping @MainActor @Sendable (NSWindow?) -> @MainActor @Sendable () -> Void, showMessage: @escaping @MainActor @Sendable (NSWindow?, String) -> Void, availableKinds: @escaping @MainActor @Sendable () -> [NanogramLogExportKind] = { NanogramLogExportKind.allCases }) {
+    public init(collect: @escaping @MainActor @Sendable (NanogramLogExportKind) -> NanogramReportJob, canSendInApp: @escaping @MainActor @Sendable () -> Bool, sendToChat: @escaping @MainActor @Sendable (_ files: [URL], _ window: NSWindow?, _ completion: @escaping NanogramLogChatSendCompletion) -> Void, showProgress: @escaping @MainActor @Sendable (NSWindow?, _ cancel: @escaping @MainActor @Sendable () -> Void) -> NanogramLogExportProgressHandle, showMessage: @escaping @MainActor @Sendable (NSWindow?, String) -> Void, availableKinds: @escaping @MainActor @Sendable () -> [NanogramLogExportKind] = { NanogramLogExportKind.allCases }) {
         self.collect = collect
         self.canSendInApp = canSendInApp
         self.sendToChat = sendToChat
@@ -31,14 +30,23 @@ public struct NanogramLogExportHooks: Sendable {
         installed = hooks
     }
 
+    /// Without the app's hooks: a report with the device information only, the built-in progress sheet and an alert.
     public static let standalone = NanogramLogExportHooks(collect: { _ in
-        return { [] }
+        return { archive, control in
+            _ = try NanogramReport.write(plan: NanogramReport.plan(sections: []), device: NanogramReportDevice.current(), settings: [], archive: archive, control: control)
+        }
     }, canSendInApp: {
         return false
     }, sendToChat: { _, _, completion in
         completion(.failed)
-    }, showProgress: { _ in
-        return {}
+    }, showProgress: { window, cancel in
+        let sheet = NanogramReportProgressSheet(onCancel: cancel)
+        sheet.present(on: window)
+        return NanogramLogExportProgressHandle(update: { fraction, text in
+            sheet.update(fraction: fraction, text: text)
+        }, hide: {
+            sheet.hide()
+        })
     }, showMessage: { window, text in
         let alert = NSAlert()
         alert.messageText = text
@@ -51,9 +59,9 @@ public struct NanogramLogExportHooks: Sendable {
 }
 
 public enum NanogramLogExport {
-    public static func present(kind: NanogramLogExportKind, window: NSWindow?, anchor: NSView? = nil, collect: NanogramLogCollector? = nil, onDelivered: (@MainActor @Sendable () -> Void)? = nil) {
+    public static func present(kind: NanogramLogExportKind, window: NSWindow?, anchor: NSView? = nil, job: NanogramReportJob? = nil, onDelivered: (@MainActor @Sendable () -> Void)? = nil) {
         DispatchQueue.main.async {
-            NanogramLogExportFlow.present(kind: kind, window: window, anchor: anchor, collect: collect, onDelivered: onDelivered)
+            NanogramLogExportFlow.present(kind: kind, window: window, anchor: anchor, job: job, onDelivered: onDelivered)
         }
     }
 
@@ -71,8 +79,13 @@ public enum NanogramLogExport {
 
 private enum NanogramLogExportOutcome: Sendable {
     case files([URL], directory: URL)
-    case nothing
+    case cancelled
     case failed(String)
+}
+
+/// Carries the progress display from the main actor to the work queue's progress callbacks, which hop back to the main actor.
+private final class NanogramProgressRelay: @unchecked Sendable {
+    var handle: NanogramLogExportProgressHandle?
 }
 
 @MainActor
@@ -80,7 +93,7 @@ enum NanogramLogExportFlow {
     nonisolated private static let workQueue = DispatchQueue(label: "org.nanogram.log-export", qos: .userInitiated)
     private static var activeSharingDelegates: [NanogramLogSharingDelegate] = []
 
-    static func present(kind: NanogramLogExportKind, window: NSWindow?, anchor: NSView?, collect: NanogramLogCollector?, onDelivered: (@MainActor @Sendable () -> Void)?) {
+    static func present(kind: NanogramLogExportKind, window: NSWindow?, anchor: NSView?, job: NanogramReportJob?, onDelivered: (@MainActor @Sendable () -> Void)?) {
         if NanogramLogExportGate.shared.isRunning {
             NSSound.beep()
             return
@@ -91,7 +104,7 @@ enum NanogramLogExportFlow {
             hooks.showMessage(window, spec.unavailableText)
             return
         }
-        let collector = collect ?? hooks.collect(kind)
+        let collector = job ?? hooks.collect(kind)
         let root = NanogramLogExportFiles.defaultRoot()
         let menu = NSMenu(title: spec.menuTitle)
         menu.autoenablesItems = false
@@ -106,7 +119,7 @@ enum NanogramLogExportFlow {
         menu.addItem(.separator())
         for destination in nanogramLogExportDestinations(canSendInApp: hooks.canSendInApp()) {
             let handler = NanogramLogMenuHandler {
-                perform(spec: spec, destination: destination, collect: collector, window: window, anchor: anchor, root: root, onDelivered: onDelivered)
+                perform(spec: spec, destination: destination, job: collector, window: window, anchor: anchor, root: root, onDelivered: onDelivered)
             }
             let item = NSMenuItem(title: destination.title, action: #selector(NanogramLogMenuHandler.choose(_:)), keyEquivalent: "")
             item.target = handler
@@ -128,24 +141,32 @@ enum NanogramLogExportFlow {
         }
     }
 
-    static func perform(spec: NanogramLogExportSpec, destination: NanogramLogExportDestination, collect: @escaping NanogramLogCollector, window: NSWindow?, anchor: NSView?, root: URL, onDelivered: (@MainActor @Sendable () -> Void)?) {
+    static func perform(spec: NanogramLogExportSpec, destination: NanogramLogExportDestination, job: @escaping NanogramReportJob, window: NSWindow?, anchor: NSView?, root: URL, onDelivered: (@MainActor @Sendable () -> Void)?) {
         guard let run = NanogramLogExportRun(gate: NanogramLogExportGate.shared, onDelivered: onDelivered) else {
             NSSound.beep()
             return
         }
-        let hideProgress = NanogramLogExportHooks.shared.showProgress(window)
-        workQueue.async {
-            let outcome = prepare(spec: spec, collect: collect, root: root)
+        let relay = NanogramProgressRelay()
+        let control = NanogramReportControl(onProgress: { progress in
             DispatchQueue.main.async {
-                hideProgress()
+                relay.handle?.update(progress.fraction, nanogramReportProgressText(progress))
+            }
+        })
+        relay.handle = NanogramLogExportHooks.shared.showProgress(window, {
+            control.cancel()
+        })
+        workQueue.async {
+            let outcome = prepare(job: job, control: control, root: root)
+            DispatchQueue.main.async {
+                relay.handle?.hide()
+                relay.handle = nil
                 let showMessage = NanogramLogExportHooks.shared.showMessage
                 switch outcome {
                 case let .files(files, directory):
                     run.attach(directory: directory)
                     deliver(files, spec: spec, destination: destination, window: window, anchor: anchor, run: run)
-                case .nothing:
+                case .cancelled:
                     run.finish(delivered: false)
-                    showMessage(window, "There are no \(spec.what.lowercased()) to send.") //TODOLANG
                 case let .failed(reason):
                     run.finish(delivered: false)
                     showMessage(window, "Could not prepare \(spec.what.lowercased()): \(reason)") //TODOLANG
@@ -154,7 +175,7 @@ enum NanogramLogExportFlow {
         }
     }
 
-    nonisolated private static func prepare(spec: NanogramLogExportSpec, collect: NanogramLogCollector, root: URL) -> NanogramLogExportOutcome {
+    nonisolated private static func prepare(job: NanogramReportJob, control: NanogramReportControl, root: URL) -> NanogramLogExportOutcome {
         NanogramLogExportFiles.prune(root: root)
         let directory: URL
         do {
@@ -162,17 +183,17 @@ enum NanogramLogExportFlow {
         } catch {
             return .failed(error.localizedDescription)
         }
+        let archive = directory.appendingPathComponent(NanogramReport.archiveName(device: NanogramReportDevice.current()))
         do {
-            let sources = collect()
-            defer {
-                NanogramLogExportFiles.removeStaged(sources, root: root)
-            }
-            let files = try NanogramLogExportFiles.prepare(spec: spec, sources: sources, in: directory)
-            if files.isEmpty {
+            try job(archive, control)
+            guard FileManager.default.fileExists(atPath: archive.path) else {
                 try? FileManager.default.removeItem(at: directory)
-                return .nothing
+                return .failed("the report file was not created") //TODOLANG
             }
-            return .files(files, directory: directory)
+            return .files([archive], directory: directory)
+        } catch NanogramReportError.cancelled {
+            try? FileManager.default.removeItem(at: directory)
+            return .cancelled
         } catch {
             try? FileManager.default.removeItem(at: directory)
             return .failed(error.localizedDescription)
@@ -202,6 +223,10 @@ enum NanogramLogExportFlow {
                 reply.receive(result)
             })
         case .email:
+            if nanogramLogExportFilesAreTooBigForEmail(files) {
+                showPicker(files, spec: spec, window: window, anchor: anchor, run: run)
+                return
+            }
             let hasMailApp = URL(string: "mailto:").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } != nil
             if let service = NSSharingService(named: .composeEmail), nanogramLogEmailRoute(hasMailApp: hasMailApp, canCompose: service.canPerform(withItems: files)) == .compose {
                 service.subject = spec.subject

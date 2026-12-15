@@ -310,6 +310,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         record["updateText"] = source.updateText.map(Value.string)
         record["dictatorStatus"] = source.dictatorStatus.map(Value.string)
         record["nanogramFeatures"] = .bool(source.showsNanogramFeatures)
+        record["showsDebug"] = .bool(source.showsDebug)
         if let proxy = source.proxyStatus {
             record["proxy"] = .record(["enabled": .bool(proxy.enabled), "online": .bool(proxy.online)])
         }

@@ -1015,6 +1015,7 @@ public class PCallSession {
                 let opusDnnWeights = dredStart.weights
                 Logger.shared.log("PCallSession", CallDredSettings.logLine(customParameters: customParameters, bridgeSupportsDred: OngoingCallContext.supportsOpusDred, weightsSize: opusDnnWeights?.count))
                 
+                Logger.shared.shortLog("Call", "active: \(sessionState.isOutgoing ? "outgoing" : "incoming"), version \(version), p2p allowed \(allowsP2P), video \(self.videoCapturer != nil)")
                 let ongoingContext = OngoingCallContext(account: account, callSessionManager: self.callSessionManager, internalId: self.internalId, proxyServer: proxyServer, initialNetworkType: self.currentNetworkType, updatedNetworkType: self.updatedNetworkType, serializedData: self.serializedData, dataSaving: dataSaving, derivedState: self.derivedState, key: key, isOutgoing: sessionState.isOutgoing, video: self.videoCapturer, connections: connections, maxLayer: maxLayer, version: version, customParameters: customParameters, opusDnnWeights: opusDnnWeights, allowP2P: allowsP2P, enableTCP: self.enableTCP, enableStunMarking: self.enableStunMarking, logName: logName, preferredVideoCodec: self.preferredVideoCodec, inputDeviceId: self.devicesContext.currentMicroId, outputDeviceId: self.devicesContext.currentOutputId)
                 self.ongoingContext = ongoingContext
                 
@@ -1081,6 +1082,7 @@ public class PCallSession {
         }
 
         if case let .terminated(_, reason, _) = sessionState.state, !wasTerminated {
+            Logger.shared.shortLog("Call", "ended: \(String(describing: reason)), was active \(wasActive)")
             if !self.didSetCanBeRemoved {
                 if !terminationKeepsCallForRecall(reason, hangUpRequested: self.hangUpRequested) {
                     self.didSetCanBeRemoved = true

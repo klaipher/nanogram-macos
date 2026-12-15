@@ -196,7 +196,7 @@ python3 tools/dev/lint/tglint.py install-hook   # pre-push hook: lint the pushed
 | Conditions | `NANOGRAM STABLE NANOGRAM_MAS` | `NANOGRAM STABLE` |
 | Sandbox | yes | yes (and hardened runtime) |
 | Sparkle | compiled out, not linked, not embedded | embedded |
-| Entitlements | `nanogram/entitlements/Nanogram-MAS.entitlements` | `Nanogram-Direct.entitlements` (the mas set plus Sparkle's `-spks`/`-spki` mach-lookup exceptions and read access to the old preferences file) |
+| Entitlements | `nanogram/entitlements/Nanogram-MAS.entitlements` | `Nanogram-Direct.entitlements` (the mas set plus Sparkle's `-spks`/`-spki` mach-lookup exceptions, read access to the old preferences file and read-only access to `~/Library/Logs/DiagnosticReports/` and `/Library/Logs/DiagnosticReports/` so Send Report can include crash, hang, spin and resource reports; the App Store build has no such exception and says "unavailable" in the report README) |
 
 The share extension is sandboxed in both (`NanogramShare.entitlements`). Both editions have the same sandbox
 capabilities: network client and server (the server entitlement is for WebRTC's UDP sockets in calls, kept from

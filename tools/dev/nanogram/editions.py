@@ -36,6 +36,11 @@ HOME_READ_ONLY = "com.apple.security.temporary-exception.files.home-relative-pat
 # The unsandboxed direct builds kept their settings here; the sandboxed app imports what it lacks once
 # (NanogramKit LegacyPreferences), because macOS skips container-migration.plist for an existing container.
 LEGACY_PREFERENCES = f"/Library/Preferences/{BUNDLE_ID}.plist"
+ABSOLUTE_READ_ONLY = "com.apple.security.temporary-exception.files.absolute-path.read-only"
+DIAGNOSTIC_REPORTS = "/Library/Logs/DiagnosticReports/"
+# Direct reads the crash, hang and spin reports for Send Report (the user's and the system folder), nothing else.
+HOME_READ_ONLY_ALLOWED = (LEGACY_PREFERENCES, DIAGNOSTIC_REPORTS)
+ABSOLUTE_READ_ONLY_ALLOWED = (DIAGNOSTIC_REPORTS,)
 NETWORK_CLIENT = "com.apple.security.network.client"
 SPARKLE_XPC_SERVICES = ("Installer.xpc",)
 SPARKLE_UNWANTED_XPC_SERVICES = ("Downloader.xpc",)
@@ -197,8 +202,13 @@ def check_edition(facts: AppFacts, edition: str) -> list[str]:
         if LEGACY_PREFERENCES not in readable:
             problems.append(f"direct app cannot read {LEGACY_PREFERENCES} (old settings to import)")
         for path in readable:
-            if path != LEGACY_PREFERENCES:
-                problems.append(f"direct app may read {path} outside its container (only {LEGACY_PREFERENCES})")
+            if path not in HOME_READ_ONLY_ALLOWED:
+                problems.append(f"direct app may read {path} outside its container "
+                                f"(only {', '.join(HOME_READ_ONLY_ALLOWED)})")
+        for path in facts.entitlements.get(ABSOLUTE_READ_ONLY, []):
+            if path not in ABSOLUTE_READ_ONLY_ALLOWED:
+                problems.append(f"direct app may read {path} outside its container "
+                                f"(only {', '.join(ABSOLUTE_READ_ONLY_ALLOWED)})")
         if facts.entitlements.get(NETWORK_CLIENT) is not True:
             problems.append(f"direct app is missing {NETWORK_CLIENT}")
         exceptions = facts.entitlements.get(MACH_LOOKUP, [])

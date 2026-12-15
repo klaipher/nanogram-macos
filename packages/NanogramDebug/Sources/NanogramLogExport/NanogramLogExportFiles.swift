@@ -1,5 +1,4 @@
 import Foundation
-import Zip
 
 public enum NanogramLogExportFiles {
     public static let keepDuration: TimeInterval = 7 * 24 * 60 * 60
@@ -26,41 +25,6 @@ public enum NanogramLogExportFiles {
             if now.timeIntervalSince(date) > NanogramLogExportFiles.keepDuration {
                 try? FileManager.default.removeItem(at: entry)
             }
-        }
-    }
-
-    public static func prepare(spec: NanogramLogExportSpec, sources: [URL], in directory: URL) throws -> [URL] {
-        let present = sources.filter { !regularFiles(in: $0).isEmpty }
-        if present.isEmpty {
-            return []
-        }
-        switch spec.packaging {
-        case .archive:
-            let archive = directory.appendingPathComponent(spec.archiveName)
-            try Zip.zipFiles(paths: present, zipFilePath: archive, password: nil, progress: nil)
-            return [archive]
-        case .separateFiles:
-            var result: [URL] = []
-            for file in present.flatMap({ regularFiles(in: $0) }) {
-                let target = directory.appendingPathComponent("\(spec.fileBaseName)-\(file.lastPathComponent)")
-                if FileManager.default.fileExists(atPath: target.path) {
-                    continue
-                }
-                try FileManager.default.copyItem(at: file, to: target)
-                result.append(target)
-            }
-            return result
-        }
-    }
-
-    public static func stagingRoot(under root: URL) -> URL {
-        return root.appendingPathComponent("staging", isDirectory: true)
-    }
-
-    public static func removeStaged(_ sources: [URL], root: URL) {
-        let prefix = stagingRoot(under: root).standardizedFileURL.path + "/"
-        for source in sources where source.standardizedFileURL.path.hasPrefix(prefix) {
-            try? FileManager.default.removeItem(at: source)
         }
     }
 

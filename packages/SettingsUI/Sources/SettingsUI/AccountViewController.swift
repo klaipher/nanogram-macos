@@ -182,10 +182,6 @@ open class AccountViewController<Context: AccountContextProtocol> : TelegramGene
             return
         }
 
-        if let currentEvent = NSApp.currentEvent, currentEvent.clickCount == 5, !context.isSupport {
-            LoomScreens.open("settings.developer", context: context, presentation: .push)
-        }
-
         loomRoot?.scrollToTop(animated: true)
     }
 }

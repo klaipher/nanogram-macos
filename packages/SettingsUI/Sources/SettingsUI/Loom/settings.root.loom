@@ -21,14 +21,15 @@ state folders = nil
 state backingScale = 0
 state bottomInset = 0
 state results = ["items": [], "recent": false, "animated": false] from settingsSearch.results()
-let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
+let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq", "sendReport": "icon.settingsAskQuestion", "debugSettings": "icon.settingsGeneral"]
 
 let sections = [
     "settings.data_storage": "data", "stickers.installed": "stickers", "settings.general": "general",
     "passport.main": "passport", "premium.boarding": "business", "settings.language": "language",
     "settings.appearance": "appearance", "settings.notifications": "notifications", "settings.privacy": "privacy",
     "settings.sessions": "sessions", "proxy.list": "proxy", "settings.editAccountInfo": "info",
-    "settings.folders": "filters", "settings.appupdate": "update", "settings.nanogramfeatures": "nanogramFeatures"
+    "settings.folders": "filters", "settings.appupdate": "update", "settings.nanogramfeatures": "nanogramFeatures",
+    "settings.developer": "debugSettings"
 ]
 
 func selectedSection() = destination.ownProfile ? "stories" : destination.businessChat ? "business"
@@ -379,6 +380,10 @@ ScrollView {
         Gap(height: 20)
         SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive")
         SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
+        if data.showsDebug {
+            SectionRow(id: "sendReport", title: "Send Report", image: "settingsAskQuestion", active: "settingsAskQuestionActive")
+            SectionRow(id: "debugSettings", title: "Debug Settings", image: "settingsGeneral", active: "settingsGeneralActive")
+        }
         Gap(height: 20)
         if data.dictatorStatus != nil {
             SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: data.dictatorStatus)

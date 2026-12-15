@@ -1,4 +1,5 @@
 import XCTest
+import Zip
 @testable import NanogramDebug
 @testable import NanogramDebugUI
 @testable import NanogramLogExport
@@ -86,14 +87,18 @@ final class NanogramEnergyTests: XCTestCase {
         XCTAssertFalse(NanogramPowerContext.current().thermalState.isEmpty)
     }
 
-    func testReportStagesTheEnergyFileAndListsItInTheReadme() throws {
+    func testReportCarriesTheEnergyFileAndListsItInTheReadme() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("NanogramEnergyTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let device = NanogramReportDevice(model: "Mac", chip: "M", systemVersion: "1", appVersion: "1", buildNumber: "1")
-        let staged = try NanogramReport.stage(device: device, sections: [], settings: [], extraFiles: [(NanogramReport.energyFileName, "cpu\n")], in: root)
-        XCTAssertEqual(try String(contentsOf: staged.appendingPathComponent("energy.txt")), "cpu\n")
-        XCTAssertTrue(try String(contentsOf: staged.appendingPathComponent("README.txt")).contains("- energy.txt"))
+        let archive = root.appendingPathComponent("report.zip")
+        _ = try NanogramReport.write(plan: NanogramReport.plan(sections: []), device: device, settings: [], extraFiles: [(NanogramReport.energyFileName, "cpu\n")], archive: archive)
+        let unpacked = root.appendingPathComponent("unpacked", isDirectory: true)
+        try FileManager.default.createDirectory(at: unpacked, withIntermediateDirectories: true)
+        try Zip.unzipFile(archive, destination: unpacked, overwrite: true, password: nil)
+        XCTAssertEqual(try String(contentsOf: unpacked.appendingPathComponent("energy.txt")), "cpu\n")
+        XCTAssertTrue(try String(contentsOf: unpacked.appendingPathComponent("README.txt")).contains("- energy.txt"))
     }
 }
 
