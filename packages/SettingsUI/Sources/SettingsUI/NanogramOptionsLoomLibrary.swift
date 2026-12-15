@@ -64,6 +64,7 @@ enum NanogramOptionsLoomLibrary {
             }
             if args.first?.text == "features" {
                 DeveloperHooks.shared.resetNanogramFeatures?()
+                DeveloperHooks.shared.messageWidgets?.setOn(false)
             } else {
                 DeveloperHooks.shared.resetNanogramSections?()
             }
