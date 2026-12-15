@@ -1,4 +1,4 @@
-"""Chat-open memory growth (r1215 M-01): the star icon is cached by scale, the Loom editor catalog is not scanned at launch."""
+"""Chat-open memory growth (r1215 M-01): the star icon is cached by scale and content filter, the Loom editor catalog is not scanned at launch."""
 import re
 import sys
 import unittest
@@ -16,10 +16,11 @@ def text(path):
 
 
 class MemoryCacheTests(unittest.TestCase):
-    def test_the_star_icon_is_cached_by_scale_not_by_the_identity_of_a_hook_image(self):
+    def test_the_star_icon_is_cached_by_scale_and_content_filter_not_by_the_identity_of_a_hook_image(self):
         source = text("packages/ChatUI/Sources/ChatUI/ChatLoomDrawnReactions.swift")
         body = source[source.index("private static func starImage()"):][:400]
-        self.assertIn("cached.scale == scale", body)
+        self.assertIn("cached.scale == scale, cached.filter == filter", body)
+        self.assertIn("let filter = theme.contentFilter", body)
         self.assertNotIn("ObjectIdentifier(icon)", body)
 
     def test_the_loom_editor_catalog_is_not_scanned_at_launch(self):
