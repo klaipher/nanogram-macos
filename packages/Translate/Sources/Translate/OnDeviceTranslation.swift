@@ -17,7 +17,7 @@ public protocol OnDeviceTranslationProvider: AnyObject {
 }
 
 public final class OnDeviceTranslation {
-    public static let debugOption = NanogramDebugOption.toggle(id: "translation.onDevice", section: "Translation", title: "On-device translation", detail: "Translates messages on this Mac with Apple's Translation models, so the text is not sent to Telegram for translation. Needs the language pair installed in System Settings > General > Language & Region > Translation Languages. Off: Telegram's server translation.", defaultValue: false)
+    public static let debugOption = NanogramDebugOption.toggle(id: "translation.onDevice", section: "On-device", title: "On-device translation", detail: "Translates messages on this Mac with Apple's Translation models, so the text is not sent to Telegram for translation. Needs the language pair installed in System Settings > General > Language & Region > Translation Languages. Off: Telegram's server translation.", defaultValue: false)
 
     public static let shared = OnDeviceTranslation(resolveProvider: OnDeviceTranslation.systemProvider)
 
