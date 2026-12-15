@@ -6785,7 +6785,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 }), forKey: messageId)
                 }
 
-                if let file = message.media.first as? TelegramMediaFile, LocalAudioTranscription.shouldTranscribeLocally(isEnabled: LocalAudioTranscription.isEnabled, isVoice: file.isVoice, hasServerTranscription: message.audioTranscription != nil) {
+                if let file = message.media.first as? TelegramMediaFile, LocalAudioTranscription.shouldTranscribeLocally(isEnabled: !serverChosen && strongSelf.uiState.with({ $0.localVoiceTranscriptionSwitchOn }), isVoice: file.isVoice, hasServerTranscription: message.audioTranscription != nil) {
                     strongSelf.updateState { state in
                         var state = state
                         state.transribe[messageId] = .loading
