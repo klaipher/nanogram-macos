@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nanogram import config  # noqa: E402
 
-SOURCE = config.ROOT / "packages/MediaRecorderUI/Sources/MediaRecorderUI/ManagedAudioRecorder.swift"
+SOURCE = config.ROOT / "packages/MediaRecorder/Sources/MediaRecorder/ManagedAudioRecorder.swift"
 
 
 class RecorderSampleRateTests(unittest.TestCase):

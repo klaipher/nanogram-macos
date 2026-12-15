@@ -21,6 +21,7 @@ class PrivacyPageSaveTests(unittest.TestCase):
     def test_the_calls_page_sends_the_p2p_rule_only_when_it_changed(self):
         source = (SETTINGS_UI / "SelectivePrivacyLoomLibrary.swift").read_text(encoding="utf-8")
         self.assertIn("let sendsCallSettings = kind == .voiceCalls && callSettingsChanged && callSettings != nil", source)
+        self.assertIn("if sendsCallSettings, let callSettings {", source)
         self.assertIn("updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: callSettings)", source)
         self.assertIn("if settingsChanged || sendsCallSettings || phoneDiscoveryChanged || globalSettingsChanged {", source)
 

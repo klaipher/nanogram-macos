@@ -42,11 +42,13 @@ TELEGRAM_ARTWORK = {
 }
 ARTWORK_ROOTS = ("Telegram-Mac/Assets.xcassets", "TelegramShare")
 # Telegram's plane animation may only stay in the enum that lists bundled animations and in the screens whose
-# replacement the owner has not decided yet (the invite link QR code).
+# replacement the owner has not decided yet (the invite link QR code). AuthLoomMedia lists upstream's bundled login
+# animations (13.5) and plays none of them as the plane.
 PLANE_ANIMATION = re.compile(r"\blogin_airplane\b")
 PLANE_ALLOWED = {
     "packages/LocalAnimations/Sources/LocalAnimations/LottieLocalAnimations.swift",
     "packages/InviteLinksUI/Sources/InviteLinksUI/InviteLinkQrController.swift",
+    "packages/AuthUI/Sources/AuthUI/AuthLoomMedia.swift",
 }
 SOURCE_ROOTS = ("packages", "Telegram-Mac", "TelegramShare")
 TELEGRAM_DEFAULT_TITLE = re.compile(r"header\s*:\s*String\??\s*=\s*\"Telegram\"")

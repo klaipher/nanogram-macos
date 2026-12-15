@@ -80,7 +80,9 @@ class DownloadFolderBookmarkTests(unittest.TestCase):
         panels = (ROOT / "packages" / "FilePanels" / "Sources" / "FilePanels" / "FilePanels.swift").read_text()
         self.assertIn("bookmarkData(options: .withSecurityScope", panels)
         data_ui = (ROOT / "packages" / "DataUsageUI" / "Sources" / "DataUsageUI" / "DataAndStorageLoomLibrary.swift").read_text()
-        self.assertIn("selectFolderWithBookmark", data_ui)
+        # Since 13.5 the screen asks the file-panel hook and builds the security-scoped bookmark itself.
+        self.assertIn("bookmarkData(options: .withSecurityScope", data_ui)
+        self.assertIn("withUpdatedDownloadFolder(path, bookmark: bookmark)", data_ui)
 
 
 class EnhancedSecurityTests(unittest.TestCase):

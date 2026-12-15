@@ -256,8 +256,12 @@ class MasWalletGateTests(unittest.TestCase):
     def test_the_app_asks_the_edition_aware_check(self):
         offenders = []
         for path in self.APP.rglob("*.swift"):
-            for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
-                if "WalletConfiguration.with(" in line and "editionOffersWallet" not in line:
+            lines = path.read_text(errors="replace").splitlines()
+            for number, line in enumerate(lines, 1):
+                # A read is gated when the same line or the code just above it (a multi-line pipeline inside an
+                # `if ..., editionOffersWallet` block) asks editionOffersWallet.
+                nearby = lines[max(0, number - 25):number]
+                if "WalletConfiguration.with(" in line and not any("editionOffersWallet" in near for near in nearby):
                     offenders.append(f"{path.relative_to(self.ROOT)}:{number}")
         self.assertEqual(offenders, [])
 
@@ -307,7 +311,7 @@ class MasWalletGateTests(unittest.TestCase):
         self.assertRegex(attach, r"if #available\(macOS 10\.15, \*\), !isAssistant, chatWalletIsAvailable\(context\), chatMode != \.scheduled")
         menu = (self.CHAT_UI / "ChatMessageMenuItems.swift").read_text()
         self.assertRegex(menu, r"case let \.gramTransfer\(_, peerAddress, _, _, _, _\) = action\.action, chatWalletIsAvailable\(context\),")
-        controller = (self.CHAT_UI / "ChatController.swift").read_text()
+        controller = (self.CHAT_UI / "ChatController+MessageBlocksActions.swift").read_text()
         self.assertRegex(controller, r"if chatWalletIsAvailable\(context\) \{\s*menu\.addItem\(ContextMenuItem\(L\.chat\.controllerSendMoney")
 
     def test_wallet_flag_is_read_only_behind_the_edition_gate(self):
@@ -328,8 +332,12 @@ class MasWalletGateTests(unittest.TestCase):
             self.assertIn(call, (self.PACKAGES / path).read_text(), path)
         environment = (self.PACKAGES / "WalletUI/Sources/WalletUI/WalletUIEnvironment.swift").read_text()
         self.assertIn("public func walletIsAvailable(_ appConfiguration: AppConfiguration) -> Bool { false }", environment)
-        bridge = (self.APP / "packages-integration" / "bridges" / "WalletUIIntegration.swift").read_text()
-        self.assertIn("editionWalletIsAvailable(appConfiguration)", bridge)
+        # WalletUI (13.5): WalletAccountEnvironment asks the hook that makeAppWalletUIEnvironment fills with the
+        # edition-aware check; the moved WalletUI checks ask WalletUIHooks, never WalletConfiguration directly.
+        account_environment = (self.PACKAGES / "WalletUI/Sources/WalletUI/WalletAccountEnvironment.swift").read_text()
+        self.assertIn("hooks.walletIsAvailable(appConfiguration)", account_environment)
+        app_actions = (self.APP / "packages-integration" / "hooks" / "AppActionsInstall.swift").read_text()
+        self.assertGreaterEqual(app_actions.count("walletIsAvailable: { walletIsAvailable(appConfiguration: $0) }"), 2)
         root = (self.PACKAGES / "SettingsUI/Sources/SettingsUI/SettingsRootData.swift").read_text()
         self.assertIn("AppActions.perform(.settingsWalletIsAvailable, context, context.appConfiguration) == true", root)
         installs = (self.APP / "packages-integration" / "hooks" / "AppActionsInstall.swift").read_text()
