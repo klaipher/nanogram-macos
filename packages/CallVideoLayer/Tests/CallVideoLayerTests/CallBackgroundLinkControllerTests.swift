@@ -173,7 +173,8 @@ final class CallVideoDebugOptionsTests: XCTestCase {
     func testSectionIsStreamsAndCalls() {
         XCTAssertEqual(CallVideoDebugOptions.section, "Streams & Calls")
         for option in CallVideoDebugOptions.all + CallAudioDebugOptions.all + CallSystemDebugOptions.all {
-            XCTAssertEqual(option.section, "Streams & Calls", option.id)
+            let expected = option.isUserFacing ? CallSystemDebugOptions.userFacingSection : "Streams & Calls"
+            XCTAssertEqual(option.section, expected, option.id)
             XCTAssertNotNil(option.detail, option.id)
             XCTAssertTrue(option.detail?.contains("Default:") ?? false, option.id)
         }
