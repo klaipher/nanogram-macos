@@ -39,7 +39,7 @@ SettingsScreen {
             SectionGap()
             Header(text: "BOT WIDGETS")
             Card { SwitchRow(title: "Bot widgets", on: data.widgetsOn, id: "botWidgets").onTap { nanogramOptions.setMessageWidgets(!data.widgetsOn) } }
-            Footer(text: "Some bots send messages with interactive widgets. When this is on, each widget runs in a separate, sandboxed process, never inside Nanogram itself. Off by default: such messages show a short note instead.")
+            Footer(text: l10n("Nanogram.Features.BotWidgetsFooter"))
         }
         if data.reset {
             SectionGap()

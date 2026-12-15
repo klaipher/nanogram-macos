@@ -138,7 +138,7 @@ enum NanogramOptionsLoomLibrary {
                         "menu": .list(menu),
                     ]))
                 }
-                if let footnote = option.footnote {
+                if let footnote = NanogramFeatureFooters.text(for: option.id) ?? option.footnote {
                     notes.append(option.title + ": " + footnote)
                 }
                 if let stats = option.stats {
