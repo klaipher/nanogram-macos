@@ -99,11 +99,15 @@ public final class MetricReportStore {
         var perKindFiles: [String: Int] = [:]
         var perKindBytes: [String: Int] = [:]
         var kept: [(url: URL, date: Int64, size: Int)] = []
+        var overBudgetKinds = Set<String>()
         for file in try self.storedFiles() {
             let kind = file.url.lastPathComponent.split(separator: "-").first.map(String.init) ?? ""
             let count = perKindFiles[kind, default: 0]
             let bytes = perKindBytes[kind, default: 0] + file.size
-            if count >= self.maxFilesPerKind || (count > 0 && bytes > self.maxBytesPerKind) {
+            // Newest first: once a kind has gone over budget, every older file of that kind goes too, so an
+            // older small file never outlives a newer large one.
+            if overBudgetKinds.contains(kind) || count >= self.maxFilesPerKind || (count > 0 && bytes > self.maxBytesPerKind) {
+                overBudgetKinds.insert(kind)
                 try? FileManager.default.removeItem(at: file.url)
                 continue
             }

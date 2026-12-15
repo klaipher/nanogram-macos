@@ -67,6 +67,18 @@ final class MetricReportStoreTests: XCTestCase {
         XCTAssertEqual(names.filter { $0.hasPrefix("metrics-") }.count, 1)
     }
 
+    func testAnOversizedFileDoesNotLetOlderSmallFilesOfItsKindSurvive() throws {
+        let store = MetricReportStore(directory: self.directory, maxFiles: 20, maxBytes: 1_000_000, maxFilesPerKind: 20, maxBytesPerKind: 40)
+        let large = Data("{\"value\":2,\"pad\":\"\(String(repeating: "x", count: 60))\"}".utf8)
+        try store.store(self.json(1), kind: .diagnostics, intervalEnd: Date(timeIntervalSince1970: 1))
+        try store.store(large, kind: .diagnostics, intervalEnd: Date(timeIntervalSince1970: 5))
+        try store.store(self.json(3), kind: .diagnostics, intervalEnd: Date(timeIntervalSince1970: 10))
+        try store.store(self.json(4), kind: .metrics, intervalEnd: Date(timeIntervalSince1970: 2))
+        let names = store.reports().map { $0.name }
+        XCTAssertEqual(names.filter { $0.hasPrefix("diagnostics-") }.map { $0.split(separator: "-")[1] }, ["10"])
+        XCTAssertEqual(names.filter { $0.hasPrefix("metrics-") }.count, 1)
+    }
+
     func testEmptyStore() {
         XCTAssertTrue(MetricReportStore(directory: self.directory).reports().isEmpty)
     }

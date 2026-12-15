@@ -73,7 +73,7 @@ extension NanogramReport {
             lines.append("- \(name)")
         }
         lines.append("")
-        lines.append("Includes device and app details, CPU and energy numbers, app and extension logs, call logs, and crash and MetricKit reports. No contacts or contact lists. Message text is left out of the logs while Remove Sensitive Data is on; phone numbers and emails are masked in the text logs.")
+        lines.append("Includes device and app details, CPU and energy numbers, app and extension logs, call logs, and crash and MetricKit reports. No contacts or contact lists. Message text is left out of the logs.")
         lines.append("Phone numbers (+...), email addresses and 64-digit hex device tokens in the text logs and call logs (not the critical logs, MetricKit and system reports) are replaced by [phone], [email] and [token].")
         lines.append("Not included: message text, contact lists, phone numbers beyond what the logs already redact.")
         return lines.joined(separator: "\n") + "\n"
