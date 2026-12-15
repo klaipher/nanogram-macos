@@ -113,6 +113,15 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "info" })
     }
 
+    func testNanogramFeaturesSitsBetweenMyProfileRowsAndGeneral() throws {
+        let runtime = try make(data(["nanogramFeatures": .bool(true), "wallet": .bool(true), "bots": .list([.record(["id": .string("bot:7"), "title": .string("Bot"), "icon": .string("bot:7"), "notActivated": .bool(true)])]), "proxy": ["enabled": true, "online": false]]))
+        let all = ids(runtime)
+        XCTAssertEqual(Array(all[all.firstIndex(of: "stories") ?? 0 ... (all.firstIndex(of: "general") ?? 0)]), ["stories", "wallet", "nanogramFeatures", "bot:7", "proxy", "general"])
+        let features = try XCTUnwrap(all.firstIndex(of: "nanogramFeatures"))
+        let stickers = try XCTUnwrap(all.firstIndex(of: "stickers"))
+        XCTAssertLessThan(features, stickers)
+    }
+
     func testEveryRowOpensThroughTheLibrary() throws {
         var log: [String] = []
         let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0, "dictatorStatus": "on",
