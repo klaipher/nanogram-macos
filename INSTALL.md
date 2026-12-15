@@ -195,7 +195,7 @@ If your native libraries are already built, prepare Lean on its own before openi
 python3 scripts/prepare-lean-sync-core.py
 ```
 
-Preparation uses Lean 4.34.1. It can use an existing pinned elan toolchain or a
+Preparation uses Lean 4.36.0 (the core vendors the matching Lean runtime, mimalloc 3.7.2 and libuv 1.53.0). It can use an existing pinned elan toolchain or a
 toolchain supplied in `LEAN_TOOLCHAIN`. On a machine without either, preparation
 downloads and checksums the pinned release and caches it under
 `~/Library/Caches/TelegramBuild/Lean`.
