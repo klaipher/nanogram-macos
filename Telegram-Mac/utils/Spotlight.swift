@@ -86,10 +86,18 @@ public final class SpotlightContext {
             }
         } |> deliverOnMainQueue
 
-        disposable.set(entries.start(next: { [weak self] entries in
-            self?.peerIndex.update(entries)
-        }))
+        // Nanogram: the Spotlight index is not needed to show the first window; subscribing here put 120-220 ms of signal and
+        // avatar work on the cold launch path. Start it a little later. `removeFromIndex()` disposes the MetaDisposable first,
+        // and a MetaDisposable disposes anything set after it, so a late start after removal does nothing.
+        Queue.mainQueue().after(SpotlightContext.startDelay, { [weak self] in
+            guard let self else { return }
+            self.disposable.set(entries.start(next: { [weak self] entries in
+                self?.peerIndex.update(entries)
+            }))
+        })
     }
+
+    private static let startDelay: Double = 3.0
 
     public func setLocked(_ isLocked: Bool) {
         peerIndex.setLocked(isLocked)

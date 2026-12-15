@@ -122,8 +122,14 @@ public final class HiddenChatsEntry {
         self.refreshSlotFiles()
     }
 
+    private let refreshCoalescer = HiddenChatsRefreshCoalescer()
+
     public func refreshSlotFiles() {
+        guard self.refreshCoalescer.claim() else {
+            return
+        }
         self.prepareQueue.async { [weak self] in
+            self?.refreshCoalescer.begin()
             guard let self = self, self.slotsReady, let store = self.store else {
                 return
             }
