@@ -86,15 +86,22 @@ private final class ChatPresentationCacheEntry {
     }
 }
 
+private let sharedEmoticonPresentationLock = NSLock()
+nonisolated(unsafe) private var sharedEmoticonPresentation: ChatPresentationCacheEntry?
+
 private func chatPresentation(_ base: TelegramPresentationTheme, withEmoticonThemes emoticonThemes: [(ChatTheme, TelegramPresentationTheme)], cache: inout ChatPresentationCacheEntry?) -> TelegramPresentationTheme {
     let global = theme
     let liteMode = TelegramPresentationTheme.currentLiteMode()
     let scaleFactor = System.backingScale
-    if let cached = cache?.result(base: base, global: global, emoticonThemes: emoticonThemes, wallpaper: nil, liteMode: liteMode, scaleFactor: scaleFactor) {
+    sharedEmoticonPresentationLock.lock()
+    defer { sharedEmoticonPresentationLock.unlock() }
+    if let cached = cache?.result(base: base, global: global, emoticonThemes: emoticonThemes, wallpaper: nil, liteMode: liteMode, scaleFactor: scaleFactor) ?? sharedEmoticonPresentation?.result(base: base, global: global, emoticonThemes: emoticonThemes, wallpaper: nil, liteMode: liteMode, scaleFactor: scaleFactor) {
         return cached
     }
     let result = base.withUpdatedEmoticonThemes(emoticonThemes)
-    cache = ChatPresentationCacheEntry(base: base, global: global, emoticonThemes: emoticonThemes, wallpaper: nil, liteMode: liteMode, scaleFactor: scaleFactor, result: result)
+    let entry = ChatPresentationCacheEntry(base: base, global: global, emoticonThemes: emoticonThemes, wallpaper: nil, liteMode: liteMode, scaleFactor: scaleFactor, result: result)
+    cache = entry
+    sharedEmoticonPresentation = entry
     return result
 }
 

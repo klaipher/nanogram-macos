@@ -59,8 +59,12 @@ public final class LoomEmbeddedScreen {
         let document: Document
         let origin: LoomScreenOrigin
         if let id = watchedId {
-            if resolver.directory != nil, let text = source.bundledSource {
-                resolver.exportDefault(id: id, source: text)
+            if resolver.directory != nil {
+                LoomDefaultExportGate.shared.exportOnce(id: id) {
+                    if let text = source.bundledSource {
+                        resolver.exportDefault(id: id, source: text)
+                    }
+                }
             }
             (document, origin) = resolver.resolve(id: id, bundled: bundled)
             if case let .rejectedOverride(url, reason) = origin {
