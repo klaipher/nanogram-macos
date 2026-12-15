@@ -16,6 +16,8 @@ public enum SettingsSearchableItemId: Hashable {
     case wallet(Int32)
     case support(Int32)
     case faq(Int32)
+    case sendReport(Int32)
+    case debugSettings(Int32)
     
     private var namespace: Int32 {
         switch self {
@@ -49,6 +51,10 @@ public enum SettingsSearchableItemId: Hashable {
             return 14
         case .faq:
             return 15
+        case .sendReport:
+            return 16
+        case .debugSettings:
+            return 17
         }
     }
     
@@ -68,7 +74,9 @@ public enum SettingsSearchableItemId: Hashable {
              let .passport(id),
              let .wallet(id),
              let .support(id),
-             let .faq(id):
+             let .faq(id),
+             let .sendReport(id),
+             let .debugSettings(id):
             return id
         }
     }
@@ -111,6 +119,10 @@ public enum SettingsSearchableItemId: Hashable {
             self = .support(id)
         case 15:
             self = .faq(id)
+        case 16:
+            self = .sendReport(id)
+        case 17:
+            self = .debugSettings(id)
         default:
             return nil
         }

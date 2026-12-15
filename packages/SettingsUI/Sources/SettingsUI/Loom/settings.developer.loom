@@ -73,6 +73,7 @@ SettingsScreen {
                 ActionRow(title: l.title, id: "sendLogs." + l.id).onTap { nanogramOptions.sendLogs(l.id) }
             }
         }
+        Footer(text: "Critical logs are always recorded and go into Send Report with the crash and hang reports, call logs and MetricKit data. Enable Logs adds the full text log.")
         SectionGap()
         Header(text: l10n("Developer.Settings.Interface"))
         Card {

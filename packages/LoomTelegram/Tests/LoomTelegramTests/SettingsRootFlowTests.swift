@@ -113,6 +113,20 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertTrue(elements(runtime.root).contains { $0.style.id == "info" })
     }
 
+    func testSendReportAndDebugSettingsAreRowsAfterAskWhenDebugIsInstalled() throws {
+        var log: [String] = []
+        let runtime = try make(data(["showsDebug": .bool(true)])) { name, args in
+            log.append(name + ":" + args.map(\.text).joined(separator: ","))
+        }
+        let all = ids(runtime)
+        XCTAssertEqual(Array(all.suffix(5)), ["faq", "ask", "sendReport", "debugSettings", "about"])
+        try tap(runtime, "sendReport")
+        try tap(runtime, "debugSettings")
+        XCTAssertEqual(log, ["open:sendReport", "open:debugSettings"])
+        XCTAssertFalse(ids(try make(data())).contains("sendReport"))
+        XCTAssertFalse(ids(try make(data())).contains("debugSettings"))
+    }
+
     func testEveryRowOpensThroughTheLibrary() throws {
         var log: [String] = []
         let runtime = try make(data(["isPremium": .bool(true), "show2Fa": .bool(true), "wallet": .bool(true), "proxy": ["enabled": true, "online": false], "updateText": "", "passport": .bool(true), "stars": ["units": 1, "total": 1], "nanotons": 0, "dictatorStatus": "on",

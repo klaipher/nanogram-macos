@@ -22,6 +22,8 @@ public enum SettingsAgentSearch {
         switch id {
         case .profile(4), .profile(5):
             return false
+        case .sendReport:
+            return false
         case let .language(index):
             return index == 0
         default:
