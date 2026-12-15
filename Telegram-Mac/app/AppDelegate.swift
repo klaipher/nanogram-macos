@@ -346,6 +346,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #endif
         installInvalidFrameDetector()
         memoryPressureMonitor = MemoryPressureMonitor()
+        prewarmBuiltinBackground()
         if #available(macOS 12.0, *) {
             MetricReportCollector.shared.start()
         }
