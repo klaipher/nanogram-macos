@@ -261,12 +261,11 @@ func installLocalAgentHooks() {
         context.window.makeKeyAndOrderFront(nil)
     }
     #if !APP_STORE && !NANOGRAM_MAS
-    hooks.newsAccess = { context in
-        switch newsFeedAvailability(appConfiguration: context.appConfiguration, isPremium: context.isPremium) {
+    hooks.newsAccess = { _ in
+        // Owner decision 2026-12-15: News follows the Nanogram Features switch only, not the server's news_feed or Premium.
+        switch newsFeedAvailability() {
         case .available:
             return .available
-        case .needsPremium:
-            return .needsPremium
         case .unavailable:
             return .unavailable
         }
@@ -3156,7 +3155,7 @@ enum LoomAgentScreens {
 
     static func screens() -> [String: URL] {
         let all = bundledSources.isEmpty ? baseline : bundledSources
-        var listed = all.filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
+        var listed = all.filter { !nanogramIsLockedScreen($0.key) }
         for id in sources.moduleIDs where sources.lockReason(of: id) == nil {
             listed[id] = sources.url(of: id)
         }
@@ -3232,7 +3231,7 @@ enum LoomAgentScreens {
         if name == "loom_current_screen" {
             return current(tools: tools)
         }
-        if changes.contains(name), let id = params["id"] as? String, LocalAgentActionDispatcher.isLockedScreen(id) {
+        if changes.contains(name), let id = params["id"] as? String, nanogramIsLockedScreen(id) {
             return ["ok": false, "error": "\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"]
         }
         if ["loom_write_screen", "loom_edit_screen", "loom_undo", "loom_redo", "loom_goto"].contains(name), let id = params["id"] as? String, LoomScreenResolver.versioning?.screen(id).isEmpty == false {
@@ -3335,7 +3334,7 @@ enum LoomAgentScreens {
             } else {
                 kind = item.controller == nil ? .embedded : .screen
             }
-            let locked = LocalAgentActionDispatcher.isLockedScreen(item.id) || item.document.meta["sensitive"]?.isTruthy == true || tools.host.changeRefusal(id: item.id) != nil
+            let locked = nanogramIsLockedScreen(item.id) || item.document.meta["sensitive"]?.isTruthy == true || tools.host.changeRefusal(id: item.id) != nil
             let inTopPane = top.map { item.controller === $0 || item.view.isDescendant(of: $0.view) } ?? false
             screens.append(LocalAgentVisibleScreen(
                 id: item.id,
@@ -3444,9 +3443,18 @@ enum LoomAgentRedo {
     }
 }
 
+/// Screens the assistant must never read or change. Upstream's list lives in the Dictator package
+/// (`LocalAgentActionDispatcher.isLockedScreen`); Nanogram adds the developer, Nanogram Features, Lockdown,
+/// sessions, passport and password screens here, so they stay locked while the package is upstream's.
+private let nanogramLockedScreenPrefixes = ["settings.developer", "settings.nanogramfeatures", "settings.lockdown", "alerts.lockdown", "sessions.", "passport.", "input.password"]
+
+func nanogramIsLockedScreen(_ id: String) -> Bool {
+    return LocalAgentActionDispatcher.isLockedScreen(id) || nanogramLockedScreenPrefixes.contains { id.hasPrefix($0) }
+}
+
 func installLoomAgentScreens() {
     LoomScreenResolver.lockedScreen = { id in
-        LocalAgentActionDispatcher.isLockedScreen(id)
+        nanogramIsLockedScreen(id)
     }
     LoomAgentScreens.installSources()
     LoomDeveloperHooks.screenTool = { name, params, completion in

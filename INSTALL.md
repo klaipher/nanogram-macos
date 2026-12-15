@@ -54,12 +54,8 @@ git submodule update --init --recursive
 libraries are built from (`third-party/td`, `third-party/dav1d`, `third-party/libvpx`,
 `third-party/webrtc`, `third-party/wallet-engine`, and others).
 
-The Telegram-iOS submodule is pinned to the public GitHub release. Framework
-preparation applies the macOS shared-core patch for API layer 237 and checks out
-the matching public MTProto engine revision. If the native libraries are already
-built, run `sh scripts/prepare-telegram-ios.sh` before opening Xcode.
-Run `sh scripts/prepare-telegram-ios.sh --reverse` before switching the
-Telegram-iOS revision.
+The Telegram-iOS submodule is pinned to the Nanogram core (klaipher/nanogram). It already
+contains the macOS changes, so there is no patch step.
 
 Two of the submodules are this app's own projects:
 
