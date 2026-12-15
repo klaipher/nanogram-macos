@@ -713,6 +713,9 @@ UserDefaults as `nanogram.debug.<id>`; an unset key means the default. Reset all
 | `media.jpegWideGamut` | Media | off | Display P3 photos are sent with their ICC profile instead of being flattened to sRGB |
 | `media.systemPictureInPicture` | Media | off | gallery videos use macOS picture-in-picture instead of Telegram's floating player (web and HLS videos keep Telegram's) |
 | `translation.onDevice` | On-device | off | translate on device with Apple's Translation models (macOS 15+, installed language pairs); off uses Telegram's server |
+| `news.enabled` | News | **on** | News tab for every account; off hides it and the core sends no News request, event or background job (`NewsFeedConfiguration.swift`) |
+| `voice.transcribeOnServerButton` | Voice messages | **on** | "Transcribe on Telegram Server" line under an on-device voice transcription |
+| `chat.centeredHeader` | Chat | off | centered chat title capsule, pinned and translate bars as a capsule under it |
 | `voice.enhancement` | Voice messages | off | voice messages play through Opus speech enhancement (LACE/NoLACE at decoder complexity 7, plus bandwidth extension of SILK-only wideband messages); read when a message starts, so a change applies to the next one played; the transcription never uses it |
 
 User choices are switches marked `.userFacing()`: they show on **Settings > Nanogram Features** (not the Developer screen),
@@ -720,7 +723,7 @@ keep the same `nanogram.debug.<id>` keys, and are reset by that screen's Reset t
 `search.operators` (Search, **on**: `from:`, `before:`, `after:`, `date:`, `type:` in chat search, see
 `docs/specs/search-operators.md`), `links.stripTracking` and `links.confirmTelegramLinks` (Links, off, see
 `docs/specs/link-hygiene.md`), `media.systemPictureInPicture`,
-`translation.onDevice`, `voice.enhancement`. On-device voice transcription has no switch here: Settings > Data and Storage > Speech (`SpeechModels`, per account, on by default) is the one switch. Everything else in the table stays an experiment on the
+`translation.onDevice`, `voice.enhancement`, `news.enabled` (News, **on**), `voice.transcribeOnServerButton` (**on**), `chat.centeredHeader`, and the Bot widgets switch (its own section on the screen, not a `NanogramDebugOption`; off by default). On-device voice transcription has no switch here: Settings > Data and Storage > Speech (`SpeechModels`, per account, on by default) is the one switch. Everything else in the table stays an experiment on the
 Developer screen; `calls.thermalVideoLadder`, `calls.groupNoiseMode` and `media.jpegWideGamut` are Developer-screen only (keys and defaults unchanged).
 
 Add a switch by declaring a `static let debugOption = NanogramDebugOption.toggle(…)` (or `.choice`) next to the

@@ -114,7 +114,7 @@ class LeanGenerationTests(TemporaryTest):
         self.driver = write(upstream / "build-system/lean/lean_build.py", "driver = 1\n")
         write(upstream / "third-party/lean-runtime/runtime_lean_exports.txt", "lean_io_prim\n")
         write(self.root / ".gitignore", "/.build/\nruns\nSources/State/Core/SwiftPMGenerated/\n")
-        self.lean = write(self.root / "toolchain/bin/lean", "#!/bin/sh\necho 'Lean (version 4.34.1, commit 5045d00)'\n")
+        self.lean = write(self.root / "toolchain/bin/lean", "#!/bin/sh\necho 'Lean (version 4.36.0, commit 5045d00)'\n")
         self.lean.chmod(0o755)
         run(["git", "init", "-q", str(self.root)])
         run(["git", "-C", str(self.root), "add", "."])
