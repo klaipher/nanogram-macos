@@ -1898,7 +1898,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #if NANOGRAM && !NANOGRAM_MAS
         settings.register(.toggle(id: loomRemoteContentOptionId, section: "Loom", title: "Add-ons written by the assistant", detail: "Lets the app install add-ons that the assistant writes in a chat, as Telegram's app does. Over-the-air Loom screen updates also follow this switch, but they stay inactive until a build carries Telegram's update stamps (TGLoomFlavour, TGLoomABI). Applies after a restart. Default: off.", defaultValue: false).userFacing("Allows installing add-ons that the assistant writes in a chat. Applies after a restart. Off: nothing is installed this way."))
         #endif
-        settings.register(.toggle(id: "media.jpegWideGamut", section: "Media", title: "Keep wide-gamut colour in sent photos", detail: "Display P3 photos are sent with their ICC profile instead of being flattened to sRGB.", defaultValue: false).userFacing())
+        settings.register(.toggle(id: "media.jpegWideGamut", section: "Media", title: "Keep wide-gamut colour in sent photos", detail: "Display P3 photos are sent with their ICC profile instead of being flattened to sRGB.", defaultValue: false))
         let applyJPEGWideGamut = {
             setJPEGPreservesWideGamut(settings.bool("media.jpegWideGamut"))
         }
