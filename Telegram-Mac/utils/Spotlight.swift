@@ -39,6 +39,7 @@ public struct SpotlightIdentifier : Hashable {
 public final class SpotlightContext {
     public let engine: TelegramEngine
     private let disposable = MetaDisposable()
+    private var removed = false
     private let peerIndex: SpotlightPeerIndex
 
     public init(engine: TelegramEngine, isLocked: Bool) {
@@ -90,7 +91,7 @@ public final class SpotlightContext {
         // avatar work on the cold launch path. Start it a little later. `removeFromIndex()` disposes the MetaDisposable first,
         // and a MetaDisposable disposes anything set after it, so a late start after removal does nothing.
         Queue.mainQueue().after(SpotlightContext.startDelay, { [weak self] in
-            guard let self else { return }
+            guard let self, !self.removed else { return }
             self.disposable.set(entries.start(next: { [weak self] entries in
                 self?.peerIndex.update(entries)
             }))
@@ -104,6 +105,7 @@ public final class SpotlightContext {
     }
 
     public func removeFromIndex() {
+        removed = true
         disposable.dispose()
         peerIndex.removeAll()
     }
