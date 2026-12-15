@@ -49,7 +49,8 @@ class DiskWriteReportsWiringTests(unittest.TestCase):
 
     def test_metrickit_export_collects_the_ledger(self):
         hooks = read("Telegram-Mac/packages-integration/hooks/NanogramLogExportHooksInstall.swift")
-        self.assertIn("ledgerSources(logsDirectory:", hooks)
+        self.assertIn("NanogramLogExportSpec.diskWriteLedgerFileName", hooks)
+        self.assertIn('folder: "metrickit"', hooks)
 
 
 if __name__ == "__main__":
