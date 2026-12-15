@@ -13,12 +13,15 @@ final class MediaDecodeWatchdog {
     private var timer: DispatchSourceTimer?
     private var armed = false
 
-    // Nanogram: the timer ticks only while a guarded call is running (suspended or not; upstream ticked every 10 ms
-    // forever, which kept the idle service and its standby twin waking ~12 times a second). Expiry is polled every
-    // 10 ms as before; the 5 ms leeway lets the system coalesce wakeups and delays a kill by at most 5 ms against an
-    // 8 s limit (`MediaDecodeLimits.watchdog`), so the watchdog's purpose is unchanged.
-    static let tickInterval: DispatchTimeInterval = .milliseconds(10)
+    // Nanogram: one one-shot deadline instead of a repeating tick. The timer is armed only while a running (not suspended) guarded
+    // call exists, at the earliest `start + limit` of those calls, and re-armed whenever the set changes (start, end, suspend,
+    // resume). Upstream ticked every 10 ms forever (idle service and its standby twin woke ~12 times a second); the first fix
+    // ticked every 10 ms while a call ran (a looping video or GIF in view kept 100 wakeups a second). Expiry semantics are
+    // unchanged: a call is killed `limit` after it started, suspended time not counted; the 5 ms leeway delays a kill by at
+    // most 5 ms against the 8 s limit (`MediaDecodeLimits.watchdog`).
     static let tickLeeway: DispatchTimeInterval = .milliseconds(5)
+
+    private var scheduledDeadline: TimeInterval?
 
     var isArmed: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -41,16 +44,27 @@ final class MediaDecodeWatchdog {
         updateTimerLocked()
     }
 
-    /// Lock held. Arms the repeating timer while some non-expired guarded call exists, suspended or not (a suspended call must keep
-    /// the timer: a decode that suspends and resumes around every input read would otherwise re-arm it each time and
-    /// never reach a tick), and parks it when there is none.
+    /// Earliest expiry among running, non-expired calls, in the clock's domain. Lock held.
+    static func nextDeadline(_ calls: some Sequence<(start: TimeInterval, expired: Bool, suspended: Bool)>, limit: TimeInterval) -> TimeInterval? {
+        var earliest: TimeInterval?
+        for call in calls where !call.expired && !call.suspended {
+            let deadline = call.start + limit
+            if earliest.map({ deadline < $0 }) ?? true { earliest = deadline }
+        }
+        return earliest
+    }
+
+    /// Lock held. Re-arms the one-shot timer at the next deadline, or parks it when no running call is left. A suspended call has no
+    /// deadline (its wait for input does not count); `resume` shifts its start by the suspended time and the deadline is computed again.
     private func updateTimerLocked() {
         guard let timer else { return }
-        let needed = active.values.contains { !$0.2 }
-        guard needed != armed else { return }
-        armed = needed
-        if needed {
-            timer.schedule(deadline: .now() + Self.tickInterval, repeating: Self.tickInterval, leeway: Self.tickLeeway)
+        let deadline = Self.nextDeadline(active.values.map { (start: $0.0, expired: $0.2, suspended: $0.3 != nil) }, limit: limit)
+        guard deadline != scheduledDeadline else { return }
+        scheduledDeadline = deadline
+        armed = deadline != nil
+        if let deadline {
+            let delay = max(0, deadline - clock())
+            timer.schedule(deadline: .now() + .nanoseconds(Int(min(delay, 3600) * 1_000_000_000)), leeway: Self.tickLeeway)
         } else {
             timer.schedule(deadline: .distantFuture)
         }
@@ -64,6 +78,7 @@ final class MediaDecodeWatchdog {
             active[key]?.2 = true
             expired = true
         }
+        scheduledDeadline = nil  // the one-shot has fired: always re-arm from the current state
         updateTimerLocked()
         if expired { terminate() }
     }

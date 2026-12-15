@@ -21,6 +21,7 @@ public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
 
     private let lock = NSLock()
     private var connections: [ObjectIdentifier: NSXPCConnection] = [:]
+    private let idleTrim = MediaDecodeIdleTrim()
 
     public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         guard MDCrashInstall() else { return false }
@@ -29,13 +30,15 @@ public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
         let key = ObjectIdentifier(connection)
         connections[key] = connection
         lock.unlock()
+        idleTrim.connectionOpened()
         let session = MediaDecodeSession(sandboxed: MediaDecodeSandbox.isSandboxed)
         connection.exportedInterface = MediaDecodeLimits.interface()
         connection.exportedObject = session
         connection.invalidationHandler = { [weak self, weak session] in
             session?.invalidate()
             guard let self else { return }
-            self.lock.lock(); self.connections.removeValue(forKey: key); self.lock.unlock()
+            self.lock.lock(); let removed = self.connections.removeValue(forKey: key) != nil; self.lock.unlock()
+            if removed { self.idleTrim.connectionClosed() }
         }
         connection.interruptionHandler = { [weak session] in session?.invalidate() }
         connection.resume()

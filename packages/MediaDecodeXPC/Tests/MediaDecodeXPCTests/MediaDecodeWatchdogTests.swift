@@ -82,7 +82,7 @@ final class MediaDecodeWatchdogTests: XCTestCase {
         watchdog.guarded(marker: marker) {
             XCTAssertTrue(watchdog.isArmed)
             watchdog.suspend(marker: marker)
-            XCTAssertTrue(watchdog.isArmed, "a suspended call still owns the timer, or a read loop would starve it")
+            XCTAssertFalse(watchdog.isArmed, "a suspended call has no deadline: waiting for input does not count")
             watchdog.resume(marker: marker)
             XCTAssertTrue(watchdog.isArmed)
         }
@@ -156,5 +156,36 @@ final class MediaDecodeWatchdogTests: XCTestCase {
             return killed
         }
         XCTAssertTrue(killedByTimer, "unsuspended work past the limit was not killed before guarded() returned")
+    }
+
+    func testNextDeadlineIsTheEarliestRunningCall() {
+        typealias Call = (start: TimeInterval, expired: Bool, suspended: Bool)
+        let calls: [Call] = [(10, false, false), (4, false, false), (1, false, true), (0, true, false)]
+        XCTAssertEqual(MediaDecodeWatchdog.nextDeadline(calls, limit: 8), 12)
+        XCTAssertNil(MediaDecodeWatchdog.nextDeadline([Call](), limit: 8))
+        XCTAssertNil(MediaDecodeWatchdog.nextDeadline([(1, false, true) as Call], limit: 8))
+    }
+
+    // A running guarded call arms one deadline at start + limit, not a repeating tick; resuming shifts it by the suspended time.
+    func testDeadlineFollowsResumeAfterSuspend() {
+        let marker = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
+        marker.initialize(to: 0)
+        defer { marker.deinitialize(count: 1); marker.deallocate() }
+        var now: TimeInterval = 0
+        var terminations = 0
+        let watchdog = MediaDecodeWatchdog(limit: 1, clock: { now }, terminate: { terminations += 1 })
+        watchdog.start()
+        watchdog.guarded(marker: marker) {
+            now = 0.5
+            watchdog.suspend(marker: marker)
+            now = 10
+            watchdog.resume(marker: marker)
+            now = 10.4
+            watchdog.check()
+            XCTAssertEqual(terminations, 0, "9.5 s of waiting for input do not count: the start shifts to 9.5, 0.9 s of work")
+            now = 10.6
+            watchdog.check()
+            XCTAssertEqual(terminations, 1)
+        }
     }
 }
