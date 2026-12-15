@@ -20,6 +20,8 @@ public protocol HiddenChatsSpaceStore: AnyObject {
     func adoptUniformSlots() throws
     func ensureSlotFiles(names: [String]) throws
     func refreshSlotFiles() throws
+    /// lstat mtimes (seconds) of every slot file the refresh rewrites; empty when unavailable.
+    func slotFileModificationTimes() -> [TimeInterval]
     func changePhrase(of slot: any HiddenChatsSpaceSlot, to phrase: String) throws -> any HiddenChatsSpaceSlot
     func remove(_ slot: any HiddenChatsSpaceSlot) throws
 }

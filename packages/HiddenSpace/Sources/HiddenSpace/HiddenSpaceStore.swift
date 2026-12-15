@@ -313,6 +313,28 @@ public final class HiddenSpaceStore {
         }
     }
 
+    /// mtimes of every slot file `refreshSlotFiles` rewrites (lstat, nothing is read or written); empty without a header.
+    public func slotFileModificationTimes() -> [TimeInterval] {
+        guard self.usesUniformSlots, let times: [TimeInterval] = try? self.withExclusiveLock({
+            guard let header = self.readHeader() else { return [] }
+            let fileManager = FileManager.default
+            var times: [TimeInterval] = []
+            for index in 0 ..< HiddenSpaceHeader.slotCount {
+                let directory = self.slotDirectory(salt: header.salt, index: index)
+                for name in ((try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []) where !name.hasPrefix(".") {
+                    var info = stat()
+                    if lstat(directory.appendingPathComponent(name, isDirectory: false).path, &info) == 0 {
+                        times.append(TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000)
+                    }
+                }
+            }
+            return times
+        }) else {
+            return []
+        }
+        return times
+    }
+
     static func replaceFile(at url: URL, with data: Data) throws {
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent)-\(UUID().uuidString)", isDirectory: false)
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
