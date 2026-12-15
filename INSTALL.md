@@ -22,6 +22,7 @@ package dependencies, so once the submodules are checked out the build is offlin
   ```
   brew install cmake ninja meson nasm yasm zlib autoconf libtool automake pkg-config
   ```
+  dav1d needs Meson 1.12.1 or newer (the iOS core pins 1.12.1); `tg doctor` and `core-xprojects/dav1d/dav1d/build.sh` check it.
 - A Rust toolchain via rustup. The TON wallet engine (`wallet-engine`) and the tlottie
   sticker renderer are Rust libraries; their build scripts pick up `cargo` from `PATH` or
   `~/.cargo/bin` and rustup installs the toolchain pinned in the engine's

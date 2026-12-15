@@ -11,6 +11,15 @@ if [ -z "$SOURCE_DIR" ] || [ -z "$BUILD_DIR" ]; then
     exit 1
 fi
 
+# The iOS core builds dav1d with Meson 1.12.1 (Python >= 3.10); Homebrew's meson brings its own Python. Fail early on an
+# older one instead of building with a different generator.
+MESON_MIN="1.12.1"
+MESON_HAVE=$(meson --version 2>/dev/null) || { echo "dav1d: meson not found (brew install meson)" >&2; exit 1; }
+if [ "$(printf '%s\n%s\n' "$MESON_MIN" "$MESON_HAVE" | sort -V | head -n 1)" != "$MESON_MIN" ]; then
+    echo "dav1d: meson $MESON_HAVE is older than $MESON_MIN (brew upgrade meson)" >&2
+    exit 1
+fi
+
 MESON_OPTIONS="--buildtype=release --default-library=static -Denable_tools=false -Denable_tests=false"
 
 # Ensure build directory exists
