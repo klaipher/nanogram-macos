@@ -411,7 +411,7 @@ not re-verified against the code; correct them on the next change in that area.
   tgcalls and tg_owt crash fixes are already here (the forks' records list them).
 
 ## Decode and highlight watchdogs arm on demand (macOS)
-- What: `MediaDecodeWatchdog` (10 ms), `CodeHighlightWatchdog` (5 ms) and `ImageDecodeWatchdog` (1 s) start their repeating timer only while a guarded call is active (and, for media, not suspended) and park it afterwards; upstream's timers ticked forever and woke the idle decode services about 12 times a second. Leeway added (media 5 ms, image 250 ms). Expiry semantics unchanged.
+- What: `MediaDecodeWatchdog` (10 ms), `CodeHighlightWatchdog` (5 ms) and `ImageDecodeWatchdog` (1 s) start their repeating timer only while a guarded call is active (suspended or not, for media) and park it afterwards; upstream's timers ticked forever and woke the idle decode services about 12 times a second. Leeway added (media 5 ms, image 250 ms). Expiry semantics unchanged. `ImageDecodeIdleExit` is a one-shot deadline parked while a request or visible consumer is active, and the `DocumentPreviewFiles` cleanup timer is parked while the store is empty.
 - Where: `packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeWatchdog.swift`, `packages/CodeHighlightXPC/Sources/CodeHighlightServer/CodeHighlightWatchdog.swift`, `packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeWatchdog.swift`.
 - Upstream: no (upstream starts the timer once and never stops it); commit 285f0ced.
 - Sync: on a new upstream version of these files, keep `updateTimerLocked()` and its calls in `guarded`/`suspend`/`resume`/`check`.

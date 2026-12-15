@@ -27,6 +27,14 @@ final class ImageDecodeIdleExit {
     private var lastActivity: TimeInterval
     private var terminated = false
     private var timer: DispatchSourceTimer?
+    private var armed = false
+
+    // Nanogram: a one-shot deadline at lastActivity + timeout instead of upstream's 1 s repeating tick, parked while a
+    // request runs or a visible consumer is registered (the service never exits then). Exit time is unchanged.
+    var isArmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return armed
+    }
 
     init(timeout: TimeInterval, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, terminate: @escaping () -> Void) {
         self.timeout = timeout
@@ -38,11 +46,30 @@ final class ImageDecodeIdleExit {
     deinit { timer?.cancel() }
 
     func start() {
+        lock.lock(); defer { lock.unlock() }
+        guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + min(1, timeout), repeating: min(1, timeout))
+        timer.schedule(deadline: .distantFuture)
         timer.setEventHandler { [weak self] in self?.check() }
         self.timer = timer
         timer.resume()
+        updateTimerLocked(reschedule: true)
+    }
+
+    /// Lock held. Arms the one-shot deadline while nothing keeps the service alive, parks it otherwise. Activity only
+    /// moves `lastActivity`; the pending deadline then fires early, finds time left and reschedules in `check()`.
+    private func updateTimerLocked(reschedule: Bool) {
+        guard let timer else { return }
+        let needed = !terminated && activeRequests == 0 && visible.isEmpty
+        if needed {
+            guard !armed || reschedule else { return }
+            armed = true
+            let remaining = max(0, lastActivity + timeout - clock())
+            timer.schedule(deadline: .now() + remaining, leeway: .milliseconds(250))
+        } else if armed {
+            armed = false
+            timer.schedule(deadline: .distantFuture)
+        }
     }
 
     func activity() {
@@ -55,6 +82,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         if value { visible.insert(owner) } else { visible.remove(owner) }
         lastActivity = clock()
+        updateTimerLocked(reschedule: false)
         lock.unlock()
     }
 
@@ -62,6 +90,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         activeRequests += 1
         lastActivity = clock()
+        updateTimerLocked(reschedule: false)
         lock.unlock()
         return Activity(owner: self)
     }
@@ -70,6 +99,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         activeRequests -= 1
         lastActivity = clock()
+        updateTimerLocked(reschedule: false)
         lock.unlock()
     }
 
@@ -77,6 +107,7 @@ final class ImageDecodeIdleExit {
         lock.lock()
         let shouldTerminate = !terminated && activeRequests == 0 && visible.isEmpty && clock() - lastActivity >= timeout
         if shouldTerminate { terminated = true }
+        updateTimerLocked(reschedule: true)
         lock.unlock()
         if shouldTerminate { terminate() }
     }

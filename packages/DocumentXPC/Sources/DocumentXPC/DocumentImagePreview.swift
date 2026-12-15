@@ -140,6 +140,13 @@ final class DocumentPreviewFiles {
     private let lifetime: TimeInterval
     private let now: () -> TimeInterval
     private let cleanup: DispatchSourceTimer
+    private var cleanupArmed = false
+
+    // Nanogram: the 60 s cleanup timer is parked while the store is empty (it used to tick for the whole service life).
+    var isCleanupArmed: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return cleanupArmed
+    }
 
     init(maximumBytes: Int = 64 * 1024 * 1024, maximumCount: Int = 128, lifetime: TimeInterval = 900, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.maximumBytes = maximumBytes
@@ -147,19 +154,34 @@ final class DocumentPreviewFiles {
         self.lifetime = lifetime
         self.now = now
         self.cleanup = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        cleanup.schedule(deadline: .now() + 60, repeating: 60, leeway: .seconds(10))
+        cleanup.schedule(deadline: .distantFuture)
         cleanup.setEventHandler { [weak self] in self?.removeExpired() }
         cleanup.resume()
     }
 
     deinit { cleanup.cancel() }
 
+    /// Lock held. Runs the cleanup timer while there are entries to expire, parks it when there are none.
+    private func updateCleanupLocked() {
+        let needed = !entries.isEmpty
+        guard needed != cleanupArmed else { return }
+        cleanupArmed = needed
+        if needed {
+            cleanup.schedule(deadline: .now() + 60, repeating: 60, leeway: .seconds(10))
+        } else {
+            cleanup.schedule(deadline: .distantFuture)
+        }
+    }
+
     private func removeExpired() {
         lock.lock()
         defer { lock.unlock() }
         let time = now()
         entries = entries.filter { $0.value.expiry > time }
+        updateCleanupLocked()
     }
+
+    func removeExpiredForTesting() { removeExpired() }
 
     func store(_ preview: DocumentImagePreview, at url: URL) {
         guard let identity = Identity(url) else { return }
@@ -169,7 +191,7 @@ final class DocumentPreviewFiles {
     fileprivate func store(_ preview: DocumentImagePreview, at url: URL, identity: Identity) {
         guard preview.isValid, preview.data.count <= maximumBytes else { return }
         lock.lock()
-        defer { lock.unlock() }
+        defer { updateCleanupLocked(); lock.unlock() }
         let time = now()
         entries = entries.filter { $0.value.expiry > time && $0.key != url }
         var bytes = entries.values.reduce(0) { $0 + $1.preview.data.count }
@@ -183,7 +205,7 @@ final class DocumentPreviewFiles {
 
     func get(_ url: URL) -> DocumentImagePreview? {
         lock.lock()
-        defer { lock.unlock() }
+        defer { updateCleanupLocked(); lock.unlock() }
         guard let entry = entries[url] else { return nil }
         guard entry.expiry > now(), Identity(url) == entry.identity else {
             entries.removeValue(forKey: url)

@@ -74,6 +74,48 @@ final class ImageDecodeIdleExitTests: XCTestCase {
         XCTAssertEqual(exits, 1)
     }
 
+    // The exit deadline is a one-shot; nothing ticks while a request or a visible consumer keeps the service alive.
+    func testTimerIsParkedWhileARequestOrAVisibleConsumerKeepsTheServiceAlive() {
+        let idle = ImageDecodeIdleExit(timeout: 30, terminate: { XCTFail("must not exit") })
+        XCTAssertFalse(idle.isArmed)
+        idle.start()
+        XCTAssertTrue(idle.isArmed, "idle: one-shot deadline pending")
+        let owner = UUID()
+        idle.setVisible(true, owner: owner)
+        XCTAssertFalse(idle.isArmed, "a visible consumer is registered, so nothing ticks")
+        idle.setVisible(false, owner: owner)
+        XCTAssertTrue(idle.isArmed)
+        let activity = idle.beginRequest()
+        XCTAssertFalse(idle.isArmed, "a request is running")
+        activity.finish()
+        XCTAssertTrue(idle.isArmed)
+    }
+
+    func testOneShotDeadlineFiresAtTheTimeoutAndExitsOnce() {
+        let exited = expectation(description: "idle exit")
+        exited.assertForOverFulfill = true
+        let idle = ImageDecodeIdleExit(timeout: 0.1, terminate: { exited.fulfill() })
+        idle.start()
+        wait(for: [exited], timeout: 5)
+        XCTAssertFalse(idle.isArmed, "parked after the exit")
+    }
+
+    func testActivityDelaysTheOneShotInsteadOfExitingEarly() {
+        var now: TimeInterval = 0
+        var exits = 0
+        let idle = ImageDecodeIdleExit(timeout: 30, clock: { now }, terminate: { exits += 1 })
+        idle.start()
+        now = 20
+        idle.activity()
+        now = 30
+        idle.check()
+        XCTAssertEqual(exits, 0)
+        XCTAssertTrue(idle.isArmed, "still pending, rescheduled for the remaining time")
+        now = 50
+        idle.check()
+        XCTAssertEqual(exits, 1)
+    }
+
     func testOutputBudgetAdmitsSmallRequestsPastALargeWaiter() {
         let budget = ImageDecodeOutputBudget(maximumBytes: 128)
         let large = budget.reserve(bytes: 80)

@@ -122,6 +122,29 @@ final class DocumentReviewRoundThreeTests: XCTestCase {
         XCTAssertNil(released)
     }
 
+    // The 60 s cleanup timer runs only while the store holds entries (idle wakeups, 2026-12-15).
+    func testPreviewCleanupTimerIsParkedWhileTheStoreIsEmpty() throws {
+        var now = 1.0
+        let store = DocumentPreviewFiles(maximumBytes: 48, maximumCount: 2, lifetime: 10, now: { now })
+        let preview = DocumentImagePreview(data: Data(repeating: 20, count: 24), width: 3, height: 2, size: CGSize(width: 3, height: 2))
+        XCTAssertFalse(store.isCleanupArmed, "nothing to clean")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("a.svg")
+        try svg.write(to: file)
+        store.store(preview, at: file)
+        XCTAssertTrue(store.isCleanupArmed)
+        now = 100
+        store.removeExpiredForTesting()
+        XCTAssertFalse(store.isCleanupArmed, "everything expired, so the timer parks")
+        store.store(preview, at: file)
+        XCTAssertTrue(store.isCleanupArmed)
+        try Data("replacement".utf8).write(to: file)
+        XCTAssertNil(store.get(file))
+        XCTAssertFalse(store.isCleanupArmed, "the last entry was dropped on lookup")
+    }
+
     func testRawPreviewKeepsThumbnailAndMediaDimensionLimits() throws {
         let preview = DocumentImagePreview(data: Data(repeating: 255, count: 400 * 600 * 4), width: 400, height: 600, size: CGSize(width: 400, height: 600))
         let thumbnail = try XCTUnwrap(preview.makeImage(maximumDimension: 320))
