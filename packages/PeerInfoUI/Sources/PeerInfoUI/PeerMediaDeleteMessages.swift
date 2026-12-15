@@ -5,14 +5,14 @@ import TelegramCore
 import Postbox
 import TGUIKit
 import TelegramContext
-import ChatUI
 import AlertsUI
+import LockdownDialogs
 import Localization
 import TelegramTheme
 import MessageUtils
 import InputDataUI
 
-func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: ChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
+func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: any PeerInfoMediaChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
                 
                 let adminsPromise = ValuePromise<[RenderedChannelParticipant]>([])
                 let (adminsDisposable, _) = context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: { membersState in
@@ -29,12 +29,12 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                 
                 actionDisposables.add(combineLatest(queue: .mainQueue(), context.account.postbox.messagesAtIds(messageIds), adminsPromise.get()).start( next:{ [weak interactions] messages, admins in
                     if let interactions = interactions {
-                        var canDelete:Bool = true
+                        var canDelete:Bool = !messageIds.contains(where: isExpandedSharedMediaMessageId)
                         var canDeleteForEveryone = true
                         var otherCounter:Int32 = 0
                         var _mustDeleteForEveryoneMessage: Bool = true
                         for message in messages {
-                            if !canDeleteMessage(message, account: context.account, chatLocation: interactions.chatLocation, mode: .history) {
+                            if !canDeleteMessage(message, account: context.account, chatLocation: interactions.chatLocation, mode: .history) || isRichSharedMediaItem(message) {
                                 canDelete = false
                             }
                             if !mustDeleteForEveryoneMessage(message) {
@@ -62,7 +62,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                             canDeleteForEveryone = false
                         }
                         if messages.isEmpty {
-                            interactions.update({$0.withoutSelectionState()})
+                            interactions.clearSelection()
                             return
                         }
                         
@@ -93,7 +93,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                                         }
                                     
                                         _ = showModalProgress(signal: combineLatest(signals), for: context.window).start()
-                                        interactions?.update({$0.withoutSelectionState()})
+                                        interactions?.clearSelection()
                                     }
                                 }), for: context.window)
                             } else {
@@ -115,7 +115,7 @@ func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, pe
                                     confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak interactions] confirmed in
                                         if confirmed {
                                             _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                                            interactions?.update({$0.withoutSelectionState()})
+                                            interactions?.clearSelection()
                                         }
                                     }
                                 })

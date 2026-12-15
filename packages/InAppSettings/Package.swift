@@ -20,7 +20,6 @@ let package = Package(
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
         .package(name: "KeyboardKey", path: "../KeyboardKey"),
         .package(name: "Strings", path: "../Strings"),
-        .package(name: "Localization", path: "../Localization"),
         .package(name: "ObjcUtils", path: "../ObjcUtils"),
         .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
         .package(name: "Reachability", path: "../../submodules/telegram-ios/submodules/Reachability"),
@@ -38,7 +37,6 @@ let package = Package(
                            .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable", condition: nil),
                            .product(name: "Reachability", package: "Reachability", condition: nil),
                            .product(name: "HardenedMedia", package: "HardenedMedia", condition: nil),
-                           .product(name: "Localization", package: "Localization", condition: nil),
                            .product(name: "ObjcUtils", package: "ObjcUtils", condition: nil),
                            .product(name: "TelegramCore", package: "TelegramCore", condition: nil)]),
         .testTarget(

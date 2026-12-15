@@ -145,6 +145,8 @@ open class Window: NSWindow {
     private var responders:[ResponderObserver] = []
     private var mouseHandlers:[UInt:[MouseObserver]] = [:]
     private var isWindowFrameMouseGesture = false
+    private var isSystemWindowDragGesture = false
+    static var dragsOnControlCommandGesture: () -> Bool = { UserDefaults.standard.bool(forKey: "NSWindowShouldDragOnGesture") }
     private var saver:WindowSaver?
     public  var initFromSaver:Bool = false
     public  var copyhandler:(()->Void)? = nil
@@ -572,6 +574,26 @@ open class Window: NSWindow {
         return hitView !== contentView && !hitView.isDescendant(of: contentView)
     }
 
+    func startsSystemWindowDrag(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDown && event.modifierFlags.contains([.control, .command]) && isMovable && !isFullScreen && Window.dragsOnControlCommandGesture()
+    }
+
+    private func routesToSystemWindowDrag(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            isSystemWindowDragGesture = startsSystemWindowDrag(event)
+            return isSystemWindowDragGesture
+        case .leftMouseDragged:
+            return isSystemWindowDragGesture
+        case .leftMouseUp:
+            let routes = isSystemWindowDragGesture
+            isSystemWindowDragGesture = false
+            return routes
+        default:
+            return false
+        }
+    }
+
     static func keyBelongsToInputMethod(_ event: NSEvent, firstResponder: NSResponder?) -> Bool {
         guard event.type == .keyDown, !event.modifierFlags.contains(.command) else {
             return false
@@ -616,6 +638,11 @@ open class Window: NSWindow {
             if let mouseMovedState {
                 NanogramSignposts.end(PerformanceSignpostName.mouseMovedDispatch, mouseMovedState)
             }
+        }
+
+        if routesToSystemWindowDrag(event) {
+            super.sendEvent(event)
+            return
         }
 
         if sheets.isEmpty, let responder = firstResponder as? WindowFocusedEventResponder {

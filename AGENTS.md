@@ -64,7 +64,7 @@ Read [docs/START_HERE.md](docs/START_HERE.md) before your first task.
 | Fix a UI bug: live reload, markup or engine | [START_HERE §4](docs/START_HERE.md#4-fixing-a-ui-bug), [tools/live-reload.md](docs/loom/tools/live-reload.md) |
 | Create a screen, modal or panel; add a library function | [START_HERE §5](docs/START_HERE.md#5-creating-a-new-screen), [screens/cheatsheet.md](docs/loom/screens/cheatsheet.md), `loom docs start` ([language docs](packages/Loom/Sources/LoomCompiler/Docs/start.md)), [telegram-language-notes.md](docs/loom/telegram-language-notes.md) |
 | Chat history and message bubbles | [START_HERE §2](docs/START_HERE.md#2-chat-history-and-message-bubbles) |
-| Tests: which ones a change needs (none for markup), flow tests, labs, proving a presenter migration | [START_HERE §7](docs/START_HERE.md#7-testing), [screen equivalence recipe](docs/HOW_TO.md#prove-a-screen-migration-changes-nothing) |
+| Tests: which ones a change needs (none for markup), flow tests, labs | [START_HERE §7](docs/START_HERE.md#7-testing) |
 | Measure or improve performance | [START_HERE §8](docs/START_HERE.md#8-performance-rules), [engine/performance.md](docs/loom/engine/performance.md), [engine/optimization-backlog.md](docs/loom/engine/optimization-backlog.md) |
 | Bugs agents keep making | [START_HERE §9](docs/START_HERE.md#9-common-bugs-and-how-to-avoid-them) |
 | Layers, hubs, dependency rules, where new code goes | [ARCHITECTURE.md](docs/ARCHITECTURE.md) |
@@ -93,7 +93,8 @@ Read [docs/START_HERE.md](docs/START_HERE.md) before your first task.
 - **packages/** - Swift packages; almost every feature and screen lives here
 - **packages/Loom/** - The UI engine checkout pinned to a commit of `TelegramMessenger/Loom`
 - **tools/agent-harness/** - Dictator, the agent harness app, pinned to a commit of `TelegramMessenger/Dictator`; it builds against `packages/` and has agent-desktop as its own submodule
-- **packages/LoomTelegram/** - Telegram's Loom host profile: prelude, library declarations, the screen build plugin, `loomc-telegram`
+- **packages/LoomTelegram/** - Telegram's Loom host profile: prelude, library declarations and the screen build plugin
+- **packages/LoomTelegramCLI/** - The `loomc-telegram` executable behind `tools/loom/loom`
 - **TelegramShare/** - Share extension
 - **submodules/** - Core libraries and telegram-ios shared code (TelegramCore, Postbox, SSignalKit)
 - **core-xprojects/** - Native framework build projects (OpenH264, FFmpeg, WebRTC, etc.)
@@ -106,8 +107,9 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 | Module | Use it for |
 |---|---|
 | `Loom` | The engine: `LoomCore` (values, bytecode, runtime, layout), `LoomCompiler` (the language), `LoomUI` (`LoomView`, renderer), `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` |
-| `LoomTelegram` | `prelude.loom` (Telegram components), `TelegramLibraries.swift` (library declarations), `LoomScreensPlugin` (compiles `Loom/` folders; `.loomb` is a build product), `loomc-telegram` |
-| `InputDataUI` | Loom screen hosts: `LoomScreens.make`/`open`, `LoomScreenRegistry`, `LoomScreenController`, `LoomModalController`, `LoomEmbeddedScreen`, `LoomInputControl`, and `FeatureNavigationHooks` |
+| `LoomTelegram` | `prelude.loom` (Telegram components), `Resources/TelegramLibraries.json` (library declarations), `LoomScreensPlugin` (compiles `Loom/` folders; `.loomb` is a build product) |
+| `InputDataUI` | Loom screen hosts and their infrastructure, including `LoomScreens.make`/`open`, `LoomScreenRegistry`, `LoomScreenController`, `LoomModalController`, and `LoomEmbeddedScreen` |
+| `FeatureNavigation`, `FilePanelHooks`, `HiddenChatHooks`, `PeerAvatarHooks`, `SceneEffectHooks` | Shared feature contracts, imported by their callers and installers |
 | `TGUIKit` | The legacy chrome Loom hosts stand on: `Window`, `ViewController`, `NavigationViewController`, `MajorNavigationController`, `Modal`, `ProgressModal`, the navigation bar views, `SectionViewController`, `StackedBarView` and the list scroll types (`TableScrollState`, `UpdateTransition`). Frozen except for Loom hooks and crash fixes |
 | `TelegramContext` | `AccountContextProtocol`; packages take `any AccountContextProtocol` |
 | `Localization` | The lookup runtime behind the per-target `L` accessors that `tools/l10n gen` writes |
@@ -127,6 +129,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 - Add the screen to the package it belongs to. Create a new package only for a standalone multi-file feature: copy `packages/GroupsInCommonUI/Package.swift`, add the package to the `Packages` group and link it to the `Telegram` target
 - A screen is a `.loom` document in the package's `Loom/` folder that holds its logic, a per-screen `<Feature>LoomLibrary.swift` that only reads data and runs side effects, and a host that only calls `LoomScreens.make` or registers the id ([START_HERE §5](docs/START_HERE.md#5-creating-a-new-screen))
 - App-only code (`AccountContext`, app singletons) is reached through a `<Name>Hooks` struct in the package, installed from `Telegram-Mac/packages-integration/hooks/` and `app/main.swift`
+- Shared hooks go in the package that owns the contract. Give a new shared contract its own small package when its callers differ from those of existing contracts. Keep `InputDataUI` hooks specific to screen and menu hosting
 - Other features' screens are opened through `FeatureNavigationHooks`, `LoomScreens.open(id)` or `navigate.*` in a document, never by importing the package
 - Release builds compile packages with `-Osize`. A package on a hot path (chat, chat list, media, calls) is listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`
 
@@ -134,7 +137,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 `python3 -B tools/lint-deps` checks every `packages/*/Package.swift` against these rules in about a second. CI runs it with `--ci` and fails on any violation that isn't recorded debt in `tools/lint-deps.baseline.json`. Recipe: [HOW_TO](docs/HOW_TO.md#add-remove-or-break-a-dependency).
 - Declare exactly the modules your sources import. An unused declaration fails (`--fix-unused` removes it; one kept only for linking needs an allow entry), and so does an import that only works through someone else's dependency
 - A new dependency needs a reason: `"Target -> Product": "<one line>"` in `tools/lint-deps.allow.json`. Edges to hubs, `SharedCore` and Loom, and to modules the target already reaches, need none
-- No screen package (a `*UI` package with Loom screens) depends on another screen package. Open it with `LoomScreens.open`, `FeatureNavigationHooks` or a hooks struct
+- **No `*UI` package depends on another `*UI` package** (owner rule, 2026-12-06), so editing one screen or feature never rebuilds another. A `*UI` package may depend only on the hubs and the shared components listed in `SHARED_COMPONENTS` in `tools/lint_deps.py` (`AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer`). Open another feature with `LoomScreens.open`, `FeatureNavigationHooks` or a hooks struct; put code two features share in a package that isn't a `*UI` package. `lint-deps` enforces it (`ui_to_ui`); the remaining edges are recorded debt that only shrinks, and a new edge or a new shared component needs the owner's review
 - Hubs (`TGUIKit`, `TelegramTheme`, `TelegramContext`, `Localization`, `TelegramUtils`, `InAppSettings`, `InputDataUI`, `SharedCore`) take no feature dependencies. A hub API change recompiles about 90 packages
 - A package that needs both Loom and TGUIKit depends on `SharedCore` and imports its members (TGUIKit, TelegramCore, Postbox, SwiftSignalKit, ...) through it, never declaring a member directly
 - Foundation packages (`FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`) and `*XPC` packages pull in no UI, `*Share` products are for the share extension only, and packages form no cycles

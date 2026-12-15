@@ -13,7 +13,6 @@ import InputView
 import InputTextView
 import TelegramTheme
 import AvatarUI
-import PremiumStatusUI
 import ChatHistoryModel
 import ChatModeTypes
 

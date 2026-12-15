@@ -1,7 +1,6 @@
 import XCTest
 import Postbox
 import TelegramCore
-import WidgetSandbox
 import HTMLBubbles
 @testable import PeerInfoUI
 @testable import LockdownMode
@@ -134,8 +133,7 @@ final class BotProfileWidgetPolicyTests: XCTestCase {
     }
 
     func testTheWidgetFillsTheProfileUnderTheNavigationBar() {
-        let area = BotProfileWidgetPolicy.contentSafeArea()
-        XCTAssertEqual(area, WidgetContentSafeArea(top: Double(BotProfileWidgetPolicy.navigationBarHeight)))
+        XCTAssertEqual(BotProfileWidgetPolicy.contentSafeAreaTop, Double(BotProfileWidgetPolicy.navigationBarHeight))
         XCTAssertEqual(BotProfileWidgetPolicy.viewportHeight(profileHeight: 800), 800 - BotProfileWidgetPolicy.cardInset * 2)
         XCTAssertEqual(BotProfileWidgetPolicy.viewportHeight(profileHeight: 0), 1)
     }

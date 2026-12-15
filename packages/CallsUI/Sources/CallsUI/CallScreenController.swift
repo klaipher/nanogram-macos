@@ -12,7 +12,7 @@ import Emoji
 import TelegramCallsCore
 import Localization
 import TelegramTheme
-import AlertsUI
+import BasicAlerts
 import SystemPermissions
 import TelegramContext
 import TelegramUtils
@@ -336,11 +336,10 @@ public func callScreen(_ result:PCallResult, source: CallWindowSource? = nil) {
         
         session.window = screen.window
         screen.contextObject = session
-        screen.setCaptionText(session.captions.state |> map { [weak session] state in
+        screen.setCaptions(session.captions.state |> map { [weak session] state in
             state.lines.map { line in
-                let name = line.speaker == 0 ? L.unscoped.you : session?.peer?.displayTitle ?? ""
-                return name.isEmpty ? line.text : "\(name): \(line.text)"
-            }.joined(separator: "\n")
+                PeerCallCaption(id: line.id, speaker: line.speaker, name: line.speaker == 0 ? L.unscoped.you : session?.peer?.displayTitle ?? "", text: line.text)
+            }
         } |> distinctUntilChanged)
         
         screen.onVisibilityChanged = { [weak session] visible in

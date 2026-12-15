@@ -3,6 +3,7 @@ import UserNotifications
 import SwiftSignalKit
 import TelegramCore
 import Postbox
+import NotificationsCore
 import TGUIKit
 import ApiCredentials
 import AppKit
@@ -171,16 +172,6 @@ class UNUserNotifications : NSObject {
 
     }
 
-    static func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
-        if let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
-            return messageId.peerId
-        }
-        if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32 {
-            return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
-        }
-        return nil
-    }
-    
     func authorize(completion:@escaping(UNUserNotifications)->Void) {
         
     }
@@ -348,7 +339,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
             let manager = UNUserNotificationCenter.current()
             manager.getDeliveredNotifications(completionHandler: { notifications in
                 let identifiers = notifications.filter { notification in
-                    return UNUserNotifications.notificationPeerId(notification.request.content.userInfo).map { peerIds.contains($0) } ?? false
+                    return notificationPeerId(notification.request.content.userInfo).map { peerIds.contains($0) } ?? false
                 }.map { $0.request.identifier }
                 if !identifiers.isEmpty {
                     manager.removeDeliveredNotifications(withIdentifiers: identifiers)
@@ -356,7 +347,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
             })
             manager.getPendingNotificationRequests(completionHandler: { requests in
                 let identifiers = requests.filter { request in
-                    return UNUserNotifications.notificationPeerId(request.content.userInfo).map { peerIds.contains($0) } ?? false
+                    return notificationPeerId(request.content.userInfo).map { peerIds.contains($0) } ?? false
                 }.map { $0.identifier }
                 if !identifiers.isEmpty {
                     manager.removePendingNotificationRequests(withIdentifiers: identifiers)

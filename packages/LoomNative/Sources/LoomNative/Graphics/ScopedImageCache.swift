@@ -328,6 +328,7 @@ public final class ScopedImageCache {
     private var counters = ScopedImageCacheStatistics()
     private var lastReported = ScopedImageCacheStatistics()
     private var sweepTimer: DispatchSourceTimer?
+    private var sweepScheduledAt: CFAbsoluteTime?
     private let sweepQueue = DispatchQueue(label: "org.telegram.scopedImageCache.sweep", qos: .utility)
 
     public init(name: String = "image", countLimit: Int, byteLimit: Int, volatileByteLimit: Int? = nil, idleTimeout: TimeInterval, closedScopeGrace: TimeInterval, volatileAfter: TimeInterval = .infinity, sweepInterval: TimeInterval = 60, clock: @escaping () -> CFAbsoluteTime = CFAbsoluteTimeGetCurrent) {
@@ -363,7 +364,7 @@ public final class ScopedImageCache {
         let evicted = evictIfNeeded()
         counters.evictions += evicted.count
         released.append(contentsOf: evicted)
-        startSweepTimerIfNeeded()
+        ensureSweepTimer(forDelay: min(idleTimeout, volatileAfter))
         lock.unlock()
 
         if !evicted.isEmpty {
@@ -414,6 +415,7 @@ public final class ScopedImageCache {
                 let evicted = evictIfNeeded()
                 counters.hits += 1
                 counters.evictions += evicted.count
+                ensureSweepTimer(forDelay: min(idleTimeout, volatileAfter))
                 lock.unlock()
                 os_signpost(.event, log: imageCacheLog, name: "ImageCache hit", "%{public}s", name)
                 if toHeap && !store.isShared {
@@ -493,6 +495,8 @@ public final class ScopedImageCache {
         counters.purged += released.count
         if entries.isEmpty {
             stopSweepTimer()
+        } else if candidates.isEmpty {
+            rescheduleSweepTimer(now: clock())
         }
         lock.unlock()
         released.removeAll()
@@ -564,6 +568,9 @@ public final class ScopedImageCache {
         var candidates: [VolatileCandidate] = []
 
         lock.lock()
+        if let scheduled = sweepScheduledAt, scheduled <= CFAbsoluteTimeGetCurrent() {
+            sweepScheduledAt = nil
+        }
         let expired = entries.compactMap { key, entry -> Int? in
             if now - entry.lastUsed >= idleTimeout {
                 return key
@@ -595,6 +602,8 @@ public final class ScopedImageCache {
         }
         if entries.isEmpty {
             stopSweepTimer()
+        } else if candidates.isEmpty {
+            rescheduleSweepTimer(now: now)
         }
         let report: String? = counters == lastReported ? nil : counters.summary(name: name, entries: entries.count, bytes: totalCost + volatileCost)
         lastReported = counters
@@ -677,6 +686,7 @@ public final class ScopedImageCache {
         }
         let evicted = evictIfNeeded()
         counters.evictions += evicted.count
+        rescheduleSweepTimer(now: clock())
         lock.unlock()
 
         withExtendedLifetime(evicted) {}
@@ -843,26 +853,83 @@ public final class ScopedImageCache {
         return released
     }
 
-    private func startSweepTimerIfNeeded() {
+    private func nextSweepDelay(now: CFAbsoluteTime) -> TimeInterval? {
+        guard !entries.isEmpty else {
+            return nil
+        }
+        var earliest = TimeInterval.infinity
+        for entry in entries.values {
+            let idleRemaining = (entry.lastUsed + idleTimeout) - now
+            if idleRemaining < earliest {
+                earliest = idleRemaining
+            }
+            if let orphanedAt = entry.orphanedAt {
+                let graceRemaining = (orphanedAt + closedScopeGrace) - now
+                if graceRemaining < earliest {
+                    earliest = graceRemaining
+                }
+            }
+            if entry.image == nil, entry.store?.isPurged != false {
+                earliest = 0
+            } else if volatileAfter.isFinite, let image = entry.image, entry.sampleBuffer == nil, !entry.volatileRejected, entry.store != nil || PurgeableImageStore.canStore(image) {
+                let volatileRemaining = (entry.lastUsed + volatileAfter) - now
+                if volatileRemaining < earliest {
+                    earliest = volatileRemaining
+                }
+            }
+        }
+        guard earliest.isFinite else {
+            return nil
+        }
+        return max(sweepInterval, max(0, earliest))
+    }
+
+    private func ensureSweepTimer(forDelay candidateDelay: TimeInterval) {
         guard !entries.isEmpty else {
             stopSweepTimer()
             return
         }
-        guard sweepTimer == nil else {
+        guard candidateDelay.isFinite else {
             return
         }
-        let timer = DispatchSource.makeTimerSource(queue: sweepQueue)
-        timer.schedule(deadline: .now() + sweepInterval, repeating: sweepInterval, leeway: .milliseconds(Int(sweepInterval * 100)))
-        timer.setEventHandler { [weak self] in
-            self?.sweep()
+        let delay = max(sweepInterval, max(0, candidateDelay))
+        let targetWall = CFAbsoluteTimeGetCurrent() + delay
+        if sweepTimer != nil, let scheduled = sweepScheduledAt, scheduled <= targetWall + 0.05 {
+            return
         }
-        timer.resume()
-        sweepTimer = timer
+        armSweepTimer(delay: delay, targetWall: targetWall)
+    }
+
+    private func rescheduleSweepTimer(now: CFAbsoluteTime) {
+        guard let delay = nextSweepDelay(now: now) else {
+            stopSweepTimer()
+            return
+        }
+        armSweepTimer(delay: delay, targetWall: CFAbsoluteTimeGetCurrent() + delay)
+    }
+
+    private func armSweepTimer(delay: TimeInterval, targetWall: CFAbsoluteTime) {
+        let timer: DispatchSourceTimer
+        if let existing = sweepTimer {
+            timer = existing
+        } else {
+            let created = DispatchSource.makeTimerSource(queue: sweepQueue)
+            created.setEventHandler { [weak self] in
+                self?.sweep()
+            }
+            created.resume()
+            sweepTimer = created
+            timer = created
+        }
+        let leewayMs = Int(min(delay, 60) * 100)
+        timer.schedule(deadline: .now() + delay, leeway: .milliseconds(leewayMs))
+        sweepScheduledAt = targetWall
     }
 
     private func stopSweepTimer() {
         sweepTimer?.cancel()
         sweepTimer = nil
+        sweepScheduledAt = nil
     }
 }
 

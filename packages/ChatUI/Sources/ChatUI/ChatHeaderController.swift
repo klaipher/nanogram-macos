@@ -1064,7 +1064,7 @@ class ChatHeaderController {
         for view in gone {
             (view as? ChatHeaderProtocol)?.remove(animated: animated)
         }
-        searchGone?.remove(animated: animated)
+        searchGone?.remove()
 
         if parts.isEmpty && documentSearch == nil {
             hasLayout = false

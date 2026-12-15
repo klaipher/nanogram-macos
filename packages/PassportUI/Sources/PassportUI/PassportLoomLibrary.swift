@@ -7,18 +7,17 @@ import ColorPalette
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import FilePanelHooks
+import PeerAvatarHooks
 import InputDataUI
-import AlertsUI
-import TelegramMediaUtils
+import BasicAlerts
+import TelegramMediaImages
 import SecureIdUtils
 import TelegramLinks
 import PhoneNumberUtils
 import TGPassportMRZ
 import OCR
 import TelegramMediaResources
-import FilePanels
-import PhoneInputUI
-import ShortPeerRow
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -213,7 +212,7 @@ private final class PassportSession {
     let request: inAppSecureIdRequest?
     let encryptedForm: EncryptedSecureIdForm?
     let mediaImages: LoomMediaImages
-    let avatars: LoomPeerAvatars
+    let avatars: any FeaturePeerAvatarSource
     let countries: [(code: String, name: String)]
 
     private var botPeer: Peer?
@@ -241,7 +240,7 @@ private final class PassportSession {
     private var pendingEmailVerify: (email: String, length: Int32, payload: SecureIdPrepareEmailVerificationPayload)?
     private var pendingPhoneVerify: (phone: String, payload: SecureIdPreparePhoneVerificationPayload)?
     private var phoneCountries: [Country] = []
-    private var phoneFields = AuthPhoneFields()
+    private var phoneFields = PassportPhoneInputHooks.shared?.makeFields()
     private var activeAddress: ActiveAddressContext?
     private var activeIdentity: ActiveIdentityContext?
     private var requestMap: [String: PassportFieldRequest] = [:]
@@ -373,8 +372,8 @@ private final class PassportSession {
             phoneCountriesDisposable.set((context.engine.localization.getCountriesList(accountManager: context.sharedContext.accountManager, langCode: appAppearance.language.baseLanguageCode) |> deliverOnMainQueue).start(next: { [weak self] list in
                 guard let self else { return }
                 self.phoneCountries = list
-                self.phoneFields.setCountries(list)
-                self.phoneFields.refresh()
+                self.phoneFields?.setCountries(list)
+                self.phoneFields?.refresh()
             }))
         }
         update(buildPhoneRecord())
@@ -626,7 +625,7 @@ private final class PassportSession {
 
     private func buildMainRecord() -> Value {
         let botName = botPeer?.displayTitle ?? ""
-        let botAvatar = botPeer.map { LoomPeerAvatars.name($0.id) } ?? ""
+        let botAvatar = botPeer.map { FeaturePeerAvatars.name($0.id) } ?? ""
         guard let passwordData else {
             return PassportLoomLibrary.mainRecord(mode: "loading", isRequest: encryptedForm != nil, botName: botName, botAvatar: botAvatar)
         }
@@ -658,7 +657,7 @@ private final class PassportSession {
                     return PassportLoomLibrary.mainRecord(mode: "emailCode", isRequest: encryptedForm != nil, hasPendingEmail: true, pendingPattern: pendingEmail.pattern, pendingCodeLength: Int(pendingEmail.codeLength ?? 0), emailCodeError: emailCodeError ?? "")
                 }
                 if let botPeer {
-                    return PassportLoomLibrary.mainRecord(mode: "createPassword", isRequest: encryptedForm != nil, botName: botPeer.displayTitle, botAvatar: LoomPeerAvatars.name(botPeer.id))
+                    return PassportLoomLibrary.mainRecord(mode: "createPassword", isRequest: encryptedForm != nil, botName: botPeer.displayTitle, botAvatar: FeaturePeerAvatars.name(botPeer.id))
                 }
                 return PassportLoomLibrary.mainRecord(mode: encryptedForm == nil ? "empty" : "loading", isRequest: encryptedForm != nil)
             case let .set(_, hasRecoveryEmail, _, _, _):
@@ -673,7 +672,7 @@ private final class PassportSession {
         }
         let (fieldValues, canAuthorize, firstInvalidId, map) = buildRequestFields(form: form)
         requestMap = map
-        return PassportLoomLibrary.mainRecord(mode: "request", isRequest: true, hasPendingEmail: hasPendingEmail, botName: botPeer.displayTitle, botAvatar: LoomPeerAvatars.name(botPeer.id), botUsername: botPeer.addressName ?? "", hasTerms: encryptedForm?.termsUrl != nil, canAuthorize: canAuthorize, firstInvalidId: firstInvalidId, fields: fieldValues)
+        return PassportLoomLibrary.mainRecord(mode: "request", isRequest: true, hasPendingEmail: hasPendingEmail, botName: botPeer.displayTitle, botAvatar: FeaturePeerAvatars.name(botPeer.id), botUsername: botPeer.addressName ?? "", hasTerms: encryptedForm?.termsUrl != nil, canAuthorize: canAuthorize, firstInvalidId: firstInvalidId, fields: fieldValues)
     }
 
     private func fieldValue(_ value: SecureIdValue) -> Value {
@@ -868,7 +867,7 @@ private final class PassportSession {
             "defaultPhoneFormatted": .string(defaultFormatted),
             "separatorHeight": .double(Double(CGFloat.borderSize)),
         ]
-        return .record(base.merging(phoneFields.stateValues()) { $1 })
+        return .record(base.merging(phoneFields?.stateValues() ?? [:]) { $1 })
     }
 
     private func documentRecord(_ doc: SecureIdVerificationDocument, errorText: String?) -> Value {
@@ -1226,8 +1225,8 @@ private final class PassportSession {
         }))
     }
 
-    private func renewPhoneFields() {
-        let fields = AuthPhoneFields()
+    private func renewPhoneFields() -> (any PassportPhoneFields)? {
+        guard let fields = PassportPhoneInputHooks.shared?.makeFields() else { return nil }
         fields.onChange = { [weak self] in
             self?.notifyPhone()
         }
@@ -1235,6 +1234,7 @@ private final class PassportSession {
             fields.setCountries(phoneCountries)
         }
         phoneFields = fields
+        return fields
     }
 
     func pushScreen(_ id: String, from call: LoomCall, title: String? = nil, state: [String: Value] = [:]) {
@@ -1244,8 +1244,8 @@ private final class PassportSession {
               let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
         let screenEnvironment: LoomUIEnvironment
         if id == "passport.phone" {
-            renewPhoneFields()
-            screenEnvironment = AuthPhoneFieldLoomControl.environment(environment, fields: phoneFields)
+            guard let fields = renewPhoneFields() else { return }
+            screenEnvironment = fields.environment(environment)
         } else {
             screenEnvironment = environment
         }
@@ -1295,7 +1295,7 @@ private final class PassportSession {
                 let selectorValues = req.relative.map { ValuesSelectorValue(localized: $0.rawValue, value: $0) }
                 if let modal = ValuesSelectorModalController(values: selectorValues, selected: selectorValues[0], title: L.secureId.residentialAddress, onComplete: { [weak self] selected in
                     guard let self else { return }
-                    filePanel(with: photoExts, for: window, completion: { [weak self] paths in
+                    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, for: window, completion: { [weak self] paths in
                         guard let self, let paths else { return }
                         self.openAddress(field: req.primary, relative: selected.value, hasMainField: req.fillPrimary, isSettingsEdit: false, from: call)
                         self.appendLocalFiles(paths, for: selected.value.valueKey, isTranslation: false, window: window)
@@ -1312,7 +1312,7 @@ private final class PassportSession {
                     if req.relativeValue?.frontSideVerificationDocument != nil {
                         self.openIdentity(field: req.primary, primary: req.fillPrimary ? req.primary : nil, relative: selected.value, isSettingsEdit: false, from: call)
                     } else {
-                        filePanel(with: photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
+                        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
                             guard let self, let file = paths?.first else { return }
                             self.openIdentity(field: req.primary, primary: req.fillPrimary ? req.primary : nil, relative: selected.value, isSettingsEdit: false, from: call)
                             self.importFrontMrz(file: file, relative: selected.value)
@@ -1323,7 +1323,7 @@ private final class PassportSession {
                 if req.relativeValue?.frontSideVerificationDocument != nil {
                     openIdentity(field: req.primary, primary: req.fillPrimary ? req.primary : nil, relative: only, isSettingsEdit: false, from: call)
                 } else {
-                    filePanel(with: photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
+                    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
                         guard let self, let file = paths?.first else { return }
                         self.openIdentity(field: req.primary, primary: req.fillPrimary ? req.primary : nil, relative: only, isSettingsEdit: false, from: call)
                         self.importFrontMrz(file: file, relative: only)
@@ -1615,31 +1615,31 @@ private final class PassportSession {
         switch slot {
         case "file":
             guard let key = activeAddress?.relative?.valueKey else { return }
-            filePanel(with: photoExts, allowMultiple: true, for: window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: true, for: window, completion: { [weak self] paths in
                 guard let self, let paths else { return }
                 self.appendLocalFiles(paths, for: key, isTranslation: false, window: window)
             })
         case "translation":
             guard let key = activeIdentity?.relative?.valueKey ?? activeAddress?.relative?.valueKey else { return }
-            filePanel(with: photoExts, allowMultiple: true, for: window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: true, for: window, completion: { [weak self] paths in
                 guard let self, let paths else { return }
                 self.appendLocalFiles(paths, for: key, isTranslation: true, window: window)
             })
         case "front":
             guard let rel = activeIdentity?.relative else { return }
-            filePanel(with: photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
                 guard let self, let file = paths?.first else { return }
                 self.importFrontMrz(file: file, relative: rel)
             })
         case "back":
             guard let rel = activeIdentity?.relative else { return }
-            filePanel(with: photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
                 guard let self, let file = paths?.first else { return }
                 self.importBackMrz(file: file, relative: rel)
             })
         case "selfie":
             guard let rel = activeIdentity?.relative else { return }
-            filePanel(with: photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, for: window, completion: { [weak self] paths in
                 guard let self, let path = paths?.first else { return }
                 self.imageImports.loadTemporary(file: path, field: rel.valueKey, kind: .selfie) { [weak self] tempPath in
                     guard let self else { return }
@@ -2159,11 +2159,11 @@ private final class PassportSession {
         }
         libraries.implementAction("passport.selectPhoneCountry") { [self] args, _ in
             guard let id = args.first?.asString else { return }
-            self.phoneFields.selectCountry(id: id)
+            self.phoneFields?.selectCountry(id: id)
         }
         libraries.implementAction("passport.readPhone") { [self] args, call in
             guard let event = args.first?.text else { return }
-            call.send(event, [.string(self.phoneFields.submissionValue)])
+            call.send(event, [.string(self.phoneFields?.submissionValue ?? "")])
         }
         libraries.implementAction("passport.commitPhone") { [self] args, call in
             guard args.count >= 2, let ctx = self.accessContext, let pending = self.pendingPhoneVerify else {
@@ -2388,7 +2388,7 @@ enum PassportLoomLibrary {
         ])
     }
 
-    static func makeImages(account: Account) -> (avatars: LoomPeerAvatars, media: LoomMediaImages) {
+    static func makeImages(account: Account) -> (avatars: any FeaturePeerAvatarSource, media: LoomMediaImages) {
         let icons = LoomImagePipeline()
         icons.register("passportIcon:") { name, _, scale, update in
             let kind = String(name.dropFirst("passportIcon:".count))
@@ -2404,11 +2404,11 @@ enum PassportLoomLibrary {
             return nil
         }
         let media = LoomMediaImages(fallback: icons)
-        let avatars = LoomPeerAvatars(account: account, fallback: media, placeholderFont: { _ in .avatar(20) })
+        let avatars = FeaturePeerAvatars.make(account: account, fallback: media, placeholderFont: { _ in .avatar(20) })
         return (avatars, media)
     }
 
-    static func make(context: any AccountContextProtocol, peer: Peer, request: inAppSecureIdRequest?, form: EncryptedSecureIdForm?) -> (libraries: LoomLibraries, images: LoomPeerAvatars, meta: [String: Value]) {
+    static func make(context: any AccountContextProtocol, peer: Peer, request: inAppSecureIdRequest?, form: EncryptedSecureIdForm?) -> (libraries: LoomLibraries, images: any FeaturePeerAvatarSource, meta: [String: Value]) {
         let session = PassportSession(context: context, peer: peer, request: request, form: form)
         var meta: [String: Value] = ["analytics": .string(form == nil ? "passport.settings" : "passport")]
         if form != nil {

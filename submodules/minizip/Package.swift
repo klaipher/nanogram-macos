@@ -25,6 +25,7 @@ let package = Package(
             path: "Sources",
             publicHeadersPath: "include",
             cSettings: [
+                .headerSearchPath("."),
                 .headerSearchPath("include")
             ],
             linkerSettings: [

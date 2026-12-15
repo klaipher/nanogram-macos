@@ -14,9 +14,9 @@ def block(source, marker):
     while depth:
         depth+=(source[b]=='{')-(source[b]=='}'); b+=1
     return source[a:b]
-source = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/TelegramMedia/Sources/AudioRecorder.swift').read_text()
-recorder = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/ManagedAudioRecorder.swift').read_text()
-data = (Path('/tmp/DataItem-before-audio-trim-store.swift') if args.baseline else root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/DataItem.swift').read_text()
+source = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/AudioRecording/Sources/AudioRecording/AudioRecorder.swift').read_text()
+recorder = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/MediaRecorder/Sources/MediaRecorder/ManagedAudioRecorder.swift').read_text()
+data = (Path('/tmp/DataItem-before-audio-trim-store.swift') if args.baseline else root/'packages/MediaRecorder/Sources/MediaRecorder/DataItem.swift').read_text()
 functions = '\n'.join([block(source, 'public func temporaryMediaPath'), block(recorder, 'public func trimOpusFile')])
 methods = '\n'.join(block(recorder, marker).replace('private ', '') for marker in ['    func applyTrim(', '    private func replaceStore('])
 common = Path(__file__).with_name('Context.swift').read_text().replace('__FUNCTIONS__', functions).replace('__METHODS__', methods)

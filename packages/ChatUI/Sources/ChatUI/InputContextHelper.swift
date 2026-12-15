@@ -1,5 +1,6 @@
 import Cocoa
 import HTMLBubbles
+import ChatPermissions
 import SwiftSignalKit
 import TGUIKit
 import Postbox
@@ -351,8 +352,11 @@ public class InputContextViewController : GenericViewController<InputContextView
             return self.loomResultKind == "emoji" ? .rejected : .invokeNext
         }, with: self, for: .RightArrow, priority: .modal)
 
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self] event -> KeyHandlerResult in
             guard let self else { return .invokeNext }
+            if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) {
+                return .rejected
+            }
             if self.context.isInGlobalSearch || !self.showsLoom {
                 return .rejected
             }
@@ -508,6 +512,19 @@ public class InputContextHelper: NSObject {
 
     public func reset() {
         self.disposable.set(nil)
+    }
+
+    final func dismiss() {
+        disposable.set(nil)
+        loadMoreDisposable.set(nil)
+        guard let controller = _controller, accessoryContainerView.superview != nil else { return }
+        if controller.markAsNeedShown {
+            controller.viewWillDisappear(false)
+            controller.markAsNeedShown = false
+        }
+        accessoryContainerView.removeFromSuperview()
+        controller.viewDidDisappear(false)
+        controller.clearLoom()
     }
 
     public func context(with result:ChatPresentationInputQueryResult?, for view: NSView, relativeView: NSView, position: InputContextPosition = .above, selectIndex:Int? = nil, animated:Bool, inset: CGFloat = 0) {

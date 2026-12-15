@@ -13,7 +13,6 @@ import ColorPalette
 import TelegramContext
 import TelegramUtils
 import AVFoundation
-import TelegramMediaUtils
 import SystemPermissions
 
 public enum PresentationCallConferenceState {
@@ -398,6 +397,7 @@ public class PCallSession {
     
     private var droppedCall = false
     private var dropCallKitCallTimer: SwiftSignalKit.Timer?
+    private var incomingRingingTimer: SwiftSignalKit.Timer?
     
     private var remoteAspectRatio: Float = 0
     private var remoteBatteryLevel: CallState.RemoteBatteryLevel = .normal
@@ -529,6 +529,14 @@ public class PCallSession {
             }
         }))
         
+        if let timeout = incomingRingingTimeout(isIncomingConference: !isOutgoing && incomingConferenceSource != nil) {
+            let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
+                self?.incomingRingingTimedOut()
+            }, queue: Queue.mainQueue())
+            self.incomingRingingTimer = timer
+            timer.start()
+        }
+
         if let incomingConferenceSource = incomingConferenceSource {
             self.sessionStateDisposable.set((self.engine.data.subscribe(
                 TelegramEngine.EngineData.Item.Messages.Message(id: incomingConferenceSource)
@@ -602,7 +610,33 @@ public class PCallSession {
     public func drop(_ reason:DropCallReason, file: String = #fileID, line: Int = #line) {
         account.callSessionManager.drop(internalId: internalId, reason: reason, debugLog: .single(nil), file: file, line: line)
     }
+
+    private var isStillRinging: Bool {
+        guard let state = presentationState?.state else { return true }
+        if case .ringing = state {
+            return true
+        }
+        return false
+    }
+
+    private func incomingRingingTimedOut() {
+        incomingRingingTimer = nil
+        guard !isAcceptingIncomingConference, isStillRinging else { return }
+        sessionStateDisposable.dispose()
+        drop(.missed)
+        updateSessionState(sessionState: CallSession(
+            id: internalId,
+            stableId: conferenceStableId,
+            isOutgoing: false,
+            type: isVideo ? .video : .audio,
+            state: .terminated(id: nil, reason: .ended(.missed), options: CallTerminationOptions()),
+            isVideoPossible: true
+        ), callContextState: nil, reception: nil)
+    }
+
     private func acceptAfterAccess() {
+        incomingRingingTimer?.invalidate()
+        incomingRingingTimer = nil
         if self.incomingConferenceSource != nil {
             self.conferenceStateValue = .preparing
             self.isAcceptingIncomingConference = true
@@ -1128,6 +1162,7 @@ public class PCallSession {
     
     
     deinit {
+        incomingRingingTimer?.invalidate()
         drop(.disconnect)
         sessionStateDisposable.dispose()
         ongoingContextStateDisposable?.dispose()

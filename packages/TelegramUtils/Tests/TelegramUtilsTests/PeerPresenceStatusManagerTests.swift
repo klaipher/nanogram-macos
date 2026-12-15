@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramUtils
+@testable import PeerPresenceRefresh
 
 
 private final class FakeEnvironment: PeerPresenceStatusManagerEnvironment {

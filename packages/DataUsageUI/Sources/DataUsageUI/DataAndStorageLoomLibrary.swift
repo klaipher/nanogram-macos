@@ -1,10 +1,11 @@
 import Cocoa
-import AlertsUI
+import BasicAlerts
 import AppAnalytics
-import FilePanels
 import FoundationUtils
 import GraphCore
 import InAppSettings
+import FilePanelHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
@@ -229,7 +230,8 @@ enum DataAndStorageLoomLibrary {
             updateSettings { _ in AutomaticMediaDownloadSettings.defaultSettings }
         }
         libraries.implementAction("dataStorage.selectFolder") { _, _ in
-            selectFolderWithBookmark(for: context.window, completion: { path, bookmark in
+            FeatureFilePanelsHooks.selectFolder(for: context.window, completion: { path in
+                let bookmark = try? URL(fileURLWithPath: path, isDirectory: true).bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
                 updateSettings { $0.withUpdatedDownloadFolder(path, bookmark: bookmark) }
             })
         }

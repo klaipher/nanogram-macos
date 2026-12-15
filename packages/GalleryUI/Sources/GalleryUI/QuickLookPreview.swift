@@ -1,5 +1,4 @@
 import Cocoa
-import DocumentXPC
 import SwiftSignalKit
 import TelegramCore
 
@@ -11,10 +10,11 @@ import Localization
 import InAppSettings
 import TelegramTheme
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import ChatModeTypes
-import AlertsUI
-import LockdownMode
+import BasicAlerts
 
 
 enum FileContentKind: Equatable {
@@ -123,7 +123,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
     private var media:Media!
     private var ready:Promise<(String?,String?)> = Promise()
     private let disposable:MetaDisposable = MetaDisposable()
-    private var documentRequest: DocumentCancellation?
+    private var documentRequest: (() -> Void)?
     private var documentGeneration = UUID()
     private var generatedPreview: URL?
     
@@ -148,7 +148,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
             } else {
                 QuickLookPreview.refuseInLockdown(context: context, file: file)
             }
-        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file) || needsPreviewWarning(fileName: file.fileName, mimeType: file.mimeType), DocumentFilePreview.format(extension: ((file.fileName ?? "") as NSString).pathExtension, mimeType: file.mimeType) == nil {
+        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file) || needsPreviewWarning(fileName: file.fileName, mimeType: file.mimeType), GalleryHooks.shared.documentPreviewFormat(((file.fileName ?? "") as NSString).pathExtension, file.mimeType) == nil {
             verifyAlert_button(for: context.window, information: L.chat.fileQuickLookMalf, successHandler: { [weak self] _ in
                 self?.present(context: context, with: media, stableId: stableId, delegate)
             })
@@ -235,7 +235,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
                         let mismatch = fileContentMismatch(path: path + "." + ext, fileName: file.fileName, allowRiskyExtension: allowRiskyExtension)
                             ?? fileContentMismatch(path: path, fileName: file.fileName, allowRiskyExtension: allowRiskyExtension)
                         if let mismatch {
-                            if LockdownMode.effectiveRule(for: .riskyFiles) != .allow {
+                            if !GalleryHooks.shared.riskyFilesLockdownAllows() {
                                 QuickLookPreview.refuseInLockdown(context: context, file: file)
                             } else {
                                 verifyAlert_button(for: context.window, information: QuickLookPreview.mismatchText(mismatch, fileName: file.fileName), ok: L.alert.ok, successHandler: { [weak strongSelf] _ in
@@ -256,11 +256,11 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
             explainLockdownFileBlock(for: context.window)
             return
         }
-        if let format = DocumentFilePreview.format(extension: ext, mimeType: (self.media as? TelegramMediaFile)?.mimeType) {
+        if let format = GalleryHooks.shared.documentPreviewFormat(ext, (self.media as? TelegramMediaFile)?.mimeType) {
             resetDocumentPreview()
             let generation = documentGeneration
             let unavailable = L.unscoped.unknownError
-            documentRequest = DocumentFilePreview.prepareDocument(at: URL(fileURLWithPath: path + "." + ext), formatHint: format) { [weak self] document in
+            documentRequest = GalleryHooks.shared.prepareDocumentPreview(URL(fileURLWithPath: path + "." + ext), format) { [weak self] document in
                 let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(document?.ext ?? "txt")
                 guard (try? (document?.data ?? Data(unavailable.utf8)).write(to: preview, options: .atomic)) != nil else { return }
                 DispatchQueue.main.async { [weak self] in
@@ -286,15 +286,15 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
     }
 
     static func refuseInLockdown(context: any AccountContextProtocol, file: TelegramMediaFile) {
-        guard LockdownMode.effectiveRule(for: .riskyFiles) != .never else {
+        guard !GalleryHooks.shared.riskyFilesLockdownBlocks() else {
             explainLockdownFileBlock(for: context.window)
             return
         }
         let name = file.fileName ?? L.quickLook.preview
-        confirmLockdownCategory(for: context.window, category: .riskyFiles, title: L.quickLook.previewRiskyFileBlocked, information: L.quickLook.previewRiskyFileBlockedInfo(name), action: L.quickLook.previewShowInFinder, blockedInformation: L.lockdown.blockedRiskyFiles, useLoomCaption: true) { confirmed in
+        GalleryHooks.shared.confirmRiskyFilesLockdown(context.window, L.quickLook.previewRiskyFileBlocked, L.quickLook.previewRiskyFileBlockedInfo(name), L.quickLook.previewShowInFinder, L.lockdown.blockedRiskyFiles) { confirmed in
             if confirmed {
                 _ = (copyToDownloads(file, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
-                    if let path, LockdownMode.effectiveRule(for: .riskyFiles) != .never {
+                    if let path, !GalleryHooks.shared.riskyFilesLockdownBlocks() {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                     }
                 })
@@ -344,7 +344,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
     }
     
     deinit {
-        documentRequest?.cancel()
+        documentRequest?()
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         disposable.dispose()
         previewLease.swap(nil)?.release()
@@ -408,7 +408,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
 
     private func resetDocumentPreview() {
         documentGeneration = UUID()
-        documentRequest?.cancel()
+        documentRequest?()
         documentRequest = nil
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         generatedPreview = nil

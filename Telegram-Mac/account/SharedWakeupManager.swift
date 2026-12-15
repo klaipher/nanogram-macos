@@ -16,28 +16,6 @@ private struct AccountTasks {
     let backgroundAudio: Bool
     let activeCalls: Bool
     let userInterfaceInUse: Bool
-    
-    var isEmpty: Bool {
-        if self.stateSynchronization {
-            return false
-        }
-        if !self.importantTasks.isEmpty {
-            return false
-        }
-        if self.backgroundDownloads {
-            return false
-        }
-        if self.backgroundAudio {
-            return false
-        }
-        if self.activeCalls {
-            return false
-        }
-        if self.userInterfaceInUse {
-            return false
-        }
-        return true
-    }
 }
 
 
@@ -149,7 +127,7 @@ class SharedWakeupManager {
                 let combine = ringing
                 |> map { $0.first }
                 |> distinctUntilChanged(isEqual: { $0?.id == $1?.id })
-                |> mapToSignal { state -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool)?, NoError> in
+                |> mapToSignal { state -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool, Bool)?, NoError> in
                     guard let state = state else {
                         return .single(nil)
                     }
@@ -158,14 +136,15 @@ class SharedWakeupManager {
                     let ready = combineLatest(isUpdating, graceElapsed)
                     |> filter { IncomingCallPolicy.isRingReady(isUpdating: $0, graceElapsed: $1) }
                     |> take(1)
-                    return ready |> mapToSignal { _ -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool)?, NoError> in
-                        return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId, timeout: IncomingCallPolicy.sessionDataTimeout), hiddenChats.currentWhenLoaded)
-                        |> map { data, visibility -> (CallSessionRingingState, PCallSession.InitialData, Bool)? in
-                            return (state, data, visibility.allowsActivity(from: state.peerId))
+                    let acceptedOnThisDevice: Signal<Bool, NoError> = state.conferenceSource != nil ? currentSessionAcceptsIncomingCalls(TelegramEngine(account: account)) : .single(true)
+                    return ready |> mapToSignal { _ -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool, Bool)?, NoError> in
+                        return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId, timeout: IncomingCallPolicy.sessionDataTimeout), hiddenChats.currentWhenLoaded, acceptedOnThisDevice)
+                        |> map { data, visibility, accepted -> (CallSessionRingingState, PCallSession.InitialData, Bool, Bool)? in
+                            return (state, data, visibility.allowsActivity(from: state.peerId), accepted)
                         }
                     }
                 }
-                |> mapToSignal { value -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool), NoError> in
+                |> mapToSignal { value -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool, Bool), NoError> in
                     if let value = value {
                         return .single(value)
                     }
@@ -179,6 +158,11 @@ class SharedWakeupManager {
                     let state = data.0
                     let initialData = data.1
                     let allowedByHiddenChats = data.2
+                    let acceptedOnThisDevice = data.3
+                    
+                    if !acceptedOnThisDevice {
+                        return
+                    }
                     
                     let conferenceSourceId = (self.sharedContext.getCrossAccountGroupCall()?.call as? PresentationGroupCallImpl)?.conferenceSource
                     if conferenceSourceId == state.id {

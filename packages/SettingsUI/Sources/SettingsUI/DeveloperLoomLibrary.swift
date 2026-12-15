@@ -36,15 +36,6 @@ private final class DeveloperLoomStore {
     }
 }
 
-private func developerEngineName(_ engine: NetworkEngineKind) -> String {
-    switch engine {
-    case .mtProtoKit:
-        return "mtProtoKit"
-    case .rust:
-        return "rust"
-    }
-}
-
 private var developerIsDebugBuild: Bool {
     #if DEBUG
     return true
@@ -54,7 +45,7 @@ private var developerIsDebugBuild: Bool {
 }
 
 public enum DeveloperLoomUpdates {
-    public static var status: (() -> String)?
+    public static var status: (() -> (flavour: String, appBuild: String, revision: Int64, screenCount: Int, rejected: [String: String]))?
 }
 
 public enum DeveloperLoomTools {
@@ -74,20 +65,16 @@ enum DeveloperLoomLibrary {
         NanogramOptionsLoomLibrary.install(into: libraries, context: context)
 
         libraries.implementSource("developer.settings") { _, _, update in
-            let networkSignal = context.account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { view -> NetworkSettings in
-                return view.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self) ?? .defaultSettings
-            }
             let disposable = combineLatest(queue: .mainQueue(),
                 context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.loggingSettings, SharedDataKeys.networkEngineSettings]),
-                networkSignal,
+                context.engine.developerNetworkSettings(),
                 store.changes.get()
             ).start(next: { sharedData, networkSettings, _ in
                 let logging = sharedData.entries[SharedDataKeys.loggingSettings]?.get(LoggingSettings.self) ?? LoggingSettings.defaultSettings
                 let networkEngine = sharedData.entries[SharedDataKeys.networkEngineSettings]?.get(NetworkEngineSettings.self) ?? NetworkEngineSettings.defaultSettings
                 store.engine = networkEngine.engine
-                let inspectorAvailable = developerIsDebugBuild && DeveloperLoomTools.inspector != nil
-                let inspector = DeveloperLoomTools.inspector?().enabled ?? false
-                let inspectorInput = DeveloperLoomTools.inspector?().input ?? false
+                let inspector = DeveloperLoomTools.inspector?()
+                let updates = DeveloperLoomUpdates.status?()
                 update(.record([
                     "ready": .bool(true),
                     "logs": .bool(logging.logToFile),
@@ -98,8 +85,8 @@ enum DeveloperLoomLibrary {
                     "compactMemory": .bool(store.compactMemory),
                     "debugWebApp": .bool(FastSettings.debugWebApp),
                     "network": .bool(DeveloperNetworkSwitches(settings: networkSettings).networkFrameworkTransport),
-                    "engine": .string(developerEngineName(networkEngine.engine)),
-                    "activeEngine": .string(developerEngineName(context.account.network.engineKind)),
+                    "engine": .string(networkEngine.engine.rawValue),
+                    "activeEngine": .string(context.account.network.engineKind.rawValue),
                     "downloads": .bool(DeveloperNetworkSwitches(settings: networkSettings).downloadsV2),
                     "showPeerId": .bool(FastSettings.canViewPeerId),
                     "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
@@ -107,14 +94,19 @@ enum DeveloperLoomLibrary {
                     "newsFeed": .bool(newsFeedApiIsAvailable),
                     "debug": .bool(developerIsDebugBuild),
                     "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
-                    "loomDeveloper": .bool(DeveloperLoomTools.showsDeveloper),
                     "loomMockups": .bool(DeveloperLoomTools.openMockups != nil),
                     "loomOverrides": .bool(DeveloperLoomTools.resetOverrides != nil),
                     "loomPermissions": .bool(DeveloperLoomTools.resetPermissions != nil),
-                    "inspectorAvailable": .bool(inspectorAvailable),
-                    "inspector": .bool(inspector),
-                    "inspectorInput": .bool(inspectorInput),
-                    "loomUpdates": .string(DeveloperLoomUpdates.status?() ?? ""),
+                    "inspector": inspector.map { Value.record(["enabled": .bool($0.enabled), "input": .bool($0.input)]) } ?? .null,
+                    "loomUpdates": updates.map { status in
+                        Value.record([
+                            "flavour": .string(status.flavour),
+                            "appBuild": .string(status.appBuild),
+                            "revision": .int(Int(status.revision)),
+                            "screenCount": .int(status.screenCount),
+                            "rejected": .record(status.rejected.mapValues(Value.string)),
+                        ])
+                    } ?? .null,
                 ]))
             })
             return { disposable.dispose() }
@@ -156,17 +148,17 @@ enum DeveloperLoomLibrary {
                     FastSettings.toggleDebugWebApp()
                 }
             case "network":
-                _ = updateNetworkSettingsInteractively(postbox: context.account.postbox, network: context.account.network, { current in
+                _ = context.engine.updateDeveloperNetworkSettings { current in
                     var current = current
                     current.useNetworkFramework = on
                     return current
-                }).start()
+                }.start()
             case "downloads":
-                _ = updateNetworkSettingsInteractively(postbox: context.account.postbox, network: context.account.network, { current in
+                _ = context.engine.updateDeveloperNetworkSettings { current in
                     var current = current
                     current.useExperimentalDownload = on
                     return current
-                }).start()
+                }.start()
             case "showPeerId":
                 FastSettings.canViewPeerId = on
             case "newsSkipReadHistory":
@@ -276,7 +268,7 @@ enum DeveloperLoomLibrary {
                     previous = ValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
                 }
                 let backupStore = DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
-                store.resetDisposable.set((accountBackupData(postbox: context.account.postbox)
+                store.resetDisposable.set((context.engine.developerAccountBackupData()
                 |> mapToSignal { backupData in
                     return saveDeveloperAppResetBackup(backupData, store: backupStore, accountManager: context.sharedContext.accountManager)
                 }
@@ -295,6 +287,22 @@ enum DeveloperLoomLibrary {
         }
 
         return libraries
+    }
+}
+
+private extension TelegramEngine {
+    func developerNetworkSettings() -> Signal<NetworkSettings, NoError> {
+        account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { view in
+            view.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self) ?? .defaultSettings
+        }
+    }
+
+    func updateDeveloperNetworkSettings(_ update: @escaping (NetworkSettings) -> NetworkSettings) -> Signal<Void, NoError> {
+        updateNetworkSettingsInteractively(postbox: account.postbox, network: account.network, update)
+    }
+
+    func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> {
+        accountBackupData(postbox: account.postbox)
     }
 }
 
