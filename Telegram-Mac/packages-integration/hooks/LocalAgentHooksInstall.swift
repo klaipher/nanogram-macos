@@ -1699,7 +1699,7 @@ private func teleharnessHandOffFolders(socketPath: String) -> [URL] {
     if !socketPath.isEmpty {
         folders.append(URL(fileURLWithPath: socketPath).deletingLastPathComponent().appendingPathComponent("updates/from-telegram", isDirectory: true))
     }
-    if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: LocalAgentClient.appGroup) {
+    if let group = LocalAgentClient.appGroup.flatMap({ FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }) {
         folders.append(group.appendingPathComponent("teleharness-updates", isDirectory: true))
     }
     return folders
