@@ -103,8 +103,9 @@ public final class OnDeviceTranslation {
         if OnDeviceTranslation.baseLanguage(source) == OnDeviceTranslation.baseLanguage(target) {
             return .single(nil)
         }
-        let keys = Array(texts.keys)
-        let values = keys.map { texts[$0]! }
+        let entries = Array(texts)
+        let keys = entries.map { $0.key }
+        let values = entries.map { $0.value }
         return Signal { subscriber in
             let task = Task {
                 var result: [AnyHashable: String]?

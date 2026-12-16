@@ -2,17 +2,22 @@ import AppKit
 import Metal
 import QuartzCore
 
+func need<T>(_ value: T?, _ what: String) -> T {
+    guard let value else { fatalError("missing: " + what) }
+    return value
+}
+
 let scale: CGFloat = 2
 let viewport = CGSize(width: 800, height: 1000)
-let device = MTLCreateSystemDefaultDevice()!
-let queue = device.makeCommandQueue()!
+let device = need(MTLCreateSystemDefaultDevice(), "Metal device")
+let queue = need(device.makeCommandQueue(), "command queue")
 let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(viewport.width * scale), height: Int(viewport.height * scale), mipmapped: false)
 descriptor.usage = [.renderTarget, .shaderRead]
 descriptor.storageMode = .shared
-let texture = device.makeTexture(descriptor: descriptor)!
+let texture = need(device.makeTexture(descriptor: descriptor), "texture")
 
 func patternImage(side: Int) -> CGImage {
-    let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    let context = need(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), "bitmap context")
     context.setStrokeColor(NSColor.black.cgColor)
     context.setLineWidth(3)
     var seed: UInt64 = 7
@@ -23,7 +28,7 @@ func patternImage(side: Int) -> CGImage {
         let r = CGFloat(10 + (seed >> 40) % 30)
         context.strokeEllipse(in: CGRect(x: x, y: y, width: r, height: r))
     }
-    return context.makeImage()!
+    return need(context.makeImage(), "pattern image")
 }
 
 final class Scene {
@@ -102,7 +107,7 @@ func run(_ variant: String, frames: Int) -> (ms: Double, pixels: [UInt8]) {
         renderer.addUpdate(renderer.bounds)
         renderer.render()
         renderer.endFrame()
-        let fence = queue.makeCommandBuffer()!
+        let fence = need(queue.makeCommandBuffer(), "command buffer")
         fence.commit()
         fence.waitUntilCompleted()
         if frame >= 20 {
@@ -118,7 +123,7 @@ func run(_ variant: String, frames: Int) -> (ms: Double, pixels: [UInt8]) {
     renderer.addUpdate(renderer.bounds)
     renderer.render()
     renderer.endFrame()
-    let fence = queue.makeCommandBuffer()!
+    let fence = need(queue.makeCommandBuffer(), "command buffer")
     fence.commit()
     fence.waitUntilCompleted()
     let pixels = readPixels()
@@ -139,10 +144,10 @@ for round in 0 ..< 3 {
     }
 }
 for variant in ["filter", "rasterized", "plain"] {
-    print(String(format: "WallpaperBlend %@: median %.3f ms/frame (%dx%d, 2x)", variant, results[variant]!.ms, texture.width, texture.height))
+    print(String(format: "WallpaperBlend %@: median %.3f ms/frame (%dx%d, 2x)", variant, need(results[variant], variant).ms, texture.width, texture.height))
 }
-let a = results["filter"]!.pixels
-let b = results["rasterized"]!.pixels
+let a = need(results["filter"], "filter").pixels
+let b = need(results["rasterized"], "rasterized").pixels
 var worst = 0
 var differing = 0
 for i in 0 ..< a.count {
@@ -152,7 +157,7 @@ for i in 0 ..< a.count {
         differing += 1
     }
 }
-let c = results["plain"]!.pixels
+let c = need(results["plain"], "plain").pixels
 var filterEffect = 0
 for i in 0 ..< a.count where abs(Int(a[i]) - Int(c[i])) > 1 {
     filterEffect += 1

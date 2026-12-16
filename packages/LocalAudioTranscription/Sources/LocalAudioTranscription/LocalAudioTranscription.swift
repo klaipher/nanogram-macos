@@ -56,7 +56,9 @@ public final class LocalAudioTranscription: @unchecked Sendable {
         let chunkSamples = 960 * 8
         var chunk = [Int16](repeating: 0, count: chunkSamples)
         while true {
-            let read = chunk.withUnsafeMutableBytes { reader.read($0.baseAddress!, bufSize: Int32(chunkSamples)) }
+            let read = chunk.withUnsafeMutableBytes { buffer in
+                buffer.baseAddress.map { reader.read($0, bufSize: Int32(chunkSamples)) } ?? 0
+            }
             if read <= 0 || read > chunkSamples {
                 break
             }

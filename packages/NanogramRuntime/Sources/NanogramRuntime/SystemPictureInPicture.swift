@@ -44,7 +44,10 @@ public final class SystemPictureInPicture: NSObject {
 
     @available(macOS 12.0, *)
     public var controller: AVPictureInPictureController {
-        return self.anyController as! AVPictureInPictureController
+        guard let controller = self.anyController as? AVPictureInPictureController else {
+            fatalError("SystemPictureInPicture controller is missing or has an unexpected type")
+        }
+        return controller
     }
 
     @available(macOS 12.0, *)

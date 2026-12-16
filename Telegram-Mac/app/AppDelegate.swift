@@ -434,7 +434,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             mirrorEnglishCatalog(into: containerUrl)
         }
 
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: PasscodeKeychainScope.channelScope(prefix: ApiEnvironment.prefix, isAppStoreEdition: isAppStoreEdition)), privateAccessGroup: { ApiEnvironment.group })
+        do {
+            try PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: PasscodeKeychainScope.channelScope(prefix: ApiEnvironment.prefix, isAppStoreEdition: isAppStoreEdition)), privateAccessGroup: { ApiEnvironment.group })
+        } catch {
+            fatalError("Passcode environment configuration failed: \(error)")
+        }
         
         TempBox.initializeShared(basePath: self.containerUrl, processType: "app", launchSpecificId: arc4random64())
         

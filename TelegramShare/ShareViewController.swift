@@ -65,7 +65,11 @@ class ShareViewController: NSViewController {
         System.updateScaleFactor(NSScreen.main?.backingScaleFactor ?? 1)
         
 
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: PasscodeKeychainScope.channelScope(prefix: ApiEnvironment.prefix, isAppStoreEdition: isAppStoreEdition)))
+        do {
+            try PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .appExtension, keychainScope: PasscodeKeychainScope.channelScope(prefix: ApiEnvironment.prefix, isAppStoreEdition: isAppStoreEdition)))
+        } catch {
+            fatalError("Passcode environment configuration failed: \(error)")
+        }
         configureDatabaseDeviceKey()
         initializeAccountManagement()
 

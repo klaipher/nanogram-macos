@@ -6,6 +6,11 @@ import QuartzCore
 let width = 1280, height = 720, fps = 25, seconds = 60
 func targetKbps(_ t: Double) -> Int { t < 20 ? 1000 : (t < 40 ? 300 : 800) }
 
+func need<T>(_ value: T?, _ what: String) -> T {
+    guard let value else { fatalError("missing: " + what) }
+    return value
+}
+
 final class Stats { var bytes: [Int] = Array(repeating: 0, count: 60); var latencies: [Double] = []; var keyframes = 0; let lock = NSLock() }
 
 func run(name: String, realTime: Bool, lowLatency: Bool) {
@@ -31,23 +36,24 @@ func run(name: String, realTime: Bool, lowLatency: Bool) {
     for frame in 0 ..< fps * seconds {
         let t = Double(frame) / Double(fps)
         if targetKbps(t) != current { current = targetKbps(t); setRate(current) }
-        var pb: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, pool!, &pb)
-        CVPixelBufferLockBaseAddress(pb!, [])
-        let y = CVPixelBufferGetBaseAddressOfPlane(pb!, 0)!.assumingMemoryBound(to: UInt8.self)
-        let bpr = CVPixelBufferGetBytesPerRowOfPlane(pb!, 0)
+        var created: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, need(pool, "pixel buffer pool"), &created)
+        let pb = need(created, "pixel buffer")
+        CVPixelBufferLockBaseAddress(pb, [])
+        let y = need(CVPixelBufferGetBaseAddressOfPlane(pb, 0), "Y plane").assumingMemoryBound(to: UInt8.self)
+        let bpr = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
         for row in 0 ..< height {
             let p = y.advanced(by: row * bpr)
             for col in stride(from: 0, to: width, by: 1) {
                 p[col] = UInt8(truncatingIfNeeded: (col + frame * 4) ^ (row + frame * 2)) &+ (row % 64 == 0 ? UInt8.random(in: 0...255, using: &rng) : 0)
             }
         }
-        let uv = CVPixelBufferGetBaseAddressOfPlane(pb!, 1)!.assumingMemoryBound(to: UInt8.self)
-        memset(uv, 128, CVPixelBufferGetBytesPerRowOfPlane(pb!, 1) * height / 2)
-        CVPixelBufferUnlockBaseAddress(pb!, [])
+        let uv = need(CVPixelBufferGetBaseAddressOfPlane(pb, 1), "UV plane").assumingMemoryBound(to: UInt8.self)
+        memset(uv, 128, CVPixelBufferGetBytesPerRowOfPlane(pb, 1) * height / 2)
+        CVPixelBufferUnlockBaseAddress(pb, [])
         let submit = CACurrentMediaTime()
         let second = Int(t)
-        VTCompressionSessionEncodeFrame(s, imageBuffer: pb!, presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)), duration: CMTime(value: 1, timescale: CMTimeScale(fps)), frameProperties: nil, infoFlagsOut: nil, outputHandler: { status, _, sample in
+        VTCompressionSessionEncodeFrame(s, imageBuffer: pb, presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)), duration: CMTime(value: 1, timescale: CMTimeScale(fps)), frameProperties: nil, infoFlagsOut: nil, outputHandler: { status, _, sample in
             guard let sample else { return }
             let size = CMSampleBufferGetTotalSampleSize(sample)
             let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
@@ -61,7 +67,7 @@ func run(name: String, realTime: Bool, lowLatency: Bool) {
     let ratios = (0 ..< seconds).map { Double(stats.bytes[$0] * 8) / Double(targetKbps(Double($0)) * 1000) }
     let afterDrop = ratios[20 ..< 40]
     let lat = stats.latencies.sorted()
-    print(String(format: "%@: worst 1 s window after the drop %.2fx target, mean %.2fx; seconds >1.1x after drop: %d; whole run mean %.2fx; encode latency p50 %.1f ms p95 %.1f ms; keyframes %d", name, afterDrop.max()!, afterDrop.reduce(0, +) / 20, afterDrop.filter { $0 > 1.1 }.count, ratios.reduce(0, +) / Double(seconds), lat[lat.count / 2] * 1000, lat[lat.count * 95 / 100] * 1000, stats.keyframes))
+    print(String(format: "%@: worst 1 s window after the drop %.2fx target, mean %.2fx; seconds >1.1x after drop: %d; whole run mean %.2fx; encode latency p50 %.1f ms p95 %.1f ms; keyframes %d", name, afterDrop.max() ?? 0, afterDrop.reduce(0, +) / 20, afterDrop.filter { $0 > 1.1 }.count, ratios.reduce(0, +) / Double(seconds), lat[lat.count / 2] * 1000, lat[lat.count * 95 / 100] * 1000, stats.keyframes))
     print("  per-second ratios 18-26 s:", ratios[18...26].map { String(format: "%.2f", $0) }.joined(separator: " "))
 }
 run(name: "today (RealTime=false)", realTime: false, lowLatency: false)

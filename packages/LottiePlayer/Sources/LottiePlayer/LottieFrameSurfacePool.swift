@@ -113,9 +113,10 @@ public final class LottieFrameSurfacePool {
         var list = self.slots[size] ?? []
         var candidate: Slot?
         for slot in list where slot.leases == 0 && now - slot.releasedAt >= LottieFrameSurfacePool.reuseDelay && !slot.surface.isInUse {
-            if candidate == nil || slot.releasedAt < candidate!.releasedAt {
-                candidate = slot
+            if let best = candidate, best.releasedAt <= slot.releasedAt {
+                continue
             }
+            candidate = slot
         }
         if candidate == nil {
             let properties: [IOSurfacePropertyKey: Any] = [
@@ -137,7 +138,9 @@ public final class LottieFrameSurfacePool {
             candidate = slot
         }
         self.slots[size] = list
-        let slot = candidate!
+        guard let slot = candidate else {
+            return nil
+        }
         slot.leases += 1
         return LottieFrameSurface(slot: slot, pool: self)
     }

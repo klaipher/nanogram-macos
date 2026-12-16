@@ -390,7 +390,10 @@ private final class RenderFpsLoops {
                 installed = loop
                 return value
             }
-            current = installed!
+            guard let installed else {
+                return
+            }
+            current = installed
         }
         current.add(token, callback: callback)
     }

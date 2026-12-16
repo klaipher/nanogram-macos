@@ -273,9 +273,11 @@ public enum EditVideoRenderer {
 
     private static let kernel: CIColorKernel? = CIColorKernel(source: source)
 
-    public static let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, .outputColorSpace: CGColorSpace(name: CGColorSpace.itur_709)!])
+    public static let context = CIContext(options: [.workingColorSpace: sRGBColorSpace, .outputColorSpace: CGColorSpace(name: CGColorSpace.itur_709) ?? sRGBColorSpace])
 
-    private static let stillColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let sRGBColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+    private static let stillColorSpace = sRGBColorSpace
 
     public static func stillImage(_ image: CIImage, from rect: CGRect) -> CGImage? {
         return context.createCGImage(image, from: rect, format: .RGBA8, colorSpace: stillColorSpace)
