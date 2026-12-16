@@ -31,6 +31,7 @@ enum SettingsSearchableItemIcon {
     case faq
     case sendReport
     case debugSettings
+    case nanogramFeatures
 }
 
 
@@ -673,6 +674,15 @@ func settingsSearchableItems<Context: AccountContextProtocol>(context: Context, 
                 })
             })
             allItems.append(faq)
+
+            if DeveloperHooks.isInstalled && DeveloperHooks.shared.nanogramFeatureSections != nil {
+                let nanogramFeatures = SettingsSearchableItem<Context>(id: .nanogramFeatures(0), title: "Nanogram Features", alternate: ["Features", "News", "News switch", "Switches", "Experiments", "Bot widgets"], icon: .nanogramFeatures, breadcrumbs: [], present: { context, _, present in //TODOLANG
+                    if let controller = LoomScreens.controller("settings.nanogramfeatures", context: context) {
+                        present(.push, controller)
+                    }
+                })
+                allItems.append(nanogramFeatures)
+            }
 
             if DeveloperHooks.isInstalled && !context.isSupport {
                 let sendReport = SettingsSearchableItem<Context>(id: .sendReport(0), title: "Send Report", alternate: ["Logs", "Diagnostics", "Debug report", "Crash report", "Bug report"], icon: .sendReport, breadcrumbs: [], present: { context, _, _ in //TODOLANG

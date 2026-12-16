@@ -828,12 +828,10 @@ open class LoomScreenController: ViewController {
         #endif
     }
 
-    private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
-    private static var exportedDefaults = Set<String>()
+    private static let exportQueue = DispatchQueue(label: "loom.screen.export-prefetch", qos: .utility)
 
     private static func exportDefaultOffMain(id: String, source: LoomScreenSource, resolver: LoomScreenResolver) {
-        guard exportedDefaults.insert(id).inserted else { return }
-        exportQueue.async {
+        LoomDefaultExportGate.shared.exportOnce(id: id) {
             if let text = source.bundledSource {
                 resolver.exportDefault(id: id, source: text)
             }

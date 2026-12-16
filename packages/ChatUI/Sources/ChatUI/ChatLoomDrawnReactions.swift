@@ -1,4 +1,5 @@
 import AppKit
+import ColorPalette
 import InlineStickerLayer
 import InputView
 import LoomCore
@@ -22,14 +23,15 @@ enum ChatLoomDrawnReactions {
         context.fillEllipse(in: CGRect(x: -13, y: -1, width: 22, height: 22))
     }, scale: 2)
 
-    private static var starIcon: (source: ObjectIdentifier, image: CGImage)?
+    private static var starIcon: (scale: CGFloat, filter: ContentFilter, image: CGImage)?
     private static var tagImages: (source: ObjectIdentifier, images: [String: CGImage])?
 
     private static func starImage() -> CGImage {
-        let icon = TelegramThemeHooks.shared.image(.iconStarCurrency)
-        if let cached = starIcon, cached.source == ObjectIdentifier(icon) { return cached.image }
-        let image = icon.precomposed()
-        starIcon = (ObjectIdentifier(icon), image)
+        let scale = System.backingScale
+        let filter = theme.contentFilter
+        if let cached = starIcon, cached.scale == scale, cached.filter == filter { return cached.image }
+        let image = TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed()
+        starIcon = (scale, filter, image)
         return image
     }
 

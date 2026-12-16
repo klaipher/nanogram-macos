@@ -348,7 +348,7 @@ private func feedPlayback(_ playback: GIFPlaybackState, layer: AVSampleBufferDis
         switch source.takeFrame(loop: false) {
         case let .value(frame):
             playback.consumed = true
-            if let sampleBuffer = isolatedMediaTrackFrame(frame, filterFrames: source.filterFrames)?.sampleBuffer {
+            if let sampleBuffer = isolatedMediaTrackFrame(frame, filterFrames: source.filterFrames, formats: source.formats)?.sampleBuffer {
                 layer.enqueue(sampleBuffer)
             }
         case .waiting:

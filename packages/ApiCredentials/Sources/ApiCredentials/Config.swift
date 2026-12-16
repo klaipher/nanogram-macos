@@ -18,13 +18,22 @@ public final class ApiEnvironment {
     
     
     public static var containerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)?.appendingPathComponent(prefix)
-        if let containerUrl = containerUrl {
-            try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
-            return containerUrl
+        // The group container lookup is an XPC round trip to containermanagerd; the group id is constant for the process, so resolve it once.
+        // A nil result (container not available yet) is not cached, so a later call still retries.
+        if let cached = containerCache.value(compute: { resolveContainerURL() }) {
+            if !FileManager.default.fileExists(atPath: cached.path) {
+                try? FileManager.default.createDirectory(at: cached, withIntermediateDirectories: true, attributes: nil)
+            }
+            return cached
         }
         return nil
+    }
+
+    private static let containerCache = ApiMemoizedValue<URL>()
+    private static let legacyContainerCache = ApiMemoizedValue<URL>()
+
+    private static func resolveContainerURL() -> URL? {
+        return legacyContainerURL?.appendingPathComponent(prefix)
     }
     
     public static func migrate() {
@@ -47,9 +56,9 @@ public final class ApiEnvironment {
     }
     
     public static var legacyContainerURL: URL? {
-        let appGroupName = ApiEnvironment.group
-        let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-        return containerUrl
+        return legacyContainerCache.value(compute: {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ApiEnvironment.group)
+        })
     }
     
     public static var group: String {

@@ -31,6 +31,11 @@ enum LoomEditorTools {
         LoomDemoBrowser.install()
         LoomEditorPermissions.install()
         #if DEBUG
+        loadBaselineIfNeeded()
+        #endif
+    }
+
+    private static let baselineRequest: Void = {
         bundledSourcesQueue.async {
             let empty = bundledSources.isEmpty
             DispatchQueue.main.async {
@@ -39,11 +44,10 @@ enum LoomEditorTools {
                 }
             }
         }
-        #else
-        if bundledSources.isEmpty {
-            loomBaselineSources()?.cached { catalog in baseline = catalog }
-        }
-        #endif
+    }()
+
+    private static func loadBaselineIfNeeded() {
+        baselineRequest
     }
 
     static var imageNames: [String] {
@@ -68,6 +72,7 @@ enum LoomEditorTools {
     }
 
     static var screenSources: [String: URL] {
+        loadBaselineIfNeeded()
         guard bundledSources.isEmpty else {
             #if DEBUG
             if let registry = LoomLiveRegistry.shared {
@@ -80,6 +85,7 @@ enum LoomEditorTools {
     }
 
     private static var screenNotes: [String: String] {
+        loadBaselineIfNeeded()
         guard let baseline else { return [:] }
         let updated = Set(LoomUpdater.shared?.store.servedScreens ?? [])
         var notes: [String: String] = [:]

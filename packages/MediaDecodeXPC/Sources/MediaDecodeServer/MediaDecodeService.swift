@@ -35,7 +35,7 @@ public final class MediaDecodeService: NSObject, NSXPCListenerDelegate {
         connection.invalidationHandler = { [weak self, weak session] in
             session?.invalidate()
             guard let self else { return }
-            self.lock.lock(); self.connections.removeValue(forKey: key); self.lock.unlock()
+            self.lock.lock(); _ = self.connections.removeValue(forKey: key); self.lock.unlock()
         }
         connection.interruptionHandler = { [weak session] in session?.invalidate() }
         connection.resume()
@@ -209,7 +209,7 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
 
     private static let audioBudget = MediaDecodeSurfaceBudget(maximumBytes: 128 * 1024 * 1024, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
     private static let surfaceBudget = MediaDecodeSurfaceBudget(maximumBytes: 432 * 1024 * 1024, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 * 1024 * 1024, residentBytes: { Int(clamping: MDDecoderResidentBytes()) })
-    private static let streamBudget = MediaDecodeStreamBudget(maximum: MediaDecodeLimits.maximumStreams, reservedForAudio: MediaDecodeLimits.audioReservedStreams)
+    private static let streamBudget = MediaDecodeStreamBudget(maximum: MediaDecodeLimits.maximumStreams, reservedForAudio: MediaDecodeLimits.audioReservedStreams, didChange: { MediaDecodeIdleTrim.shared.streamCountChanged($0) })
     private static let thumbnailAdmission = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "org.telegram.MediaDecode.thumbnails", qos: .userInitiated, attributes: .concurrent, autoreleaseFrequency: .workItem), maximumPending: 8)
     private static let firstFrameAdmission = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "org.telegram.MediaDecode.first-frame", qos: .userInitiated, attributes: .concurrent, autoreleaseFrequency: .workItem), maximumPending: 64, maximumConcurrent: 8, didFinish: { if surfaceBudget.reservedBytes == 0 { MDDecoderReclaimMemory() } })
     private let lock = NSLock()

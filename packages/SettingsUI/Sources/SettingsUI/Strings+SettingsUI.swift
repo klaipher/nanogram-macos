@@ -287,8 +287,6 @@ enum L {
         static var settingsNewsSkipReadHistory: String { Localization.translate(key: "Developer.Settings.NewsSkipReadHistory", hash: 0xb2c0fc2aeaab9561) }
         static var settingsOpenLogs: String { Localization.translate(key: "Developer.Settings.OpenLogs", hash: 0x3d25c3573d7f12c0) }
         static var settingsResetApp: String { Localization.translate(key: "Developer.Settings.ResetApp", hash: 0xe84b961a4065eba4) }
-        static var settingsSandboxCallAudio: String { Localization.translate(key: "Developer.Settings.SandboxCallAudio", hash: 0x113ee69f6919c82d) }
-        static var settingsSandboxCallVideo: String { Localization.translate(key: "Developer.Settings.SandboxCallVideo", hash: 0x16d4aee3755f289f) }
         static var settingsShowPeerId: String { Localization.translate(key: "Developer.Settings.ShowPeerId", hash: 0xf54960ed14c2a915) }
         static var settingsTitle: String { Localization.translate(key: "Developer.Settings.Title", hash: 0x2c59091e506d2273) }
         static var viewControllerResetApp: String { Localization.translate(key: "Developer.ViewController.ResetApp", hash: 0xa50e6cb64540aabd) }
@@ -722,6 +720,19 @@ enum L {
 
     enum nanogram {
         static var aboutDescription: String { Localization.translate(key: "Nanogram.About.Description", hash: 0x8cd7dcadf7a8e30e) }
+        static var featuresAddonsAssistantFooter: String { Localization.translate(key: "Nanogram.Features.Addons.AssistantFooter", hash: 0x4f91b9a83c3317c6) }
+        static var featuresBotWidgetsFooter: String { Localization.translate(key: "Nanogram.Features.BotWidgetsFooter", hash: 0xdedb5439396df39f) }
+        static var featuresCallsAudioFooter: String { Localization.translate(key: "Nanogram.Features.Calls.AudioFooter", hash: 0x942d38999744c8e0) }
+        static var featuresCallsVideoFooter: String { Localization.translate(key: "Nanogram.Features.Calls.VideoFooter", hash: 0x85f586c57d7bc47b) }
+        static var featuresChatCenteredHeaderFooter: String { Localization.translate(key: "Nanogram.Features.Chat.CenteredHeaderFooter", hash: 0x6882a530bfc10eba) }
+        static var featuresLinksConfirmTelegramFooter: String { Localization.translate(key: "Nanogram.Features.Links.ConfirmTelegramFooter", hash: 0xb9f87e22f7924cce) }
+        static var featuresLinksStripTrackingFooter: String { Localization.translate(key: "Nanogram.Features.Links.StripTrackingFooter", hash: 0x839ea40c5594266b) }
+        static var featuresMediaPictureInPictureFooter: String { Localization.translate(key: "Nanogram.Features.Media.PictureInPictureFooter", hash: 0x7628c247d36b978b) }
+        static var featuresNewsFooter: String { Localization.translate(key: "Nanogram.Features.NewsFooter", hash: 0x9b6b63a0344b8ab1) }
+        static var featuresSearchOperatorsFooter: String { Localization.translate(key: "Nanogram.Features.Search.OperatorsFooter", hash: 0xa26e39066ef6dd33) }
+        static var featuresTranslationOnDeviceFooter: String { Localization.translate(key: "Nanogram.Features.Translation.OnDeviceFooter", hash: 0xc31661236c4c65d9) }
+        static var featuresVoiceEnhanceFooter: String { Localization.translate(key: "Nanogram.Features.Voice.EnhanceFooter", hash: 0x334a3f73fb8196e4) }
+        static var featuresVoiceTranscribeOnServerFooter: String { Localization.translate(key: "Nanogram.Features.Voice.TranscribeOnServerFooter", hash: 0x93ec83f2c9185e77) }
         static var launchAtLoginApprovalHint: String { Localization.translate(key: "Nanogram.LaunchAtLogin.ApprovalHint", hash: 0x828a5a6b063e3d03) }
         static var launchAtLoginSubtitle: String { Localization.translate(key: "Nanogram.LaunchAtLogin.Subtitle", hash: 0xf3ba85ceff3971f0) }
         static var launchAtLoginTitle: String { Localization.translate(key: "Nanogram.LaunchAtLogin.Title", hash: 0x5dc7218859fb13c7) }

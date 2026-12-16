@@ -269,26 +269,10 @@ private func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette
     #endif
 }
 #if !SHARE
-private let builtinBackgroundLock = NSLock()
-// The builtin wallpaper depends only on isDark (the dark variant is a palette-independent black overlay),
-// so render it at most once per variant instead of re-parsing the SVG on every thumbnail/fallback call.
-private final class WeakBuiltinBackground {
-    weak var image: NSImage?
-    init(_ image: NSImage) {
-        self.image = image
-    }
-}
-private var builtinBackgroundCache: [Bool: WeakBuiltinBackground] = [:]
-private var builtinBackgroundHeld: [Bool: NSImage] = [:]
-private var builtinBackgroundReleased: Set<Bool> = []
+private let builtinBackgroundStore = BuiltinBackgroundStore()
 
 func purgeBuiltinBackgroundCache() {
-    builtinBackgroundLock.lock()
-    let released = builtinBackgroundHeld
-    builtinBackgroundReleased.formUnion(released.keys)
-    builtinBackgroundHeld.removeAll()
-    builtinBackgroundLock.unlock()
-    _ = released
+    builtinBackgroundStore.releaseHeld()
 }
 
 public func releaseUnusedBuiltinBackground() {
@@ -297,14 +281,21 @@ public func releaseUnusedBuiltinBackground() {
 
 public func restoreReleasedBuiltinBackground() {
     let isDark = theme.colors.isDark
-    builtinBackgroundLock.lock()
-    let released = builtinBackgroundReleased.contains(isDark)
-    builtinBackgroundReleased.removeAll()
-    builtinBackgroundLock.unlock()
-    guard released else {
+    guard builtinBackgroundStore.takeReleased(isDark: isDark) else {
         return
     }
     DispatchQueue.global(qos: .utility).async {
+        _ = builtinBackgound(isDark: isDark, fallback: nil)
+    }
+}
+
+/// Call where the saved theme is applied, with that theme's variant. The main thread may wait on this render
+/// (first chat list paint), so it runs at `.userInitiated`.
+public func prewarmBuiltinBackground(isDark: Bool) {
+    guard builtinBackgroundStore.needsRender(isDark: isDark) else {
+        return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
         _ = builtinBackgound(isDark: isDark, fallback: nil)
     }
 }
@@ -314,43 +305,41 @@ private func builtinBackgound(_ palette: ColorPalette) -> NSImage {
 }
 
 private func builtinBackgound(isDark: Bool, fallback: NSColor?) -> NSImage {
-    builtinBackgroundLock.lock()
-    if let cached = builtinBackgroundCache[isDark]?.image {
-        builtinBackgroundHeld[isDark] = cached
-        builtinBackgroundReleased.remove(isDark)
-        builtinBackgroundLock.unlock()
-        return cached
-    }
-    builtinBackgroundLock.unlock()
-    let data = try? Data(contentsOf: Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil)!)
-    if let data = data {
-        var image = drawSvgImageNano(TGGUnzipData(data, 8 * 1024 * 1024)!, NSMakeSize(400, 800), nil)!
-
-        let intense = CGFloat(0.5)
-        if isDark {
-            image = generateImage(image.size, contextGenerator: { size, ctx in
-                ctx.clear(size.bounds)
-                ctx.setFillColor(NSColor.black.cgColor)
-                ctx.fill(size.bounds)
-                ctx.clip(to: size.bounds, mask: image._cgImage!)
-                
-                ctx.clear(size.bounds)
-                ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
-                ctx.fill(size.bounds)
-            })!._NSImage
-        }
-        builtinBackgroundLock.lock()
-        builtinBackgroundCache[isDark] = WeakBuiltinBackground(image)
-        builtinBackgroundHeld[isDark] = image
-        builtinBackgroundReleased.remove(isDark)
-        builtinBackgroundLock.unlock()
+    if let image = builtinBackgroundStore.image(isDark: isDark, render: { renderBuiltinBackground(isDark: isDark) }) {
         return image
-    } else {
-        return generateImage(NSMakeSize(400, 800), contextGenerator: { size, ctx in
-            ctx.clear(size.bounds)
-            ctx.setFillColor((fallback ?? .clear).cgColor)
-        })!._NSImage
     }
+    let empty = generateImage(NSMakeSize(400, 800), contextGenerator: { size, ctx in
+        ctx.clear(size.bounds)
+        ctx.setFillColor((fallback ?? .clear).cgColor)
+    })
+    return empty?._NSImage ?? NSImage(size: NSMakeSize(400, 800))
+}
+
+private func renderBuiltinBackground(isDark: Bool) -> NSImage? {
+    guard let url = Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil), let data = try? Data(contentsOf: url), let unzipped = TGGUnzipData(data, 8 * 1024 * 1024), var image = drawSvgImageNano(unzipped, NSMakeSize(400, 800), nil) else {
+        return nil
+    }
+    let intense = CGFloat(0.5)
+    if isDark {
+        let source = image
+        guard let sourceMask = source._cgImage else {
+            return nil
+        }
+        guard let darkened = generateImage(source.size, contextGenerator: { size, ctx in
+            ctx.clear(size.bounds)
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fill(size.bounds)
+            ctx.clip(to: size.bounds, mask: sourceMask)
+
+            ctx.clear(size.bounds)
+            ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
+            ctx.fill(size.bounds)
+        }) else {
+            return nil
+        }
+        image = darkened._NSImage
+    }
+    return image
 }
 #endif
 open class TelegramPresentationTheme : PresentationTheme {

@@ -34,6 +34,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
     private(set) var videoRotationAngle: Double = 0
 
     private let filterFrames: ContentFilterVideoFrames?
+    private let formats = VideoFormatDescriptionCache()
 
     init(queue: Queue, isVideo: Bool, startAt: Double, appliesContentFilter: Bool = true, updated: @escaping () -> Void, open: @escaping (@escaping (Result<IsolatedMediaReaderStream, MediaDecodeError>) -> Void) -> Void) {
         self.filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
@@ -138,7 +139,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
                 case let .success(output?):
                     let sample: CMSampleBuffer?
                     switch output {
-                    case let .video(frame): sample = self.isVideo ? isolatedMediaTrackFrame(frame, filterFrames: self.filterFrames)?.sampleBuffer : nil
+                    case let .video(frame): sample = self.isVideo ? isolatedMediaTrackFrame(frame, filterFrames: self.filterFrames, formats: self.formats)?.sampleBuffer : nil
                     case let .audio(frame): sample = self.isVideo ? nil : isolatedMediaAudioTrackFrame(frame, reset: false)?.sampleBuffer
                     }
                     if let sample { completion(.success(sample)) }

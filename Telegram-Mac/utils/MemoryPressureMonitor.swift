@@ -11,6 +11,7 @@ import ImageDecodeXPC
 import StoriesUI
 import GalleryUI
 import AIAssistantUI
+import ChatUI
 
 public final class MemoryPressureMonitor {
     private let source: DispatchSourceMemoryPressure
@@ -36,7 +37,7 @@ public final class MemoryPressureMonitor {
         return NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) })
     }
 
-    public init(isActive: @escaping () -> Bool = { NSApp.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 3 * 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
+    public init(isActive: @escaping () -> Bool = { NSApp.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
         self.isActive = isActive
         self.isOnScreen = isOnScreen
         self.inactiveTrimDelay = inactiveTrimDelay
@@ -158,6 +159,7 @@ public final class MemoryPressureMonitor {
     private func releaseUnused() {
         let images = ScopedImageCache.removeUnusedFromAll()
         releaseUnusedBuiltinBackground()
+        releaseSharedEmoticonPresentation()
         UniqueGiftPatternGlyphs.shared.removeAll()
         ModelPreviewStore.shared.purge()
         AIAssistantChats.releaseUnused()

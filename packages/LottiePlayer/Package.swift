@@ -24,5 +24,6 @@ let package = Package(
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
             ],
             path: "Sources/LottiePlayer"),
+        .testTarget(name: "LottiePlayerTests", dependencies: ["LottiePlayer"], path: "Tests/LottiePlayerTests"),
     ]
 )

@@ -56,6 +56,13 @@ final class MediaDecodeGeometryTests: XCTestCase {
         XCTAssertEqual(stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }.max(), 0)
     }
 
+    func testSourceImageAcceptsAnAlphaPlanarBufferForTheThumbnailPath() throws {
+        var buffer: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 64, 48, MediaDecodePixels.alphaPlanarFormat, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer), kCVReturnSuccess)
+        let image = try XCTUnwrap(MediaDecodeImages.sourceImage(try XCTUnwrap(buffer)))
+        XCTAssertEqual(image.extent.size, CGSize(width: 64, height: 48))
+    }
+
     func testInvalidTransformIsRejected() {
         XCTAssertNil(info([0, 0, 0, 0, 0, 0]))
         XCTAssertNil(info([.infinity, 0, 0, 1, 0, 0]))

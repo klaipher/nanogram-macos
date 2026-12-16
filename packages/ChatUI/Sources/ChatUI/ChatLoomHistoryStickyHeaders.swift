@@ -165,6 +165,44 @@ struct ChatLoomStickyHeaderLayout: Equatable {
     }
 }
 
+/// What the mutation block of `ChatLoomHistoryStickyHeaders.layout` reads from a layout pass, minus `naturalY` (refreshed separately).
+/// Two equal signatures mean the mounted views already show exactly this state, so the block can be skipped.
+struct ChatLoomStickyHeaderSignature: Equatable {
+    struct Entry: Equatable {
+        let primary: Bool
+        let id: AnyHashable
+        let item: ObjectIdentifier
+        let y: CGFloat
+        let height: CGFloat
+        let partner: AnyHashable?
+        let revision: Int?
+        let visibleOnTop: Bool
+    }
+
+    let width: CGFloat
+    let flashing: Bool
+    let followsRows: Bool
+    let entries: [Entry]
+}
+
+/// Decides whether a layout pass may skip the per-header mutation loop. Anything that changes mounted views outside `layout`
+/// (end of the flash, glide animations, width, classes, inset) must `invalidate()`, so the next pass runs the loop again.
+struct ChatLoomStickyHeaderSkipGate {
+    private var last: ChatLoomStickyHeaderSignature?
+
+    /// True when the mounted views already show `signature`. A glide path animates per step and its animations must be
+    /// removed by the first pass after it, so a glide pass never skips and leaves nothing to match.
+    mutating func canSkip(_ signature: ChatLoomStickyHeaderSignature, gliding: Bool, mountedCount: Int) -> Bool {
+        let skip = !gliding && signature == last && mountedCount == signature.entries.count
+        last = gliding ? nil : signature
+        return skip
+    }
+
+    mutating func invalidate() {
+        last = nil
+    }
+}
+
 final class ChatLoomHistoryStickyHeaders {
     private struct Key: Hashable {
         let primary: Bool
@@ -194,6 +232,7 @@ final class ChatLoomHistoryStickyHeaders {
     private var timerArmed = false
     private var floatingItems = Set<ObjectIdentifier>()
     private var nearby: [HostedRowItem] = []
+    private var skipGate = ChatLoomStickyHeaderSkipGate()
 
     var isActive: Bool { primaryClass != nil || secondaryClass != nil }
 
@@ -212,6 +251,7 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     func setClasses(primary: AnyClass?, secondary: AnyClass?) {
+        skipGate.invalidate()
         primaryClass = primary
         secondaryClass = secondary
         rows = nil
@@ -225,6 +265,7 @@ final class ChatLoomHistoryStickyHeaders {
     func setInset(_ inset: CGFloat) -> Bool {
         guard self.inset != inset else { return false }
         self.inset = inset
+        skipGate.invalidate()
         stable = nil
         return true
     }
@@ -250,6 +291,7 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     func updateWidth(_ width: CGFloat) {
+        skipGate.invalidate()
         stable = nil
         for header in mounted.values where header.view.frame.width != width {
             let view = header.view
@@ -287,70 +329,90 @@ final class ChatLoomHistoryStickyHeaders {
         let width = container.frame.width
         let steadyWidth = width == lastLayoutWidth && container.window?.inLiveResize != true
         lastLayoutWidth = width
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
+        var entries: [ChatLoomStickyHeaderSignature.Entry] = []
         for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
             for layout in group where layout.shown && layout.floating {
                 let item = items[layout.row]
-                let key = Key(primary: isPrimary, id: layout.id)
-                guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width) else { continue }
-                let view = header.view
-                visible.insert(key)
-                floating.insert(ObjectIdentifier(item))
-                header.naturalY = layout.naturalY
-                let previousY: CGFloat?
-                var follows = false
-                if steadyWidth, let previous = header.partner, let partner = layout.offsetBy, previous != partner {
-                    previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
-                } else if followsRows, steadyWidth, view.superview === container, abs(view.frame.minY - layout.y) > 0.25 {
-                    previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
-                    follows = true
-                } else {
-                    previousY = nil
+                entries.append(.init(primary: isPrimary, id: layout.id, item: ObjectIdentifier(item), y: layout.y, height: layout.height, partner: layout.offsetBy,
+                                     revision: (item as? ChatLoomHistorySeparatorItem)?.layoutRevision,
+                                     visibleOnTop: !isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5))
+            }
+        }
+        let signature = ChatLoomStickyHeaderSignature(width: width, flashing: flashing, followsRows: followsRows, entries: entries)
+        // No header moved, resized or changed: skip only the per-header mutation loop (no timer, nothing frozen). The tail below always runs.
+        if skipGate.canSkip(signature, gliding: glide != nil, mountedCount: mounted.count) {
+            for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
+                for layout in group where layout.shown && layout.floating {
+                    mounted[Key(primary: isPrimary, id: layout.id)]?.naturalY = layout.naturalY
                 }
-                let size = NSMakeSize(width, layout.height)
-                let sizeChanged = view.frame.size != size
-                view.frame = NSRect(origin: NSMakePoint(0, layout.y), size: size)
-                if !view.header {
-                    view.header = true
-                }
-                if let previousY {
-                    if follows {
-                        ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - layout.y)
+            }
+        } else {
+            // Scoped flag instead of begin()/commit(): an outermost commit() synchronously forces the window layout pass on every scroll step.
+            let previousDisableActions = CATransaction.disableActions()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.setDisableActions(previousDisableActions) }
+            for (isPrimary, group) in [(false, layouts.secondary), (true, layouts.primary)] {
+                for layout in group where layout.shown && layout.floating {
+                    let item = items[layout.row]
+                    let key = Key(primary: isPrimary, id: layout.id)
+                    guard var header = mounted[key] ?? mount(item: item, layout: layout, width: width) else { continue }
+                    let view = header.view
+                    visible.insert(key)
+                    floating.insert(ObjectIdentifier(item))
+                    header.naturalY = layout.naturalY
+                    let previousY: CGFloat?
+                    var follows = false
+                    if steadyWidth, let previous = header.partner, let partner = layout.offsetBy, previous != partner {
+                        previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
+                    } else if followsRows, steadyWidth, view.superview === container, abs(view.frame.minY - layout.y) > 0.25 {
+                        previousY = view.layer?.presentation()?.frame.minY ?? view.frame.minY
+                        follows = true
                     } else {
-                        ChatLoomHistoryStickyHeaders.animateOffset(view, from: previousY - layout.y)
+                        previousY = nil
+                    }
+                    let size = NSMakeSize(width, layout.height)
+                    let sizeChanged = view.frame.size != size
+                    view.frame = NSRect(origin: NSMakePoint(0, layout.y), size: size)
+                    if !view.header {
+                        view.header = true
+                    }
+                    if let previousY {
+                        if follows {
+                            ChatLoomHistoryStickyHeaders.followRows(view, from: previousY - layout.y)
+                        } else {
+                            ChatLoomHistoryStickyHeaders.animateOffset(view, from: previousY - layout.y)
+                        }
+                    }
+                    if let glide {
+                        follow(view, layout: layout, primary: isPrimary, headers: (primary, secondary), bottom: geometry.bottom, viewport: geometry.viewportHeight, path: glide)
+                    } else {
+                        view.layer?.removeAnimation(forKey: ChatLoomHistoryStickyHeaders.glideKey)
+                    }
+                    header.partner = layout.offsetBy
+                    let revision = (item as? ChatLoomHistorySeparatorItem)?.layoutRevision
+                    let refreshed = revision != header.layoutRevision
+                    header.layoutRevision = revision
+                    mounted[key] = header
+                    if view.item !== item {
+                        view.set(item: item, animated: false)
+                        view.updateLayout(size: view.frame.size, transition: .immediate)
+                    } else if sizeChanged || refreshed {
+                        view.updateLayout(size: view.frame.size, transition: .immediate)
+                    }
+                    view.updateIsVisible(!isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5, animated: false)
+                    if view.superview !== container {
+                        container.addSubview(view, positioned: isPrimary ? .above : .below, relativeTo: nil)
                     }
                 }
-                if let glide {
-                    follow(view, layout: layout, primary: isPrimary, headers: (primary, secondary), bottom: geometry.bottom, viewport: geometry.viewportHeight, path: glide)
-                } else {
-                    view.layer?.removeAnimation(forKey: ChatLoomHistoryStickyHeaders.glideKey)
-                }
-                header.partner = layout.offsetBy
-                let revision = (item as? ChatLoomHistorySeparatorItem)?.layoutRevision
-                let refreshed = revision != header.layoutRevision
-                header.layoutRevision = revision
-                mounted[key] = header
-                if view.item !== item {
-                    view.set(item: item, animated: false)
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
-                } else if sizeChanged || refreshed {
-                    view.updateLayout(size: view.frame.size, transition: .immediate)
-                }
-                view.updateIsVisible(!isPrimary || flashing || layout.y - layout.naturalY < layout.height * 0.5, animated: false)
-                if view.superview !== container {
-                    container.addSubview(view, positioned: isPrimary ? .above : .below, relativeTo: nil)
-                }
             }
-        }
 
-        if mounted.count != visible.count {
-            for key in mounted.keys.filter({ !visible.contains($0) }) {
-                mounted.removeValue(forKey: key)?.view.removeFromSuperview()
+            if mounted.count != visible.count {
+                for key in mounted.keys.filter({ !visible.contains($0) }) {
+                    mounted.removeValue(forKey: key)?.view.removeFromSuperview()
+                }
             }
+            floatingItems = floating
         }
-        floatingItems = floating
         let slack = ChatLoomStickyHeaderLayout.stableSlack(primary: primary, secondary: secondary, layouts: layouts.primary + layouts.secondary,
                                                            bottom: geometry.bottom, viewport: geometry.viewportHeight, inset: inset)
         stable = slack > 0 ? (items.count, geometry.scrollOffset, slack, geometry.scrollOffset) : nil
@@ -478,6 +540,7 @@ final class ChatLoomHistoryStickyHeaders {
     }
 
     func endFlash() {
+        skipGate.invalidate()
         flashing = false
         for (key, header) in mounted where key.primary {
             let view = header.view
@@ -493,6 +556,7 @@ final class ChatLoomHistoryStickyHeaders {
 
     func removeAll() {
         stable = nil
+        skipGate.invalidate()
         for header in mounted.values {
             header.view.removeFromSuperview()
         }

@@ -94,7 +94,9 @@ final class NanogramReportTests: XCTestCase {
         XCTAssertEqual(plan.entries.map(\.path), ["critical-logs/critlog-2.txt", "critical-logs/critlog-3.txt", "critical-logs/critlog-1.txt", "logs/log-1.txt", "metrickit/disk-writes.json"])
         XCTAssertEqual(plan.entries[1].size, 12 * 1024 * 1024)
         XCTAssertEqual(plan.entries.map(\.treatment), [.plain, .plain, .plain, .redactedText, .plain])
-        XCTAssertEqual(plan.totalBytes, Int64(12 * 1024 * 1024 + 3 + 3 + 4 + 2))
+        let twelveMegabytes: Int64 = 12 * 1024 * 1024
+        let smallFiles: Int64 = 3 + 3 + 4 + 2
+        XCTAssertEqual(plan.totalBytes, twelveMegabytes + smallFiles)
     }
 
     func testSourceFolderNameIsKeptUnlessTheSectionIsFlat() throws {
@@ -132,7 +134,7 @@ final class NanogramReportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: output.unpacked.appendingPathComponent("energy.txt"), encoding: .utf8), "energy text")
         XCTAssertEqual(try String(contentsOf: output.unpacked.appendingPathComponent("critical-logs/critlog-1.txt"), encoding: .utf8), "critical")
         let readme = try self.readme(output.unpacked)
-        for expected in ["Nanogram macOS 13.2.0 (202611141200)", "Mac model: Mac15,6", "Chip: Apple M3 Pro", "macOS: Version 27.2", "Log to File: off", "Crash reports: 1 file(s)", "Critical logs: 1 file(s)", "MetricKit reports: none", "App logs: 1 file(s)", "compressed", "2027-01-15T08:00:00Z", "critical-logs/critlog-1.txt (8 bytes)", "settings.txt", "energy.txt", "Not included: message text"] {
+        for expected in ["Nanogram macOS 13.2.0 (202611141200)", "Mac model: Mac15,6", "Chip: Apple M3 Pro", "macOS: Version 27.2", "Log to File: off", "Crash reports: 1 file(s)", "Critical logs: 1 file(s)", "MetricKit reports: none", "App logs: 1 file(s)", "compressed", "2027-01-15T08:00:00Z", "critical-logs/critlog-1.txt (8 bytes)", "settings.txt", "energy.txt", "No contacts or contact lists", "replaced by [phone], [email] and [token]", "Not included: message text"] {
             XCTAssertTrue(readme.contains(expected), expected)
         }
     }

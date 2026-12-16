@@ -18,6 +18,7 @@ public enum SettingsSearchableItemId: Hashable {
     case faq(Int32)
     case sendReport(Int32)
     case debugSettings(Int32)
+    case nanogramFeatures(Int32)
     
     private var namespace: Int32 {
         switch self {
@@ -55,6 +56,8 @@ public enum SettingsSearchableItemId: Hashable {
             return 16
         case .debugSettings:
             return 17
+        case .nanogramFeatures:
+            return 18
         }
     }
     
@@ -76,7 +79,8 @@ public enum SettingsSearchableItemId: Hashable {
              let .support(id),
              let .faq(id),
              let .sendReport(id),
-             let .debugSettings(id):
+             let .debugSettings(id),
+             let .nanogramFeatures(id):
             return id
         }
     }
@@ -123,6 +127,8 @@ public enum SettingsSearchableItemId: Hashable {
             self = .sendReport(id)
         case 17:
             self = .debugSettings(id)
+        case 18:
+            self = .nanogramFeatures(id)
         default:
             return nil
         }

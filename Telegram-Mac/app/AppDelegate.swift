@@ -749,6 +749,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
                 
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
+                if case .builtin = themeSettings.wallpaper {
+                    prewarmBuiltinBackground(isDark: themeSettings.palette.isDark)
+                }
 
                 self.window.makeKeyAndOrderFront(self)
                 activateApp()
@@ -1099,6 +1102,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 self.applyLaunchLocalization(localization, rootPath: rootPath)
                             
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
+                if case .builtin = themeSettings.wallpaper {
+                    prewarmBuiltinBackground(isDark: themeSettings.palette.isDark)
+                }
                 #if DEBUG || LOOM_BENCH
                 LaunchTimeline.mark("launchApp.themeApplied")
                 #endif
