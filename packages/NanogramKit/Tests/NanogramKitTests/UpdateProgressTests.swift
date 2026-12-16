@@ -33,4 +33,19 @@ final class UpdateProgressTests: XCTestCase {
         }
         XCTAssertEqual(UpdateProgress.percentText(current: Int(clamping: received), total: Int(clamping: expected)), "")
     }
+
+    func test_percent_unknownTotal_isZero() {
+        // The Settings row's update badge: Sparkle starts a download before it knows the length (received 0,
+        // expected 0); Int(0.0 / 0.0 * 100) traps, which crashed the app when the Update screen found 13.5.0.
+        XCTAssertEqual(UpdateProgress.percent(current: 0, total: 0), 0)
+        XCTAssertEqual(UpdateProgress.percent(current: 500, total: 0), 0)
+        XCTAssertEqual(UpdateProgress.percent(current: 10, total: -1), 0)
+    }
+
+    func test_percent_knownTotal_isClampedWholePercent() {
+        XCTAssertEqual(UpdateProgress.percent(current: 255, total: 1000), 25)
+        XCTAssertEqual(UpdateProgress.percent(current: 1500, total: 1000), 100)
+        XCTAssertEqual(UpdateProgress.percent(current: -5, total: 1000), 0)
+        XCTAssertEqual(UpdateProgress.percent(current: Int.max, total: Int.max), 100)
+    }
 }

@@ -234,7 +234,7 @@ func installSettingsUIHooks() {
         return appUpdateStateSignal |> map { state in
             switch state.loadingState {
             case let .loading(_, current, total):
-                return .record(["status": "downloading", "percent": .int(Int(Float(current) / Float(total) * 100))])
+                return .record(["status": "downloading", "percent": .int(UpdateProgress.percent(current: current, total: total))])
             case let .readyToInstall(item), let .unarchiving(item):
                 return .record(["status": "version", "displayVersion": .string(item.displayVersionString), "buildVersion": .string(item.versionString)])
             case .failed:
