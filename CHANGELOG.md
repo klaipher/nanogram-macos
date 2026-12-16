@@ -4,6 +4,82 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.5.0 (202612160526) — 2026-12-16
+
+Source: `r1215/mac-merge` @ d88a69cc (`BUILD-INFO.txt`) · core bc5953bc5 (iOS `r1215/integration`, the same commit as
+iOS TestFlight 13.5 (202612160518)), tgcalls 42040ea3, webrtc 2bd3e3a5, Sparkle 2.11.0 bef2743c.
+Artifacts: `Nanogram-13.5.0-202612160526.dmg` (Developer ID, notarized and stapled; Sparkle EdDSA-signed), `appcast.xml`,
+`Nanogram-13.5.0-202612160526-source.tar.gz`, `BUILD-INFO.txt`; published as
+https://github.com/klaipher/nanogram-releases/releases/tag/v13.5.0-202612160526.
+Changes since 202612082012 (72ad196d): `git log 72ad196d..d88a69cc` (90 commits); details in the Unreleased entries
+they come from, which move under this heading when the release is cut.
+Public notes (short): `mac-public-notes.md`.
+
+Telegram for macOS 13.5.0
+- Upstream's release merged as shipped (95701cb4 and 46a3378e into r1215/mac-merge, merge d2772657); our Nanogram
+  behaviour put back on upstream's moved code (937d7ef8, 351530c0, eece3909). Core pin 1c1406a2e moved to the iOS core
+  that holds the 13.5.0 core patch (API layer 237, Lean 4.36.0 with mimalloc 3.7.2 and libuv 1.53.0; f22efbb8, then
+  bc5953bc5 at the release commit d88a69cc); `scripts/telegram-ios-macos.patch` and `prepare-telegram-ios.sh` are gone.
+
+Features
+- Nanogram Features is its own section under My Profile (803a8e86, 2bb8e7b4); the Bot widgets switch moves there from
+  Debug (06c6ba6d, 4284cee2: Reset to Defaults turns it off); footers are localised (b032e15d); sandboxed call rows sit
+  under Calls (7f62d48e, 07ff7d36); Settings search finds Nanogram Features and its options (e2ef5057).
+- News is shown to every account; the Nanogram Features switch "News" (default on) turns the whole feed off, and the
+  core then sends no feed request or event (4852fe1b; the app mirrors the setting into `newsFeedSwitchIsOn`).
+- Send Report (0de1fb76, r1215/mac-report): one streamed zip with no raw-size caps, progress with Cancel, masked text
+  logs, zip64 for big entries (4b7ae047, b201901b); read-only access to DiagnosticReports in the direct edition
+  (04a0c147, 600406b7); visible Send Report and Debug Settings rows and search entries instead of the 5-click gesture
+  (bde584e0); always-on app log mirrored to the critical log and group call logs keep the newest 20 (55fe4cbd,
+  15667706); per-kind quota for MetricKit reports and the README text of iOS (810a0242, e4dbb6b3).
+- Voice: the legacy on-device transcription switch is dropped, Data and Storage > Speech is the only one, and voice
+  messages the device route skips always go to the server (a4851fe9, a1fb43dc). The "Transcribe on Telegram Server"
+  line is drawn in the native voice view too (22b8f5a6, a fix for 202612082012).
+- Debug-only now: thermal video limits, group noise suppression, wide-gamut photos (076ebe45).
+- Dictator agent is opt-in: no watcher, polling or client in Nanogram (1f4efba3, 71c38175; Dictator fork b058bdd, fae3e6b,
+  72c358c).
+
+Performance, memory, battery
+- Chat scrolling: sticky date headers scoped `setDisableActions` instead of a `CATransaction` commit, and unchanged steps
+  skip the mutation block (6bb9eb68, 51d6b652; S-01).
+- Wakeups: decode, image decode and code highlight watchdogs arm their timer only while a guarded call runs (285f0ced,
+  d9b02063, aa4230af); the decode service gives its memory back when idle (92de481c, dc24d941, 40711b0c).
+- Launch: Spotlight indexing 3 s later and hidden-space slot refreshes coalesced (bf7b53a0, 5fd4c47e); the slot rewrite
+  runs 20 s later when slot times are uniform (daaec3be, 1d19ce75); wallpaper SVG rendered off main and a hidden app
+  gives its caches back after 60 s (cf6a042d, 0a6fc026); the app group container URL resolved once (e26439b5); the
+  Loom editor catalog is scanned at first use (9287a40f).
+- Memory: star icon cached by scale and content filter (9287a40f, 6fbff3cf); emoticon presentation shared between chats
+  and Loom default exports off the main thread (c966599b, ca6cf6f2).
+- Playback: one video format description per track (721ca7e0, 2747bc84); the Lottie frame map is saved once per 5 s
+  window (b4c5ba21); the video thumbnail service converts alpha-planar frames (e2ef5057).
+- Log noise and a thread-safety bug in the rich-text button label measurement (073797c8); LottieRender log limiter
+  (c148470a).
+- Shared core through the pin (iOS commits, see the iOS CHANGELOG): unchanged re-stores emit no operations (940b650a6),
+  history validation and MediaBox part writes skip rewrites (8e993f534, d204009cf, 046ed9a79, 93045603f), network
+  statistics written every 30 s (830d19baf, 8bcf4648e), WAL ledger and checkpoint changes (c732ef160, 927c403cb).
+
+Calls (code level only, not run on a Mac call)
+- tgcalls 42040ea3 and webrtc 2bd3e3a5 follow the core: loss-based bandwidth seeding at a raised start bitrate for video
+  after audio (CALL-02), the interruption safety net (CALL-03), a compact call stats line every 5 s (CALL-07).
+
+Dependencies
+- Sparkle 2.10.x ab7d7129 to 2.11.0 bef2743c (b0e5dfc5); our appcast is an EdDSA-signed feed with
+  `SUVerifyUpdateBeforeExtraction`, so no key changed. Check on the build: the sandboxed Installer.xpc path, and run
+  `tools/tests/update-lab`.
+- SQLCipher 4.21.0 to 4.22.0 on SQLite 3.55.0 (1f03a7f23, arrives with the core pin); Rust 1.99.1 to 1.100.1 (32959fd2);
+  td (tde2e only) 1.8.69 to 1.8.71 (8b080441); Meson 1.12.1 minimum for the dav1d build (036fdfe2); SVT-AV1 4.3.1 (not
+  compiled on the Mac); BoringSSL 0.20261208.0 and the other nested pins with the core.
+- Nova stays at a0d05eaa (checked, not moved; c0d044c2).
+
+Build fixes for the release (bed801b4, 3a3912cf): module layering and linking after the merge (a dozen package products
+are dynamic frameworks in the 13.5 graph), BroadcastPlayback uses the core's HLSPlayback, wallpaper prewarm reads
+`themeSettings.wallpaper.wallpaper`.
+
+Verification: `<fill in>`. Not verified on screen: most of the above (the entries say "not built, not run on screen");
+the Release build passes (direct build).
+
+Tests before the build: Python gate 697 tests; `tg test` on the round's packages (ChatUI 1566 XCTests, ChatListUI 336, NanogramKit 76 and the others listed in the test-gate entry) after the fixes in 20476f1f and 65520813 (the 22 press-test failures were the tests' flipped root after 13.5's composer document height change). Open: `LottieWebmLazyDecoderTests` (TelegramMedia) still does not compile. The agent-desktop probe.ps1 was marked skip-worktree for the release (it vanishes after checkout on this Mac); the source archive holds it.
+
 - **Core pin: final iOS 13.5 integration bc5953bc5** (2026-12-16; iOS TestFlight 13.5 (202612160518) is built from the same commit). Brings SVT-AV1 back to 4.2.0 (4.3.1 failed the AV1 round-trip quality check: PSNR under 25 dB at 640x360, preset 11, 800 kbps), td 1.8.71 in the shared manifest, Sparkle 2.11.0 recorded in nanogram-deps 794c7e9, the Lean stdlib module list that follows the toolchain, the Postbox-free emoji panel cache on `Account`, and the iOS test fixes (list item pool reset ledger, clock tolerances).
 - **13.5 test gate: package manifests and tests that did not build or run after the merge** (2026-12-16, test-only plus package manifests; no app behaviour change; `tg test` on the packages this round touched). LottiePlayer imports `VP9Hardware` and `NanogramRuntime` but its manifest declared neither, so its own tests, and the tests of every package that links it (SettingsUI, ShareUI, TelegramMediaUtils), failed with "unable to resolve module dependency" or undefined `VP9HardwareStickerReader` symbols; both products are now declared. `ChunkMediaPlayerV2` and the audio renderer moved to the ChunkMediaPlayer and MediaPlayerCore packages, so `ChunkMediaPlayerUpdateTimerTests` (ChatUI), `ChunkMediaPlayerTickTests` and `MediaPlayerAudioRendererFormatTests` (TelegramMedia) now `@testable import` those modules and their test targets depend on them. `ChatGroupMessageDeletionTests.testBasicGroupAdminCanDeleteIncomingMessagesForEveryone` crashed the whole ChatUI test host (`BasicAlertsPresenter.install must be called`): the basic-group delete flow shows a Basic Alert, so the test now registers `AlertsLoomScreens` first. `NanogramLogExportDeliveryTests.testUserFacingStringsAreMarkedForLocalization` flagged a doc comment that quoted "Remove Sensitive Data" in `NanogramReportRedactor.swift`; the comment now names the setting without quotes. Python gate: `test_launch_residue` follows the 13.5 `themeSettings.wallpaper.wallpaper` prewarm check, `test_versions.test_sqlcipher` follows the core pin (SQLCipher 4.22.0 / SQLite 3.55.0, amalgamation aaaf4006). The `ChatInputChromeGlassPressTests` and `ChatInputDocumentLoomTests` press tests (22 assertions) failed because 13.5 sizes the composer document to the window's content height (was the root's superview, 95701cb4): with the tests' flipped root the buttons sat 248 pt below where the tests pressed, so no tap element was hit; the tests now use a plain root like the app and convert events from it (65520813, 29/29 pass). **Open:** `TelegramMedia` `LottieWebmLazyDecoderTests` still cannot compile (the Lottie types moved to LottiePlayer, `bufferSize` is `fileprivate`).
 - **13.5 Release build: wallpaper prewarm compiled against the wrong type; the Release build passes** (2026-12-16, Release direct build passes; not run on screen). `themeSettings.wallpaper` is a `ThemeWallpaper` (wrapper with `wallpaper` and `associated`), so the builtin check of the wallpaper prewarm (r1215 OM-02, 0a6fc026) now reads `themeSettings.wallpaper.wallpaper` in both places in `AppDelegate`; it did not compile (`type 'ThemeWallpaper' has no member 'builtin'`). Core pin: iOS integration 542caa96d (includes the removal of the iOS-only caption-audio wrappers from `GroupCallContext`).
