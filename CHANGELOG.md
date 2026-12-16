@@ -4,6 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.5.0 (202612161243) — 2026-12-16 — 96b3e9cd
+
+Direct release, notarized and stapled (app submission baf250f7-9527-4c8e-8e5a-4f9b1058bb94, dmg cfa89b88-8f95-4268-b319-adde3205f6b0), published as https://github.com/klaipher/nanogram-releases/releases/tag/v13.5.0-202612161243 (latest). Since 202612161153: the Update-screen crash fix (`Int(.nan)` in the Settings badge when a download starts before its length; entry below, `UpdateProgress.percent`). Builds 202612160526 and 202612161153 crash when they start downloading an update while Settings is open, so they are updated from the dmg; the release notes say so.
+
 - **Crash when the Update screen finds a new version.** Sparkle reports the start of a download before its length (UpdateFlow `.downloadStarted`: received 0, expected 0), and the Settings row's update badge (`SettingsHooksInstall` `appUpdateState`) computed `Int(Float(current) / Float(total) * 100)`, `Int(.nan)`, which traps. Opening Settings → Update on 13.5.0 (202612160526) once 202612161153 was published crashed the app; a background check that starts a download while Settings is on screen does the same. The badge now uses `UpdateProgress.percent(current:total:)` (NanogramKit: 0 while the total is unknown, clamped to 0...100), and `percentText` builds on it. Tests: `UpdateProgressTests` (`test_percent_unknownTotal_isZero`, `test_percent_knownTotal_isClampedWholePercent`). Builds up to 202612161153 have the bug: install the next release from the dmg.
 
 ## 13.5.0 (202612161153) — 2026-12-16 — 2fab0230
