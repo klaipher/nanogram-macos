@@ -4,6 +4,8 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Core e210a048b (iOS r1215 second fix round), shared parts.** `contacts.getStatuses` at most once per 2 minutes from every trigger (`ContactPresencesRequestPolicy`; launch FLOOD_WAITs); featured sticker/emoji packs read through one shared Postbox view per account (`AccountViewTracker`, a `Promise` per list); `OutboxSendDelay` (draft and pinned-chat outbox delay, 2 s in the app, 50 ms in truth tests); the truth server model leaves archived chats out of the root pinned order. Shared `nanogram-deps` 4d88f02: the native-libs manifest at tdlib 1.8.71, rust 1.100.1, boost-regex 1.93.0 (the pre-push `test_repository_files_agree`). Also in this push: 92997f6e removes 53 SwiftLint errors (force unwraps, `try!`, `as!`) without disables.
+
 ## 13.5.0 (202612161243) — 2026-12-16 — 96b3e9cd
 
 Direct release, notarized and stapled (app submission baf250f7-9527-4c8e-8e5a-4f9b1058bb94, dmg cfa89b88-8f95-4268-b319-adde3205f6b0), published as https://github.com/klaipher/nanogram-releases/releases/tag/v13.5.0-202612161243 (latest). Since 202612161153: the Update-screen crash fix (`Int(.nan)` in the Settings badge when a download starts before its length; entry below, `UpdateProgress.percent`). Builds 202612160526 and 202612161153 crash when they start downloading an update while Settings is open, so they are updated from the dmg; the release notes say so.
