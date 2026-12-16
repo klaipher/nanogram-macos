@@ -4,6 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.5.0 (202612162118) — 2026-12-16 — beadbcf8
+
+Direct release, notarized and stapled (app submission 4e0a5690-40c0-4f2d-ad4f-19eb84c6df5d, dmg d4b6ef18-10e2-44c2-9771-a1a649b260ac), published as https://github.com/klaipher/nanogram-releases/releases/tag/v13.5.0-202612162118 (latest). Since 202612161243 (96b3e9cd): core e210a048b and shared 4d88f02 (entry below), the 53 SwiftLint fixes of 92997f6e, compiled for the first time by this archive. The first archive attempt (202612162113) failed on abseil's `int128_have_intrinsic.inc` missing from the cached header roots (fresh-worktree setup step; copied, not a code change). The agent-harness `probe.ps1` skip-worktree workaround was applied before the release. Public notes: ~/traces/r1215/release-notes/r4/mac-appcast-notes.md.
+
 - **Core e210a048b (iOS r1215 second fix round), shared parts.** `contacts.getStatuses` at most once per 2 minutes from every trigger (`ContactPresencesRequestPolicy`; launch FLOOD_WAITs); featured sticker/emoji packs read through one shared Postbox view per account (`AccountViewTracker`, a `Promise` per list); `OutboxSendDelay` (draft and pinned-chat outbox delay, 2 s in the app, 50 ms in truth tests); the truth server model leaves archived chats out of the root pinned order. Shared `nanogram-deps` 4d88f02: the native-libs manifest at tdlib 1.8.71, rust 1.100.1, boost-regex 1.93.0 (the pre-push `test_repository_files_agree`). Also in this push: 92997f6e removes 53 SwiftLint errors (force unwraps, `try!`, `as!`) without disables.
 
 ## 13.5.0 (202612161243) — 2026-12-16 — 96b3e9cd
