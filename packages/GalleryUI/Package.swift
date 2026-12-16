@@ -11,6 +11,7 @@ let deps: [(String, String)] = [
     ("BasicAlerts", "../BasicAlerts"),
     ("LockdownDialogs", "../LockdownDialogs"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("TelegramMedia", "../TelegramMedia"),
     ("MediaFetchPolicy", "../MediaFetchPolicy"),
     ("MediaFileSaving", "../MediaFileSaving"),
     ("MediaPlayerCore", "../MediaPlayerCore"),

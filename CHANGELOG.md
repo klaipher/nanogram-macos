@@ -4,6 +4,8 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Pre-push gate fixes (round 1215). `check: warnings`: the AppLabs debug capture helper called `CGWindowListCreateImage`/`...FromArray`, obsoleted in macOS 15; `AppLabDiagnostics` now captures through ScreenCaptureKit (`SCScreenshotManager`, macOS 14+, waits synchronously because the labs are timer driven) and the Objective-C `AppLabCapture` target is removed (debug-only code, same Screen Recording permission). `GalleryUI` declares its `TelegramMedia` dependency (it imported it only transitively; `SystemPictureInPictureSession.swift` failed dependency scanning). Package test fixes follow in this entry as each package is rerun.
+
 ## 13.5.0 (202612162118) — 2026-12-16 — beadbcf8
 
 Direct release, notarized and stapled (app submission 4e0a5690-40c0-4f2d-ad4f-19eb84c6df5d, dmg d4b6ef18-10e2-44c2-9771-a1a649b260ac), published as https://github.com/klaipher/nanogram-releases/releases/tag/v13.5.0-202612162118 (latest). Since 202612161243 (96b3e9cd): core e210a048b and shared 4d88f02 (entry below), the 53 SwiftLint fixes of 92997f6e, compiled for the first time by this archive. The first archive attempt (202612162113) failed on abseil's `int128_have_intrinsic.inc` missing from the cached header roots (fresh-worktree setup step; copied, not a code change). The agent-harness `probe.ps1` skip-worktree workaround was applied before the release. Public notes: ~/traces/r1215/release-notes/r4/mac-appcast-notes.md.

@@ -38,11 +38,9 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
     ],
     targets: [
-        .target(name: "AppLabCapture", cSettings: [.define("DEBUG", .when(configuration: .debug))]),
         .target(
             name: "AppLabs",
             dependencies: [
-                "AppLabCapture",
                 .product(name: "ChatUI", package: "ChatUI"),
                 .product(name: "EntertainmentUI", package: "EntertainmentUI"),
                 .product(name: "GalleryUI", package: "GalleryUI"),
