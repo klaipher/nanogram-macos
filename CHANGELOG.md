@@ -4,6 +4,7 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Tests: `LottieWebmLazyDecoderTests` moves to LottiePlayer** (2026-12-16, test-only). The 13.5 merge moved the Lottie cache types (`LottieAnimation`, `LottieFileSupplyment`, `WebmExportRenderer`, `SoftwareVideoSource`) into the LottiePlayer package, so the test no longer compiled in TelegramMedia; it now sits in `LottiePlayerTests` with `@testable import LottiePlayer`, unchanged otherwise.
 ## 13.5.0 (202612160526) — 2026-12-16
 
 Source: `r1215/mac-merge` @ d88a69cc (`BUILD-INFO.txt`) · core bc5953bc5 (iOS `r1215/integration`, the same commit as

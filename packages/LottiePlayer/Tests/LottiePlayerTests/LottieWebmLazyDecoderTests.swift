@@ -1,8 +1,7 @@
 import XCTest
 import AppKit
 import SwiftSignalKit
-import TelegramMediaPlayer
-@testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieWebmLazyDecoderTests: XCTestCase {
     private var directory: String!
