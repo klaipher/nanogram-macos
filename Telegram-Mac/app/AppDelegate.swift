@@ -749,7 +749,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
                 
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
-                if case .builtin = themeSettings.wallpaper {
+                if case .builtin = themeSettings.wallpaper.wallpaper {
                     prewarmBuiltinBackground(isDark: themeSettings.palette.isDark)
                 }
 
@@ -1102,7 +1102,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 self.applyLaunchLocalization(localization, rootPath: rootPath)
                             
                 telegramUpdateTheme(updateTheme(with: themeSettings), window: window, animated: false)
-                if case .builtin = themeSettings.wallpaper {
+                if case .builtin = themeSettings.wallpaper.wallpaper {
                     prewarmBuiltinBackground(isDark: themeSettings.palette.isDark)
                 }
                 #if DEBUG || LOOM_BENCH
