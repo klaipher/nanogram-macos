@@ -317,7 +317,8 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true, "a press lifts the glass only in a visible window, and no window is visible while the login session is locked")
         UITestBootstrap.install()
         let size = NSSize(width: 600, height: 52)
-        let root = Flipped(frame: NSRect(origin: .zero, size: size))
+        // The composer root is not flipped in the app (ChatInputView), and its document now spans the window height above it.
+        let root = NSView(frame: NSRect(origin: .zero, size: size))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let content = Flipped(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
         window.contentView = content
@@ -357,7 +358,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         ]
         host.setPlacements(["glass": ChatInputDocumentPlacement(frame: root.bounds), "attach": ChatInputDocumentPlacement(frame: frames[.attach]!), "send": ChatInputDocumentPlacement(frame: frames[.voice]!)], order: ["glass", "attach", "send"])
         host.sync(motion: nil)
-        host.view.frame = root.bounds
         host.view.updateNow()
         for (slot, frame) in frames {
             rootGlass.set(slot, frame: frame, hidden: false, motion: .immediate)
@@ -368,7 +368,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         chrome.update(inputGlass: frames.map { .init(id: $0.key.id, frame: $0.value.offsetBy(dx: 0, dy: 248), radius: 20) }, motion: .immediate)
 
         func send(_ type: NSEvent.EventType, _ point: NSPoint) {
-            let p = host.view.convert(point, to: nil)
+            let p = root.convert(point, to: nil)
             let event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             switch type {
             case .leftMouseDown: host.view.mouseDown(with: event)

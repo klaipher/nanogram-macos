@@ -86,7 +86,8 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
         defer { System.liquidGlass = false }
         var groups: [RealGroup] = []
         let size = NSSize(width: 600, height: 52)
-        let root = Flipped(frame: NSRect(origin: .zero, size: size))
+        // The composer root is not flipped in the app (ChatInputView), and its document now spans the window height above it.
+        let root = NSView(frame: NSRect(origin: .zero, size: size))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let content = Flipped(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
@@ -127,7 +128,6 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
         let frames: [ChatInputRootGlassLoomHost.Slot: NSRect] = [.attach: NSRect(x: 10, y: 6, width: 40, height: 40)]
         host.setPlacements(["glass": ChatInputDocumentPlacement(frame: root.bounds), "attach": ChatInputDocumentPlacement(frame: frames[.attach]!)], order: ["glass", "attach"])
         host.sync(motion: nil)
-        host.view.frame = root.bounds
         host.view.updateNow()
         rootGlass.set(.attach, frame: frames[.attach]!, hidden: false, motion: .immediate)
         rootGlass.commit()
@@ -139,7 +139,7 @@ final class ChatInputChromeGlassPressTests: XCTestCase {
 
         let center = NSPoint(x: 30, y: 26)
         func send(_ type: NSEvent.EventType, _ point: NSPoint) {
-            let p = host.view.convert(point, to: nil)
+            let p = root.convert(point, to: nil)
             let event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             window.sendEvent(event)
         }
