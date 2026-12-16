@@ -37,6 +37,20 @@ class DoctorTests(unittest.TestCase):
         with mock.patch.object(config, "xcode_version", return_value="27.2"):
             self.assertTrue(finding(doctor.run_doctor(), "xcode").ok)
 
+    def test_meson_older_than_pin_is_reported(self):
+        with mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/x"), \
+                mock.patch.object(doctor, "meson_version", return_value=(1, 11, 2)):
+            result = doctor.check_tools()
+        self.assertFalse(result.ok)
+        self.assertIn("1.12.1", result.hint)
+
+    def test_meson_at_pin_is_ok(self):
+        with mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/x"), \
+                mock.patch.object(doctor, "meson_version", return_value=(1, 12, 1)):
+            self.assertTrue(doctor.check_tools().ok)
+        self.assertEqual(doctor.parse_version("1.12.1\n"), (1, 12, 1))
+        self.assertEqual(doctor.parse_version("1.13.0.rc1"), (1, 13, 0))
+
     def test_caches_over_cap_warns(self):
         with mock.patch.dict(os.environ, {"NANOGRAM_CACHE_MAX_GB": "40"}), \
                 mock.patch.object(doctor, "cache_root_size", return_value=41 * 1024**3):

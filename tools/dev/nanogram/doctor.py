@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -66,11 +67,34 @@ def check_metal() -> Finding:
     return Finding("metal", False, "Metal toolchain missing: run xcodebuild -downloadComponent MetalToolchain")
 
 
+# dav1d is built with this Meson or newer (the iOS core pins 1.12.1, which needs Python 3.10+; Homebrew's meson
+# brings its own Python, so the system Python 3.9 does not matter here).
+MIN_MESON = (1, 12, 1)
+
+
+def parse_version(text: str) -> tuple[int, ...]:
+    match = re.match(r"\d+(?:\.\d+)*", text.strip())
+    return tuple(int(part) for part in match.group(0).split(".")) if match else ()
+
+
+def meson_version() -> tuple[int, ...]:
+    try:
+        out = subprocess.run(["meson", "--version"], capture_output=True, text=True, check=False)
+    except OSError:
+        return ()
+    return parse_version(out.stdout) if out.returncode == 0 else ()
+
+
 def check_tools() -> Finding:
     missing = [tool for tool in ("cmake", "ninja", "meson") if shutil.which(tool) is None]
-    if not missing:
-        return Finding("build-tools", True, "cmake, ninja, meson present")
-    return Finding("build-tools", False, f"missing {' '.join(missing)}: run brew install {' '.join(missing)}")
+    if missing:
+        return Finding("build-tools", False, f"missing {' '.join(missing)}: run brew install {' '.join(missing)}")
+    have = meson_version()
+    if have < MIN_MESON:
+        want = ".".join(map(str, MIN_MESON))
+        shown = ".".join(map(str, have)) or "unknown"
+        return Finding("build-tools", False, f"meson {shown} is older than {want}: run brew upgrade meson")
+    return Finding("build-tools", True, "cmake, ninja, meson present")
 
 
 def check_rustup() -> Finding:

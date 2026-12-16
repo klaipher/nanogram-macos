@@ -5,9 +5,9 @@ case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in
     *' APP_STORE '*) rm -rf "$destination"; exit 0 ;;
 esac
 source="$BUILT_PRODUCTS_DIR/Sparkle.framework"
-# Nanogram ships sparkle-project/Sparkle 2.10.1 (submodules/Sparkle at ab7d7129) with its own updater driver, not
+# Nanogram ships sparkle-project/Sparkle 2.11.0 (submodules/Sparkle at bef2743c) with its own updater driver, not
 # Telegram's 2.9.6 fork. Bump this together with the submodule.
-expected_version=2.10.1
+expected_version=2.11.0
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$source/Resources/Info.plist")
 if [ "$version" != "$expected_version" ] || [ ! -x "$source/Versions/B/Autoupdate" ] || [ ! -x "$source/Versions/B/Updater.app/Contents/MacOS/Updater" ]; then
     echo "error: Expected the Sparkle $expected_version framework with Autoupdate and Updater.app, found ${version:-no version}" >&2

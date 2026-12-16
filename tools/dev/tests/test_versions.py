@@ -132,10 +132,10 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "fdc3aca95237f01d19626d92dd4c0e4b0dcaa4a5")
 
     def test_tde2e(self):
-        self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "0e88653dcbf4e44c73cb655a05b58cd749a91169")
+        self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d")
         cmake = TG_IOS / "third-party" / "td" / "td" / "CMakeLists.txt"
         if cmake.is_file():
-            self.assertRegex(read(cmake), r"project\(TDLib VERSION 1\.8\.69 ")
+            self.assertRegex(read(cmake), r"project\(TDLib VERSION 1\.8\.71 ")
 
     def test_libjpeg_turbo_replaces_mozjpeg(self):
         script = read(CORE / "Mozjpeg" / "Mozjpeg" / "build.sh")
@@ -153,7 +153,7 @@ class PinnedVersionsTests(unittest.TestCase):
 
     def test_rust_toolchain(self):
         pin = read(CORE / "rust-toolchain.toml")
-        self.assertIn('channel = "1.99.1"', pin)
+        self.assertIn('channel = "1.100.1"', pin)
         for script in ("mtproto-engine/mtproto-engine/build.sh", "wallet-engine/wallet-engine/build.sh", "nanogram-rust/nanogram-rust/build.sh"):
             text = read(CORE / script)
             self.assertIn("rust-toolchain.toml", text, script)
@@ -227,7 +227,7 @@ class PinnedVersionsTests(unittest.TestCase):
         self.assertTrue((TG_IOS / "third-party" / "boost_regex" / "regex" / "include" / "boost" / "regex.hpp").exists())
 
     def test_sparkle_2(self):
-        self.assertEqual(gitlink(ROOT, "submodules/Sparkle"), "ab7d71291238df6e0492143b120c9b696a35f603")
+        self.assertEqual(gitlink(ROOT, "submodules/Sparkle"), "bef2743ccad93e1c04e70c44cd80252d90d2637f")
         self.assertIn("url = https://github.com/sparkle-project/Sparkle\n", read(ROOT / ".gitmodules"))
         direct = read(ROOT / "nanogram" / "editions" / "direct.xcconfig")
         for setting in ("SPARKLE_BUILD_LEGACY_SUUPDATER = 0", "SPARKLE_BUILD_LEGACY_DSA_SUPPORT = 0",
@@ -243,7 +243,7 @@ class PinnedVersionsTests(unittest.TestCase):
             self.skipTest("no direct build in build-output/apps/Debug-direct")
         import plistlib
         info = plistlib.loads((framework / "Resources" / "Info.plist").read_bytes())
-        self.assertEqual(info["CFBundleShortVersionString"], "2.10.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "2.11.0")
         symbols = subprocess.run(["nm", "-gU", str(framework / "Sparkle")], capture_output=True, text=True).stdout
         self.assertIn("_OBJC_CLASS_$_SPUUpdater", symbols)
         self.assertNotIn("_OBJC_CLASS_$_SUUpdater", symbols)

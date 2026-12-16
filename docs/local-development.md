@@ -279,7 +279,7 @@ app that ships a `.metal` file.
 
 ## Sparkle (direct edition)
 
-The direct edition updates with Sparkle 2.10.1 (`submodules/Sparkle` = sparkle-project/Sparkle `ab7d7129`, built
+The direct edition updates with Sparkle 2.11.0 (`submodules/Sparkle` = sparkle-project/Sparkle `bef2743c`, built
 from source by the workspace) from `https://github.com/klaipher/nanogram-releases/releases/latest/download/appcast.xml`
 (`SFEED_URL` in `nanogram/editions/direct.xcconfig`), with EdDSA signatures only: Info.plist `SUPublicEDKey` comes
 from `SPARKLE_ED_PUBLIC_KEY` in the same file, and there is no DSA key. The mas edition has no Sparkle at all.
