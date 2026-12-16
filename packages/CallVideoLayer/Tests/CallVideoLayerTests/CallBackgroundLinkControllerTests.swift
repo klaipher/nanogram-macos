@@ -114,7 +114,6 @@ final class CallVideoDebugOptionsTests: XCTestCase {
         _ = CallVideoDebugOptions.install(in: settings)
         XCTAssertTrue(settings.bool("calls.hardwareCrop"))
         XCTAssertTrue(settings.bool("calls.nativeDecodeFormat"))
-        XCTAssertTrue(settings.bool("calls.livestreamHardwareDecoding"))
         XCTAssertTrue(settings.bool("calls.screencastHardwareEncoder"))
         XCTAssertTrue(settings.bool("calls.groupVideoCap"))
         XCTAssertTrue(settings.bool("calls.thermalVideoLadder"))
@@ -123,7 +122,7 @@ final class CallVideoDebugOptionsTests: XCTestCase {
 
     func testInstallWithNothingStoredTakesTheNewDefaults() {
         let settings = self.makeSettings()
-        let ids = ["calls.hardwareCrop", "calls.nativeDecodeFormat", "calls.livestreamHardwareDecoding", "calls.screencastHardwareEncoder", "calls.groupVideoCap", "calls.thermalVideoLadder"]
+        let ids = ["calls.hardwareCrop", "calls.nativeDecodeFormat", "calls.screencastHardwareEncoder", "calls.groupVideoCap", "calls.thermalVideoLadder"]
         for id in ids {
             XCTAssertFalse(settings.isOverridden(id), id)
         }
@@ -186,7 +185,6 @@ final class CallVideoDebugOptionsTests: XCTestCase {
         settings.set("tgcalls.screencastHardwareEncoder", bool: true)
         settings.set("calls.thermalLadder", choice: "uiAndVideo")
         _ = CallVideoDebugOptions.install(in: settings)
-        XCTAssertTrue(settings.bool("calls.livestreamHardwareDecoding"))
         XCTAssertTrue(settings.bool("calls.screencastHardwareEncoder"))
         XCTAssertTrue(settings.bool("calls.thermalVideoLadder"))
         XCTAssertFalse(settings.isOverridden("tgcalls.livestreamHardwareDecode"))

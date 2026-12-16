@@ -4,6 +4,8 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- **Core 7fcb598fd, tgcalls 7d58e34, shared 01b22e0.** Core: the Lean sync core is the default when the server key `ios_lean_sync_core` is absent (the Mac already forced it on at first launch, now redundant), Debug Settings cuts on iOS, emoji-renderer leak diagnostics (iOS only). tgcalls: the dead livestream hardware-decode switch removed (`setLivestreamHardwareDecodingEnabled` gone from the bridge), native capture and system noise suppression permanent on iOS (no Mac change: the Mac capturer and audio path never read them). Mac: the "Livestream hardware decoding" debug option removed (`calls.livestreamHardwareDecoding`, `CallVideoDebugOptions.swift`; its stored keys join the removed list); livestreams are decoded by the app-side player with hardware decoding and an automatic software fallback.
+
 - Pre-push gate fixes (round 1215). `check: warnings`: the AppLabs debug capture helper called `CGWindowListCreateImage`/`...FromArray`, obsoleted in macOS 15; `AppLabDiagnostics` now captures through ScreenCaptureKit (`SCScreenshotManager`, macOS 14+, waits synchronously because the labs are timer driven) and the Objective-C `AppLabCapture` target is removed (debug-only code, same Screen Recording permission). `GalleryUI` declares its `TelegramMedia` dependency (it imported it only transitively; `SystemPictureInPictureSession.swift` failed dependency scanning). Package test fixes follow in this entry as each package is rerun.
 
 ## 13.5.0 (202612162118) — 2026-12-16 — beadbcf8
