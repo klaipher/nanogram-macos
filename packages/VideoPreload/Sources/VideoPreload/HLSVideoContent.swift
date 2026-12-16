@@ -7,6 +7,7 @@ import AppKit
 import TelegramMediaResources
 import RangeSet
 import HLSPlayback
+import ChunkMediaPlayer
 
 
 

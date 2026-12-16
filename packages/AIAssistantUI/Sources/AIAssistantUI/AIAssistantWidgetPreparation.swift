@@ -3,6 +3,7 @@ import ChatModeTypes
 import LocalAgent
 import Localization
 import TelegramTheme
+import HTMLBubbles
 
 final class AIAssistantWidgetPreparation {
     enum Result {

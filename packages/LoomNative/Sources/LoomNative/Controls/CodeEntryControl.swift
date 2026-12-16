@@ -1,3 +1,4 @@
+import Strings
 import Foundation
 import KeyboardKey
 import AppKit

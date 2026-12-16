@@ -337,7 +337,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
     }
 }
 
-func isolatedPlaybackOpenOptions(enabled: Bool = OpusSpeechEnhancement.isEnabled) -> MediaDecodeOpenOptions {
+public func isolatedPlaybackOpenOptions(enabled: Bool = OpusSpeechEnhancement.isEnabled) -> MediaDecodeOpenOptions {
     guard let options = OpusSpeechEnhancement.decoderOptions(enabled: enabled, isPlayback: true) else { return .standard }
     return MediaDecodeOpenOptions(opusComplexity: options.complexity, opusBandwidthExtension: options.bandwidthExtension)
 }

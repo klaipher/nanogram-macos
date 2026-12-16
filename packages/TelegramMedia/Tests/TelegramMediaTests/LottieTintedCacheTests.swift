@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 import SwiftSignalKit
 @testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieTintedCacheTests: XCTestCase {
     private var directory: String!

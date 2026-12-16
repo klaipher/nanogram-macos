@@ -1,9 +1,9 @@
 import Foundation
 
-enum StatusEmissionPolicy {
-    static let playingHeartbeat: Double = 1.0 / 10.0
+public enum StatusEmissionPolicy {
+    public static let playingHeartbeat: Double = 1.0 / 10.0
 
-    static func shouldEmit(hasPreviousStatus: Bool, differsBeyondTiming: Bool, isPlayingLike: Bool, now: Double, lastEmitTimestamp: Double, timestampChanged: Bool) -> Bool {
+    public static func shouldEmit(hasPreviousStatus: Bool, differsBeyondTiming: Bool, isPlayingLike: Bool, now: Double, lastEmitTimestamp: Double, timestampChanged: Bool) -> Bool {
         guard hasPreviousStatus else {
             return true
         }

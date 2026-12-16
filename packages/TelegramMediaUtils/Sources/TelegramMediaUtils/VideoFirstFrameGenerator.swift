@@ -3,7 +3,7 @@ import AVFoundation
 import CoreGraphics
 import Postbox
 import SwiftSignalKit
-import TelegramMedia
+import MediaBoxAsset
 import UniformTypeIdentifiers
 
 /// Carries a reference that is only touched through thread-safe entry points, so the task closures

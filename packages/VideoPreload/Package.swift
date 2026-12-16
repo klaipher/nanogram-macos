@@ -11,6 +11,7 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
+        .package(name: "ChunkMediaPlayer", path: "../ChunkMediaPlayer"),
     ],
     targets: [
         .target(
@@ -18,6 +19,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "HLSPlayback", package: "HLSPlayback"),
+                .product(name: "ChunkMediaPlayer", package: "ChunkMediaPlayer"),
             ],
             path: "Sources/VideoPreload"),
     ]

@@ -733,6 +733,30 @@
 		D1FB47618E1EE6484484D347 /* ChatPermissions in Frameworks */ = {isa = PBXBuildFile; productRef = ACA017BF15CD92CACABD2B19 /* ChatPermissions */; };
 		7BAC95BB797C634F43C1600E /* ChatPermissions in Frameworks */ = {isa = PBXBuildFile; productRef = ACA017BF15CD92CACABD2B19 /* ChatPermissions */; };
 		FA4AEE626AEDCF5BC3EA8C7C /* ThemeRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F75397AE757E5984D712DAA /* ThemeRendering.swift */; };
+		5A4E0C0DE100000000000100 /* LoomNative in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000100 /* LoomNative */; };
+		5A4E0C0DE100000000000101 /* LoomAppKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000101 /* LoomAppKit */; };
+		5A4E0C0DE100000000000102 /* SwiftSignalKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000102 /* SwiftSignalKit */; };
+		5A4E0C0DE100000000000103 /* ColorPalette in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000103 /* ColorPalette */; };
+		5A4E0C0DE100000000000104 /* Colors in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000104 /* Colors */; };
+		5A4E0C0DE100000000000105 /* Strings in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000105 /* Strings */; };
+		5A4E0C0DE100000000000106 /* ColorEquality in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000106 /* ColorEquality */; };
+		5A4E0C0DE100000000000107 /* IdentifiedEquatable in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000107 /* IdentifiedEquatable */; };
+		5A4E0C0DE100000000000108 /* KeyboardKey in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000108 /* KeyboardKey */; };
+		5A4E0C0DE100000000000109 /* ObjcUtils in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE000000000000109 /* ObjcUtils */; };
+		5A4E0C0DE10000000000010A /* ImageDecodeXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE00000000000010A /* ImageDecodeXPC */; };
+		5A4E0C0DE10000000000010B /* HardenedMedia in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE00000000000010B /* HardenedMedia */; };
+		5A4E0C0DE300000000000100 /* LoomNative in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000100 /* LoomNative */; };
+		5A4E0C0DE300000000000101 /* LoomAppKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000101 /* LoomAppKit */; };
+		5A4E0C0DE300000000000102 /* SwiftSignalKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000102 /* SwiftSignalKit */; };
+		5A4E0C0DE300000000000103 /* ColorPalette in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000103 /* ColorPalette */; };
+		5A4E0C0DE300000000000104 /* Colors in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000104 /* Colors */; };
+		5A4E0C0DE300000000000105 /* Strings in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000105 /* Strings */; };
+		5A4E0C0DE300000000000106 /* ColorEquality in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000106 /* ColorEquality */; };
+		5A4E0C0DE300000000000107 /* IdentifiedEquatable in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000107 /* IdentifiedEquatable */; };
+		5A4E0C0DE300000000000108 /* KeyboardKey in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000108 /* KeyboardKey */; };
+		5A4E0C0DE300000000000109 /* ObjcUtils in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE200000000000109 /* ObjcUtils */; };
+		5A4E0C0DE30000000000010A /* ImageDecodeXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE20000000000010A /* ImageDecodeXPC */; };
+		5A4E0C0DE30000000000010B /* HardenedMedia in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E0C0DE20000000000010B /* HardenedMedia */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2042,6 +2066,18 @@
 				5E5D5EB4BEAA32DAE1A9B748 /* LoomTelegram in Frameworks */,
 				5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */,
 				DECA1B6EC0DE000000000002 /* ApiCredentials in Frameworks */,
+				5A4E0C0DE100000000000100 /* LoomNative in Frameworks */,
+				5A4E0C0DE100000000000101 /* LoomAppKit in Frameworks */,
+				5A4E0C0DE100000000000102 /* SwiftSignalKit in Frameworks */,
+				5A4E0C0DE100000000000103 /* ColorPalette in Frameworks */,
+				5A4E0C0DE100000000000104 /* Colors in Frameworks */,
+				5A4E0C0DE100000000000105 /* Strings in Frameworks */,
+				5A4E0C0DE100000000000106 /* ColorEquality in Frameworks */,
+				5A4E0C0DE100000000000107 /* IdentifiedEquatable in Frameworks */,
+				5A4E0C0DE100000000000108 /* KeyboardKey in Frameworks */,
+				5A4E0C0DE100000000000109 /* ObjcUtils in Frameworks */,
+				5A4E0C0DE10000000000010A /* ImageDecodeXPC in Frameworks */,
+				5A4E0C0DE10000000000010B /* HardenedMedia in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2049,6 +2085,18 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A4E0C0DE300000000000100 /* LoomNative in Frameworks */,
+				5A4E0C0DE300000000000101 /* LoomAppKit in Frameworks */,
+				5A4E0C0DE300000000000102 /* SwiftSignalKit in Frameworks */,
+				5A4E0C0DE300000000000103 /* ColorPalette in Frameworks */,
+				5A4E0C0DE300000000000104 /* Colors in Frameworks */,
+				5A4E0C0DE300000000000105 /* Strings in Frameworks */,
+				5A4E0C0DE300000000000106 /* ColorEquality in Frameworks */,
+				5A4E0C0DE300000000000107 /* IdentifiedEquatable in Frameworks */,
+				5A4E0C0DE300000000000108 /* KeyboardKey in Frameworks */,
+				5A4E0C0DE300000000000109 /* ObjcUtils in Frameworks */,
+				5A4E0C0DE30000000000010A /* ImageDecodeXPC in Frameworks */,
+				5A4E0C0DE30000000000010B /* HardenedMedia in Frameworks */,
 				AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */,
 				F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */,
 				54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */,
@@ -3921,6 +3969,18 @@
 				6A4758EE6C544936348875EB /* LoomTelegram */,
 				BCF7EB00F72E1C39D7CE69BA /* SharedCore */,
 				DECA1B6EC0DE000000000004 /* ApiCredentials */,
+				5A4E0C0DE000000000000100 /* LoomNative */,
+				5A4E0C0DE000000000000101 /* LoomAppKit */,
+				5A4E0C0DE000000000000102 /* SwiftSignalKit */,
+				5A4E0C0DE000000000000103 /* ColorPalette */,
+				5A4E0C0DE000000000000104 /* Colors */,
+				5A4E0C0DE000000000000105 /* Strings */,
+				5A4E0C0DE000000000000106 /* ColorEquality */,
+				5A4E0C0DE000000000000107 /* IdentifiedEquatable */,
+				5A4E0C0DE000000000000108 /* KeyboardKey */,
+				5A4E0C0DE000000000000109 /* ObjcUtils */,
+				5A4E0C0DE00000000000010A /* ImageDecodeXPC */,
+				5A4E0C0DE00000000000010B /* HardenedMedia */,
 			);
 			productName = TelegramShare;
 			productReference = C232EA911E1D07E700C4D38C /* TelegramShare.appex */;
@@ -3970,6 +4030,18 @@
 			);
 			name = Telegram;
 			packageProductDependencies = (
+				5A4E0C0DE200000000000100 /* LoomNative */,
+				5A4E0C0DE200000000000101 /* LoomAppKit */,
+				5A4E0C0DE200000000000102 /* SwiftSignalKit */,
+				5A4E0C0DE200000000000103 /* ColorPalette */,
+				5A4E0C0DE200000000000104 /* Colors */,
+				5A4E0C0DE200000000000105 /* Strings */,
+				5A4E0C0DE200000000000106 /* ColorEquality */,
+				5A4E0C0DE200000000000107 /* IdentifiedEquatable */,
+				5A4E0C0DE200000000000108 /* KeyboardKey */,
+				5A4E0C0DE200000000000109 /* ObjcUtils */,
+				5A4E0C0DE20000000000010A /* ImageDecodeXPC */,
+				5A4E0C0DE20000000000010B /* HardenedMedia */,
 				44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */,
 				B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */,
 				3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */,
@@ -8232,6 +8304,102 @@
 		ACA017BF15CD92CACABD2B19 /* ChatPermissions */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ChatPermissions;
+		};
+		5A4E0C0DE000000000000100 /* LoomNative */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomNative;
+		};
+		5A4E0C0DE000000000000101 /* LoomAppKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAppKit;
+		};
+		5A4E0C0DE000000000000102 /* SwiftSignalKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SwiftSignalKit;
+		};
+		5A4E0C0DE000000000000103 /* ColorPalette */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ColorPalette;
+		};
+		5A4E0C0DE000000000000104 /* Colors */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Colors;
+		};
+		5A4E0C0DE000000000000105 /* Strings */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Strings;
+		};
+		5A4E0C0DE000000000000106 /* ColorEquality */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ColorEquality;
+		};
+		5A4E0C0DE000000000000107 /* IdentifiedEquatable */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IdentifiedEquatable;
+		};
+		5A4E0C0DE000000000000108 /* KeyboardKey */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KeyboardKey;
+		};
+		5A4E0C0DE000000000000109 /* ObjcUtils */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ObjcUtils;
+		};
+		5A4E0C0DE00000000000010A /* ImageDecodeXPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ImageDecodeXPC;
+		};
+		5A4E0C0DE00000000000010B /* HardenedMedia */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HardenedMedia;
+		};
+		5A4E0C0DE200000000000100 /* LoomNative */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomNative;
+		};
+		5A4E0C0DE200000000000101 /* LoomAppKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAppKit;
+		};
+		5A4E0C0DE200000000000102 /* SwiftSignalKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SwiftSignalKit;
+		};
+		5A4E0C0DE200000000000103 /* ColorPalette */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ColorPalette;
+		};
+		5A4E0C0DE200000000000104 /* Colors */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Colors;
+		};
+		5A4E0C0DE200000000000105 /* Strings */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Strings;
+		};
+		5A4E0C0DE200000000000106 /* ColorEquality */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ColorEquality;
+		};
+		5A4E0C0DE200000000000107 /* IdentifiedEquatable */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IdentifiedEquatable;
+		};
+		5A4E0C0DE200000000000108 /* KeyboardKey */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KeyboardKey;
+		};
+		5A4E0C0DE200000000000109 /* ObjcUtils */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ObjcUtils;
+		};
+		5A4E0C0DE20000000000010A /* ImageDecodeXPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ImageDecodeXPC;
+		};
+		5A4E0C0DE20000000000010B /* HardenedMedia */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HardenedMedia;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

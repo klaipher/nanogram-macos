@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSignalKit
 @testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieCacheFileTouchTests: XCTestCase {
     private var directory: String!

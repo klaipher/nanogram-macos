@@ -1,5 +1,6 @@
 import XCTest
 @testable import TelegramMedia
+@testable import LottiePlayer
 
 final class VP9SessionHoldPolicyTests: XCTestCase {
     func testActivePlaybackKeepsSessions() {

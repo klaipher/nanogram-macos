@@ -231,7 +231,7 @@ public final class NotificationListener {
                         for source in sources {
                             for message in source.messages {
                                 let peerSettings = transaction.getPeerNotificationSettings(id: message.id.peerId) as? TelegramPeerNotificationSettings
-                                let presentation: NotificationPresentation
+                                var presentation: NotificationPresentation
                                 switch source {
                                 case .reaction:
                                     presentation = reactionNotificationPresentation(settings: globalSettings.reactionSettings)
@@ -242,7 +242,6 @@ public final class NotificationListener {
                                         peerSettings: peerSettings
                                     )
                                 }
-                                var presentation = presentation
                                 if case .messages = source {
                                     presentation.focusChat = hooks.focusChat(transaction, account.id.int64, message.id.peerId, presentation.muted || source.threadData?.notificationSettings.isMuted == true, message.consumableMention != nil)
                                 }

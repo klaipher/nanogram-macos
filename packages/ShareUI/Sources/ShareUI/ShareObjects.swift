@@ -15,6 +15,7 @@ import FeatureNavigation
 import InputDataUI
 import ChatModeTypes
 import AppAnalytics
+import MessageMedia
 
 private func makeThreadReplySubject(peerId: PeerId, threadId: Int64?, isMonoforum: Bool) -> EngineMessageReplySubject? {
     guard let threadId, !isMonoforum, threadId != Message.newTopicThreadId else {

@@ -1,3 +1,4 @@
+import ChatUI
 import Cocoa
 import ChatPermissions
 import FoundationUtils

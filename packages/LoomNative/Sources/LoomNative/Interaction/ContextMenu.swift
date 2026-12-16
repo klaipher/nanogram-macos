@@ -1,3 +1,4 @@
+import Strings
 import Cocoa
 import LoomAppKit
 import SwiftSignalKit

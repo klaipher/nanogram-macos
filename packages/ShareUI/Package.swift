@@ -16,6 +16,7 @@ let deps: [(String, String)] = [
     ("HiddenChatHooks", "../HiddenChatHooks"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("MessageMedia", "../MessageMedia"),
 ]
 
 let package = Package(

@@ -2,6 +2,7 @@ import XCTest
 import IOSurface
 import TGUIKit
 @testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieFrameSurfaceTests: XCTestCase {
     private let points = CGSize(width: 104, height: 104)

@@ -19,6 +19,7 @@ let deps: [(String, String)] = [
     ("ShortPeerRow", "../ShortPeerRow"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("LoomWidgets", "../LoomWidgets"),
+    ("HTMLBubbles", "../HTMLBubbles"),
 ]
 
 let package = Package(
