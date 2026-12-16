@@ -1,3 +1,4 @@
+import AlertsUI
 import AppKit
 @testable import InputDataUI
 import LoomCore
@@ -66,6 +67,7 @@ extension ChatHistoryMediaModeTests {
         _ = Self.deletionModalCloseImage
         ChatPanelsHooks.install(.placeholder)
         ChatLoomScreens.register()
+        AlertsLoomScreens.register()
         if !ChatInterfaceHooks.isInstalled {
             ChatInterfaceHooks.install(.init(executeUrl: { _, _ in }, executeConfirmedUrl: { _, _ in }, makeNewPollController: { _, _ in nil }, makeTopicIconFile: { _, _, _ in fatalError() }, peerIsForum: { _ in false }))
         }

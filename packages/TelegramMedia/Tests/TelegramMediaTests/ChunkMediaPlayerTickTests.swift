@@ -1,4 +1,5 @@
 import XCTest
+@testable import ChunkMediaPlayer
 @testable import TelegramMedia
 
 final class ChunkMediaPlayerTickTests: XCTestCase {

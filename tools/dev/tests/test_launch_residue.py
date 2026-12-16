@@ -22,7 +22,7 @@ class LaunchResidueTests(unittest.TestCase):
         self.assertIn("DispatchQueue.global(qos: .userInitiated).async", body)
         app = text("Telegram-Mac/app/AppDelegate.swift")
         self.assertNotRegex(app, r"MemoryPressureMonitor\(\)\s+prewarmBuiltinBackground")
-        applied = re.findall(r"telegramUpdateTheme\(updateTheme\(with: themeSettings\), window: window, animated: false\)\s+if case \.builtin = themeSettings\.wallpaper \{\s+prewarmBuiltinBackground\(isDark: themeSettings\.palette\.isDark\)", app)
+        applied = re.findall(r"telegramUpdateTheme\(updateTheme\(with: themeSettings\), window: window, animated: false\)\s+if case \.builtin = themeSettings\.wallpaper\.wallpaper \{\s+prewarmBuiltinBackground\(isDark: themeSettings\.palette\.isDark\)", app)
         self.assertEqual(len(applied), 2)
         self.assertNotIn("Bundle.main.url(forResource: \"builtin-wallpaper-svg\", withExtension: nil)!", theme)
 

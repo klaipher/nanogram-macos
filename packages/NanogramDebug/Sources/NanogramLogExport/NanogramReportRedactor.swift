@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// Masks what a text log line might still carry on top of "Remove Sensitive Data": email addresses, phone numbers written
+/// Masks what a text log line might still carry on top of the Remove Sensitive Data setting: email addresses, phone numbers written
 /// with a leading "+" and APNs device tokens (64 hex digits). Same rules as the iOS report, plus the token. One instance
 /// compiles the patterns once and is used for a whole report; it is only ever called from the report's worker queue.
 final class NanogramReportRedactor: @unchecked Sendable {

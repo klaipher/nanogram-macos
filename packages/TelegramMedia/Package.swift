@@ -73,6 +73,8 @@ let package = Package(
             name: "TelegramMediaTests",
             dependencies: [
                 "TelegramMedia",
+                .product(name: "ChunkMediaPlayer", package: "ChunkMediaPlayer"),
+                .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "rnoise", package: "rnoise", condition: nil),

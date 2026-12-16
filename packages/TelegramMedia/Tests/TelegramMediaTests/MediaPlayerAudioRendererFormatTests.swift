@@ -1,6 +1,7 @@
 import XCTest
 import CoreMedia
 import TelegramMediaPlayer
+@testable import MediaPlayerCore
 @testable import TelegramMedia
 
 final class MediaPlayerAudioRendererFormatTests: XCTestCase {

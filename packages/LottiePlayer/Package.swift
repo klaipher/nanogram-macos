@@ -13,6 +13,8 @@ let package = Package(
         .package(path: "../ApiCredentials"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
+        .package(name: "VP9Hardware", path: "../VP9Hardware"),
+        .package(name: "NanogramRuntime", path: "../NanogramRuntime"),
     ],
     targets: [
         .target(
@@ -22,6 +24,8 @@ let package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "VP9Hardware", package: "VP9Hardware"),
+                .product(name: "NanogramRuntime", package: "NanogramRuntime"),
             ],
             path: "Sources/LottiePlayer"),
         .testTarget(name: "LottiePlayerTests", dependencies: ["LottiePlayer"], path: "Tests/LottiePlayerTests"),

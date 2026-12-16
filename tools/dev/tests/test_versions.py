@@ -127,9 +127,9 @@ class PinnedVersionsTests(unittest.TestCase):
     def test_sqlcipher(self):
         sources = TG_IOS / "submodules" / "sqlcipher"
         amalgamation = sources / "amalgamation"
-        self.assertIn('#define SQLITE_VERSION        "3.54.1"', read(amalgamation / "headers" / "sqlcipher" / "sqlite3.h"))
-        self.assertIn("#define CIPHER_VERSION_NUMBER 4.21.0", read(amalgamation / "sqlite3.c"))
-        self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "fdc3aca95237f01d19626d92dd4c0e4b0dcaa4a5")
+        self.assertIn('#define SQLITE_VERSION        "3.55.0"', read(amalgamation / "headers" / "sqlcipher" / "sqlite3.h"))
+        self.assertIn("#define CIPHER_VERSION_NUMBER 4.22.0", read(amalgamation / "sqlite3.c"))
+        self.assertEqual(gitlink(TG_IOS, "submodules/sqlcipher/amalgamation"), "aaaf4006ae8f506a7e10946fdb8b5fcdd9c3d853")
 
     def test_tde2e(self):
         self.assertEqual(gitlink(TG_IOS, "third-party/td/td"), "b04fce43724cbbe58646f8a1966bb8fc9c3c2a6d")
