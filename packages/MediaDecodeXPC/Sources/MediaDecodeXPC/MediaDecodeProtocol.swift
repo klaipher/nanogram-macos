@@ -96,7 +96,7 @@ public struct MediaDecodeOpenOptions: Equatable, Sendable {
         guard !wire.isEmpty else { self.init(); return }
         guard let values = MediaDecodeWire.decode(wire, count: wire.count / 8), values.count >= 3, values[0] >= Self.version,
               (0 ... Int64(Self.maximumOpusComplexity)).contains(values[1]), (0 ... 1).contains(values[2]) else { return nil }
-        self.init(opusComplexity: Int32(values[1]), opusBandwidthExtension: values[2] == 1, scrubPreview: values.count >= 4 && values[3] == 1)
+        self.init(opusComplexity: Int32(clamping: values[1]), opusBandwidthExtension: values[2] == 1, scrubPreview: values.count >= 4 && values[3] == 1)
     }
 
     public var wire: Data {

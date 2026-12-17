@@ -337,7 +337,7 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
     private static func playback(_ options: Data) -> MDPlaybackOptions? {
         guard let options = MediaDecodeOpenOptions(wire: options) else { return nil }
         return MDPlaybackOptions(opusComplexity: options.opusComplexity, opusBandwidthExtension: options.opusBandwidthExtension, scrubPreview: options.scrubPreview,
-                                 softwareThreads: Int32(min(ProcessInfo.processInfo.activeProcessorCount, softwareThreadsMaximum)), softwareThreadsMinimumPixels: softwareThreadsMinimumPixels)
+                                 softwareThreads: Int32(clamping: min(ProcessInfo.processInfo.activeProcessorCount, softwareThreadsMaximum)), softwareThreadsMinimumPixels: softwareThreadsMinimumPixels)
     }
 
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {

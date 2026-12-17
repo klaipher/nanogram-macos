@@ -11,6 +11,9 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- Display targeting passes a display ID when resolving a view on the main actor. Lottie frame advance uses
+  widened arithmetic, covered by testFrameAdvanceDoesNotOverflowNearEnd. Core 5bd5d0c17 carries synchronized
+  state for GIF decoding and upload throttling. Recheck macOS deprecations when updating Apple SDKs.
 - The shared per-display clock advances sparkle layer time while visible. GIF and media playback use a video
   renderer on supported systems, with cancellable readiness requests. Exercise StarsEmitterPauseTests,
   GifSampleFeederLayerTests and DisplayLinkScreenAndPowerTests after porting playback changes.

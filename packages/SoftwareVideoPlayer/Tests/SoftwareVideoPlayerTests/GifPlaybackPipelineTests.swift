@@ -98,7 +98,7 @@ final class GifLoopTimelineTests: XCTestCase {
             var shown = Set<Int>()
             let displayRate = 60
             for tick in 0 ..< displayRate * 3 {
-                let now = CMTime(value: Int64(tick), timescale: Int32(displayRate))
+                let now = CMTime(value: Int64(tick), timescale: Int32(clamping: displayRate))
                 if let index = placedTimes.lastIndex(where: { CMTimeCompare($0, now) <= 0 }) {
                     shown.insert(index)
                 }

@@ -138,7 +138,7 @@ final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
         let single = try snapshots(path, hardware: false, seek: nil, limit: 40, playback: threaded(1, minimumPixels: 1280 * 720))
         let singleTime = CFAbsoluteTimeGetCurrent() - started
         let middle = CFAbsoluteTimeGetCurrent()
-        let threads = try snapshots(path, hardware: false, seek: nil, limit: 40, playback: threaded(Int32(min(ProcessInfo.processInfo.activeProcessorCount, 8)), minimumPixels: 1280 * 720)) { threadsUsed = Int(MDDecoderThreadCount($0)) }
+        let threads = try snapshots(path, hardware: false, seek: nil, limit: 40, playback: threaded(Int32(clamping: min(ProcessInfo.processInfo.activeProcessorCount, 8)), minimumPixels: 1280 * 720)) { threadsUsed = Int(MDDecoderThreadCount($0)) }
         let threadedTime = CFAbsoluteTimeGetCurrent() - middle
         XCTAssertGreaterThan(threadsUsed, 1)
         assertIdentical(threads, single)

@@ -7,6 +7,7 @@ import Postbox
 import Reactions
 import SceneEffects
 import TelegramCore
+import SwiftSignalKit
 import TGUIKit
 
 extension ChatDrawnReactionLanding {
@@ -141,7 +142,7 @@ extension ChatDrawnReactionLanding.Environment {
                 }
             },
             nextFrame: { body in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0, execute: body)
+                Queue.mainQueue().after(1.0 / 60.0, body)
             }
         )
     }

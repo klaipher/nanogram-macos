@@ -24,11 +24,8 @@ public struct DisplayLinkTarget: Equatable {
 
     public static func hosting(_ view: NSView?) -> DisplayLinkTarget? {
         guard Thread.isMainThread, #available(macOS 10.15, *) else { return nil }
-        var result: DisplayLinkTarget?
-        MainActor.assumeIsolated {
-            result = view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
-        }
-        return result
+        let displayID = MainActor.assumeIsolated { view?.window?.screen?.displayLinkDisplayID }
+        return displayID.flatMap { self.display($0) }
     }
 
     /// The attached display with this id, nil when it is gone (the driver then falls back to the key window's screen).
@@ -234,15 +231,13 @@ public final class SharedDisplayLinkDriver {
     }
     
     private var defaultTarget: DisplayLinkTarget {
-        var result = DisplayLinkTarget(id: 0, screen: nil)
         if Thread.isMainThread, #available(macOS 10.15, *) {
-            MainActor.assumeIsolated {
-                if let screen = NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main {
-                    result = DisplayLinkTarget(screen: screen)
-                }
+            let displayID = MainActor.assumeIsolated {
+                (NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main)?.displayLinkDisplayID
             }
+            if let displayID, let target = DisplayLinkTarget.display(displayID) { return target }
         }
-        return result
+        return DisplayLinkTarget(id: 0, screen: nil)
     }
     
     func updateDisplay() {

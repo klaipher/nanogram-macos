@@ -815,7 +815,8 @@ final class RendererState  {
 
     func appendProduced(_ frame: RenderedFrame, currentFrame: Int32, step: Int32, canSkip: Bool) {
         let stride = canSkip ? self.stride : 1
-        self.updateCurrentFrame(stride > 1 ? currentFrame + Int32(stride) * max(1, step) : currentFrame + 1)
+        let delta = stride > 1 ? Int64(min(stride, LottiePlaybackTimeline.maximumStride)) * Int64(max(1, step)) : 1
+        self.updateCurrentFrame(Int32(clamping: Int64(currentFrame) + delta))
         self.addFrame(frame, advance: stride)
     }
 

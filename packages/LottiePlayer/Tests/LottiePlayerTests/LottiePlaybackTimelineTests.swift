@@ -256,6 +256,13 @@ final class LottiePlaybackTimelineTests: XCTestCase {
         XCTAssertEqual(Double(last.position), last.time * 60, accuracy: 1.0)
     }
 
+    func testFrameAdvanceDoesNotOverflowNearEnd() {
+        let player = SimulatedPlayer(contentFps: 30, skippable: true)
+        player.state.setStride(8)
+        player.state.appendProduced(SimulatedFrame(frame: 0, duration: 1.0 / 30.0), currentFrame: Int32.max - 1, step: 2, canSkip: true)
+        XCTAssertEqual(player.state.currentFrame, Int32.max)
+    }
+
     func testFrameSteppingAlignsToMultiplesOfTheStep() {
         XCTAssertEqual(LottieFrameStepping.aligned(0, step: 3), 0)
         XCTAssertEqual(LottieFrameStepping.aligned(1, step: 3), 3)
@@ -282,7 +289,7 @@ final class LottiePlaybackTimelineTests: XCTestCase {
                     state.appendProduced(container.decode(aligned), currentFrame: aligned, step: step, canSkip: true)
                 }
                 let steps = Set(zip(produced.dropFirst(), produced).map { $0 - $1 })
-                XCTAssertEqual(steps, [step * Int32(stride)], "step \(step) stride \(stride): \(produced)")
+                XCTAssertEqual(steps, [step * Int32(clamping: stride)], "step \(step) stride \(stride): \(produced)")
             }
         }
     }

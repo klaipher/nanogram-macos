@@ -107,7 +107,7 @@ final class MediaDecodeScratchPoolTests: XCTestCase {
         let created = try XCTUnwrap(buffer)
         CVPixelBufferLockBaseAddress(created, [])
         if let base = CVPixelBufferGetBaseAddress(created) {
-            memset(base, Int32(value), CVPixelBufferGetBytesPerRow(created) * height)
+            memset(base, Int32(clamping: value), CVPixelBufferGetBytesPerRow(created) * height)
         }
         CVPixelBufferUnlockBaseAddress(created, [])
         return created

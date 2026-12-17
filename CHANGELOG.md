@@ -4,7 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Video readiness and animation scheduling. GIF frames go through AVSampleBufferVideoRenderer on the serial
+- Review of the macOS 26 build. Pass display identifiers across the main actor, clamp frame arithmetic and decoder
+  conversions and keep the two dynamic range checks independent. Only the 20 additional macOS 26 deprecations
+  on upstream lines enter the baseline. Core 5bd5d0c17 (5156f20e) isolates the GIF decoder flag with its lock.
+- Video readiness and animation scheduling (80eea7e5). GIF frames go through AVSampleBufferVideoRenderer on the serial
   feeder queue. Each readiness callback belongs to its own request so a stale callback cannot cancel a newer one.
   Window, power and screen observers route changes to the UI thread. The status, reaction and summary sparkle
   fields sample their looping keyframes on the shared display clock, releasing their subscription on exit.
