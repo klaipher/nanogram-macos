@@ -34,5 +34,9 @@ let package = Package(
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/InlineStickerLayer",
             swiftSettings: benchSettings),
+        .testTarget(
+            name: "InlineStickerLayerTests",
+            dependencies: ["InlineStickerLayer"],
+            path: "Tests/InlineStickerLayerTests"),
     ]
 )

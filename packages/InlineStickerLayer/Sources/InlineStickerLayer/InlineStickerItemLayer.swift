@@ -395,8 +395,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     public override var contents: Any? {
         didSet {
-            if let image = contents {
-                self.contentDidUpdate?(image as! CGImage)
+            if let callback = self.contentDidUpdate, let contents = contents, let image = LayerContentsImage.make(from: contents) {
+                callback(image)
             }
         }
     }
@@ -788,7 +788,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                         } else {
                             type = .lottie
                         }
-                        self?.set(LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .media(file.id), size: aspectSize, colors: colors), type: type, cachePurpose: cache, playPolicy: playPolicy, maximumFps: maximumFps, colors: colors, runOnQueue: synchronyous ? .mainQueue() : lottieStateQueue, metalSupport: false))
+                        self?.set(LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .media(file.id), size: aspectSize, colors: colors), type: type, cachePurpose: cache, playPolicy: playPolicy, maximumFps: maximumFps, colors: colors, runOnQueue: synchronyous ? .mainQueue() : lottieStateQueue))
 
                     } else {
                         self?.set(nil)

@@ -6,10 +6,15 @@ public struct DisplayLinkRatePlan: Equatable {
     public let maximum: Int
     public let preferred: Int
 
-    public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], screenMaximum: Int, limit: Int? = nil) -> DisplayLinkRatePlan {
+    public static let lowestFramesPerSecond = 15
+
+    public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], screenMaximum: Int, limit: Int? = nil, reduced: Bool = false) -> DisplayLinkRatePlan {
         var ceiling = max(1, screenMaximum)
         if let limit = limit {
             ceiling = min(ceiling, max(1, limit))
+        }
+        if reduced {
+            ceiling = max(1, ceiling / 2)
         }
         var preferred = 0
         for rate in requested {
@@ -17,13 +22,19 @@ public struct DisplayLinkRatePlan: Equatable {
             case .max:
                 preferred = max(preferred, ceiling)
             case let .fps(value):
-                preferred = max(preferred, min(max(1, value), ceiling))
+                preferred = max(preferred, min(reducedFramesPerSecond(value, reduced: reduced), ceiling))
             }
         }
         if preferred == 0 {
-            preferred = min(60, ceiling)
+            preferred = min(reduced ? 30 : 60, ceiling)
         }
-        return DisplayLinkRatePlan(minimum: preferred, maximum: preferred, preferred: preferred)
+        let minimum = max(preferred / 2, min(preferred, lowestFramesPerSecond))
+        return DisplayLinkRatePlan(minimum: minimum, maximum: preferred, preferred: preferred)
+    }
+
+    public static func reducedFramesPerSecond(_ value: Int, reduced: Bool) -> Int {
+        let value = max(1, value)
+        return reduced ? max(1, value / 2) : value
     }
 
     @available(macOS 12.0, *)
@@ -68,6 +79,16 @@ struct DisplayLinkDropCounter {
             self.droppedFrames += max(0, Int((gap / interval).rounded()) - 1)
         }
         return gap
+    }
+}
+
+public enum DisplayLinkPowerPolicy {
+    public static func reducesRate(isLowPowerModeEnabled: Bool, thermalState: ProcessInfo.ThermalState) -> Bool {
+        return isLowPowerModeEnabled || thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
+
+    public static var systemReducesRate: Bool {
+        return reducesRate(isLowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled, thermalState: ProcessInfo.processInfo.thermalState)
     }
 }
 

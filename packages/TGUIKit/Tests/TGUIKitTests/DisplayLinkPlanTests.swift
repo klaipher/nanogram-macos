@@ -57,8 +57,15 @@ final class DisplayLinkPlanTests: XCTestCase {
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 120, limit: 60).preferred, 60)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 120, limit: 60).preferred, 30)
         let plan = DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 120)
-        XCTAssertEqual(plan.minimum, 30)
+        XCTAssertEqual(plan.minimum, 15)
         XCTAssertEqual(plan.maximum, 30)
+        XCTAssertEqual(plan.preferred, 30)
+        let sixty = DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 60)
+        XCTAssertEqual(sixty.minimum, 30)
+        XCTAssertEqual(sixty.maximum, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 120).minimum, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(24)], screenMaximum: 60).minimum, 15)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(10)], screenMaximum: 60).minimum, 10)
     }
 
     func testAccumulatorKeepsTheContentRateOnAnyBase() {

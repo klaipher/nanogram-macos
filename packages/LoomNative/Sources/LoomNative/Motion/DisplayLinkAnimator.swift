@@ -9,6 +9,24 @@ public protocol SharedDisplayLinkDriverLink: AnyObject {
     func invalidate()
 }
 
+public struct DisplayLinkTarget: Equatable {
+    public let id: CGDirectDisplayID
+    public let screen: NSScreen?
+
+    public init(id: CGDirectDisplayID, screen: NSScreen?) {
+        self.id = id
+        self.screen = screen
+    }
+
+    public init(screen: NSScreen) {
+        self.init(id: screen.displayLinkDisplayID, screen: screen)
+    }
+
+    public static func hosting(_ view: NSView?) -> DisplayLinkTarget? {
+        return view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
+    }
+}
+
 public final class SharedDisplayLinkDriver {
     public enum FramesPerSecond: ValueComparable {
         case fps(Int)
@@ -38,6 +56,7 @@ public final class SharedDisplayLinkDriver {
     public final class LinkImpl: Link {
         private let driver: SharedDisplayLinkDriver
         public let framesPerSecond: FramesPerSecond
+        let target: (() -> DisplayLinkTarget?)?
         let update: (CGFloat) -> Void
         var isValid: Bool = true
         public var isPaused: Bool = false {
@@ -48,9 +67,10 @@ public final class SharedDisplayLinkDriver {
             }
         }
         
-        init(driver: SharedDisplayLinkDriver, framesPerSecond: FramesPerSecond, update: @escaping (CGFloat) -> Void) {
+        init(driver: SharedDisplayLinkDriver, framesPerSecond: FramesPerSecond, target: (() -> DisplayLinkTarget?)?, update: @escaping (CGFloat) -> Void) {
             self.driver = driver
             self.framesPerSecond = framesPerSecond
+            self.target = target
             self.update = update
         }
         
@@ -72,6 +92,7 @@ public final class SharedDisplayLinkDriver {
     private final class RequestContext {
         weak var link: LinkImpl?
         let framesPerSecond: FramesPerSecond
+        var display: CGDirectDisplayID?
         
         var accumulator = DisplayLinkFrameAccumulator()
         
@@ -81,12 +102,27 @@ public final class SharedDisplayLinkDriver {
         }
     }
     
+    private final class DisplayEntry {
+        let source: SharedDisplayLinkSource
+        var screen: NSScreen?
+        var plan: DisplayLinkRatePlan?
+        var dropCounter = DisplayLinkDropCounter()
+        
+        init(source: SharedDisplayLinkSource, screen: NSScreen?) {
+            self.source = source
+            self.screen = screen
+        }
+    }
+    
+    private struct DisplayGroup {
+        var screen: NSScreen?
+        var requested: [FramesPerSecond] = []
+    }
+    
     private var makeSource: () -> SharedDisplayLinkSource?
-    private var source: SharedDisplayLinkSource?
+    private var entries: [CGDirectDisplayID: DisplayEntry] = [:]
     private var requests: [RequestContext] = []
     private(set) var deliveredEvents: Int = 0
-    private var dropCounter = DisplayLinkDropCounter()
-    private(set) var plan: DisplayLinkRatePlan?
     
     private var isInForeground: Bool = false
     private var isProcessingEvent: Bool = false
@@ -101,12 +137,28 @@ public final class SharedDisplayLinkDriver {
         }
     }
     
+    public var isRateReduced: Bool = false {
+        didSet {
+            if self.isRateReduced != oldValue {
+                self.requestUpdate()
+            }
+        }
+    }
+    
     public var droppedFrames: Int {
-        return self.dropCounter.droppedFrames
+        return self.entries.values.reduce(0) { $0 + $1.dropCounter.droppedFrames }
     }
     
     public var presentedFrames: Int {
-        return self.dropCounter.frames
+        return self.entries.values.reduce(0) { $0 + $1.dropCounter.frames }
+    }
+    
+    var activeDisplays: Set<CGDirectDisplayID> {
+        return Set(self.entries.filter { !$0.value.source.isPaused }.keys)
+    }
+    
+    func plan(for display: CGDirectDisplayID) -> DisplayLinkRatePlan? {
+        return self.entries[display]?.plan
     }
     
     private convenience init() {
@@ -128,6 +180,7 @@ public final class SharedDisplayLinkDriver {
                 rebuilder.rebuild()
             }))
         }
+        self.observePowerState()
     }
     
     init(makeSource: @escaping () -> SharedDisplayLinkSource?) {
@@ -136,34 +189,51 @@ public final class SharedDisplayLinkDriver {
         self.update()
     }
     
-    private var targetScreen: NSScreen? {
-        return NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main
+    func observePowerState(center: NotificationCenter = .default, reading: @escaping () -> Bool = { DisplayLinkPowerPolicy.systemReducesRate }) {
+        self.isRateReduced = reading()
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            self.observers.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                self?.isRateReduced = reading()
+            }))
+        }
+    }
+    
+    private var defaultTarget: DisplayLinkTarget {
+        if let screen = NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main {
+            return DisplayLinkTarget(screen: screen)
+        }
+        return DisplayLinkTarget(id: 0, screen: nil)
     }
     
     func updateDisplay() {
-        guard let source = self.source else {
+        guard !self.entries.isEmpty else {
             return
         }
-        source.setScreen(self.targetScreen)
+        for entry in self.entries.values {
+            entry.source.setScreen(entry.screen)
+        }
         self.requestUpdate()
     }
     
     /// Test aid: drive the shared clock from a timer instead of the screen's display link, which stays silent while
     /// the display is asleep or locked. Pass false to go back to the screen's display link.
     public func useTimerSource(_ enabled: Bool) {
-        self.source?.isPaused = true
-        self.source = nil
+        self.discardSources()
         self.makeSource = enabled ? { TimerDisplayLinkSource() } : makeDefaultSharedDisplayLinkSource
         self.requestUpdate()
     }
 
     func rebuildSource() {
-        if let source = self.source {
-            source.onFrame = nil
-            source.isPaused = true
-            self.source = nil
-        }
+        self.discardSources()
         self.requestUpdate()
+    }
+    
+    private func discardSources() {
+        for entry in self.entries.values {
+            entry.source.onFrame = nil
+            entry.source.isPaused = true
+        }
+        self.entries.removeAll()
     }
 
     public func updateForegroundState(_ isActive: Bool) {
@@ -188,56 +258,84 @@ public final class SharedDisplayLinkDriver {
             }
             return !link.isValid
         })
-        var requested: [FramesPerSecond] = []
+        let defaultTarget = self.defaultTarget
+        var groups: [CGDirectDisplayID: DisplayGroup] = [:]
         for request in self.requests {
-            if let link = request.link, link.isValid && !link.isPaused {
-                requested.append(link.framesPerSecond)
+            guard let link = request.link, link.isValid else {
+                continue
+            }
+            let target = link.target?() ?? defaultTarget
+            request.display = target.id
+            if !link.isPaused {
+                var group = groups[target.id] ?? DisplayGroup(screen: target.screen)
+                group.requested.append(link.framesPerSecond)
+                groups[target.id] = group
             }
         }
         
-        if self.isInForeground && !requested.isEmpty {
-            if self.source == nil {
-                let source = self.makeSource()
-                source?.onFrame = { [weak self] timestamp, targetTimestamp in
-                    self?.displayLinkEvent(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        if self.isInForeground {
+            for (display, group) in groups.sorted(by: { $0.key < $1.key }) {
+                let entry: DisplayEntry
+                if let existing = self.entries[display] {
+                    entry = existing
+                } else {
+                    guard let source = self.makeSource() else {
+                        continue
+                    }
+                    source.onFrame = { [weak self] timestamp, targetTimestamp in
+                        self?.displayLinkEvent(display: display, timestamp: timestamp, targetTimestamp: targetTimestamp)
+                    }
+                    source.setScreen(group.screen)
+                    entry = DisplayEntry(source: source, screen: group.screen)
+                    self.entries[display] = entry
                 }
-                source?.setScreen(self.targetScreen)
-                self.source = source
+                if entry.screen !== group.screen {
+                    entry.screen = group.screen
+                    entry.source.setScreen(group.screen)
+                }
+                let plan = DisplayLinkRatePlan.make(requested: group.requested, screenMaximum: entry.source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit, reduced: self.isRateReduced)
+                entry.plan = plan
+                entry.source.apply(plan)
+                if entry.source.isPaused {
+                    entry.dropCounter.reset()
+                    entry.source.isPaused = false
+                }
             }
-            guard let source = self.source else {
-                return
+        }
+        for (display, entry) in self.entries {
+            let isNeeded = self.isInForeground && !(groups[display]?.requested.isEmpty ?? true)
+            if !isNeeded && !entry.source.isPaused {
+                entry.source.isPaused = true
             }
-            let plan = DisplayLinkRatePlan.make(requested: requested, screenMaximum: source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit)
-            self.plan = plan
-            source.apply(plan)
-            if source.isPaused {
-                self.dropCounter.reset()
-                source.isPaused = false
-            }
-        } else if let source = self.source, !source.isPaused {
-            source.isPaused = true
         }
     }
     
-    private func displayLinkEvent(timestamp: Double, targetTimestamp: Double) {
+    private func displayLinkEvent(display: CGDirectDisplayID, timestamp: Double, targetTimestamp: Double) {
+        guard let entry = self.entries[display] else {
+            return
+        }
         self.isProcessingEvent = true
         self.deliveredEvents += 1
-        let screenMaximum = Double(self.plan?.maximum ?? 60)
+        let screenMaximum = Double(entry.plan?.maximum ?? 60)
         let frameDuration = targetTimestamp > timestamp ? targetTimestamp - timestamp : 1.0 / screenMaximum
-        let expectedInterval = max(frameDuration, 1.0 / Double(self.plan?.preferred ?? 60))
-        let gap = self.dropCounter.record(timestamp: timestamp, interval: expectedInterval)
+        let expectedInterval = max(frameDuration, 1.0 / Double(entry.plan?.preferred ?? 60))
+        let gap = entry.dropCounter.record(timestamp: timestamp, interval: expectedInterval)
         let elapsed = min(gap ?? frameDuration, 0.25)
+        let reduced = self.isRateReduced
         
         var removeIndices: [Int]?
         loop: for i in 0 ..< self.requests.count {
             let request = self.requests[i]
             if let link = request.link, link.isValid {
                 if !link.isPaused {
+                    guard request.display == display else {
+                        continue loop
+                    }
                     var itemDuration = CGFloat(frameDuration)
                     
                     switch request.framesPerSecond {
                     case let .fps(value):
-                        let secondsPerFrame = 1.0 / Double(value)
+                        let secondsPerFrame = 1.0 / Double(DisplayLinkRatePlan.reducedFramesPerSecond(value, reduced: reduced))
                         itemDuration = CGFloat(secondsPerFrame)
                         if !request.accumulator.advance(by: elapsed, secondsPerFrame: secondsPerFrame) {
                             continue loop
@@ -272,12 +370,22 @@ public final class SharedDisplayLinkDriver {
     }
     
     public func add(framesPerSecond: FramesPerSecond = .fps(60), _ update: @escaping (CGFloat) -> Void) -> Link {
-        let link = LinkImpl(driver: self, framesPerSecond: framesPerSecond, update: update)
+        return self.add(framesPerSecond: framesPerSecond, target: nil, update)
+    }
+    
+    public func add(framesPerSecond: FramesPerSecond, target: (() -> DisplayLinkTarget?)?, _ update: @escaping (CGFloat) -> Void) -> Link {
+        let link = LinkImpl(driver: self, framesPerSecond: framesPerSecond, target: target, update: update)
         self.requests.append(RequestContext(link: link, framesPerSecond: framesPerSecond))
         
         self.requestUpdate()
         
         return link
+    }
+    
+    public func add(framesPerSecond: FramesPerSecond, hostView: NSView, _ update: @escaping (CGFloat) -> Void) -> Link {
+        return self.add(framesPerSecond: framesPerSecond, target: { [weak hostView] in
+            return DisplayLinkTarget.hosting(hostView)
+        }, update)
     }
 }
 
@@ -486,6 +594,7 @@ public final class ConstantDisplayLinkAnimator {
     private let update: (CGFloat) -> Void
     private var completed = false
     private let framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond
+    public weak var hostView: NSView?
 
     
     public var isPaused: Bool = true {
@@ -494,7 +603,9 @@ public final class ConstantDisplayLinkAnimator {
                 if self.isPaused {
                     self.displayLink = nil
                 } else {
-                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, { [weak self] duration in
+                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, target: { [weak self] in
+                        return DisplayLinkTarget.hosting(self?.hostView)
+                    }, { [weak self] duration in
                         self?.tick(duration)
                     })
                 }

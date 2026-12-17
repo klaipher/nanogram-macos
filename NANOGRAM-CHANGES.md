@@ -439,3 +439,9 @@ not re-verified against the code; correct them on the next change in that area.
 - Where: `packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeWatchdog.swift`, `packages/CodeHighlightXPC/Sources/CodeHighlightServer/CodeHighlightWatchdog.swift`, `packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeWatchdog.swift`.
 - Upstream: no (upstream starts the timer once and never stops it); commit 285f0ced.
 - Sync: on a new upstream version of these files, keep `updateTimerLocked()` and its calls in `guarded`/`suspend`/`resume`/`check`.
+
+## Render clock, visibility and power (macOS)
+- What: the shared display link runs one link per display for clients that name their screen, keeps a frame-rate range (half to full) instead of a pinned rate, halves the rate in Low Power Mode or at a serious thermal state, and the app counts as visible only while one of its windows is on screen, not minimised and not occluded (the menu bar icon no longer keeps it visible). `InlineStickerItemLayer` hands a real CGImage to `contentDidUpdate` also when the contents are an IOSurface.
+- Where: `packages/LoomNative/Sources/LoomNative/Motion/{DisplayLinkAnimator,SharedDisplayLinkSource,PlaybackVisibility}.swift`, `Telegram-Mac/app/AppDelegate.swift` (`updateRenderingVisibility`), `packages/InlineStickerLayer`.
+- Upstream: no (upstream follows the key window on one link, uses `NSApp.occlusionState`, and casts the contents with `as!`).
+- Sync: on an upstream merge keep `RenderingVisibility`, the per-display entries in `SharedDisplayLinkDriver` and `LayerContentsImage` where upstream touches these files.

@@ -345,6 +345,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         LaunchTimeline.observe(window: window)
         #endif
         installInvalidFrameDetector()
+        installRenderingVisibilityMonitor()
         memoryPressureMonitor = MemoryPressureMonitor()
         if #available(macOS 12.0, *) {
             MetricReportCollector.shared.start()
@@ -2280,8 +2281,19 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         TelegramIconsDisplay.setColorSpace(windowColorSpace)
     }
     
+    private var renderingVisibilityMonitor: RenderingVisibilityMonitor?
+    
+    private func installRenderingVisibilityMonitor() {
+        if self.renderingVisibilityMonitor == nil {
+            self.renderingVisibilityMonitor = RenderingVisibilityMonitor(onChange: { [weak self] in
+                self?.updateRenderingVisibility()
+            })
+        }
+    }
+    
     private func updateRenderingVisibility() {
-        let visible = !NSApp.isHidden && NSApp.occlusionState.contains(.visible)
+        self.installRenderingVisibilityMonitor()
+        let visible = RenderingVisibility.isApplicationVisible()
         SharedDisplayLinkDriver.shared.updateForegroundState(visible)
         setLottieRenderingSuspended(!visible)
     }
