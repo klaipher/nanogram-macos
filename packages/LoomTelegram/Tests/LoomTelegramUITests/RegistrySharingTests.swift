@@ -23,7 +23,10 @@ final class RegistrySharingTests: XCTestCase {
         XCTAssertEqual(registry.unimplemented, fresh.unimplemented)
         for library in fresh.libraries.values {
             for f in library.functions {
-                XCTAssertEqual(registry.function(f.name, kind: f.kind), f, f.name)
+                // Compare lookups, not the declaration list: upstream Loom 2bd5d6b declares g3d.time twice in one
+                // library, and a lookup returns one of the two in both registries.
+                XCTAssertNotNil(registry.function(f.name, kind: f.kind), f.name)
+                XCTAssertEqual(registry.function(f.name, kind: f.kind), fresh.function(f.name, kind: f.kind), f.name)
             }
         }
         XCTAssertNotNil(registry.function("storyMedia.openStory"))
