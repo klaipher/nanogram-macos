@@ -1986,16 +1986,16 @@ final class ChatReactionsView : ChatLayerSceneView {
                     let from = fromRect.origin.offsetBy(dx: fromRect.width / 2, dy: fromRect.height / 2)
                     let to = toRect.origin.offsetBy(dx: toRect.width / 2, dy: toRect.height / 2)
                     let handoff = selected.value.count == 1 ? ChatReactionIconHandoff(hide: { [weak view] in view?.lockVisibility() }, show: { [weak view] in view?.unlockVisibility() }) : nil
-                    let previousUpdate = layer.contentDidUpdate
-                    layer.contentDidUpdate = { image in
-                        previousUpdate?(image)
+                    let previousUpdate = layer.contentDidChange
+                    layer.contentDidChange = {
+                        previousUpdate?()
                         DispatchQueue.main.async { handoff?.contentDidDraw() }
                     }
                     if layer.contents != nil { handoff?.contentDidDraw() }
 
                     let completed: (Bool)->Void = { [weak view, weak self] _ in
                         handoff?.finish()
-                        layer.contentDidUpdate = previousUpdate
+                        layer.contentDidChange = previousUpdate
                         view?.unlockVisibility()
                         DispatchQueue.main.async {
                             if !interactive.isLarge {

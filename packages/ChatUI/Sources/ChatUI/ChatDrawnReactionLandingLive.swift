@@ -69,9 +69,9 @@ enum ChatDrawnReactionFlight {
         }
         let handoff = icon.isEmpty ? nil : ChatReactionIconHandoff(hide: { ChatDrawnReactionConceal.hide(icon) },
                                                                     show: { ChatDrawnReactionConceal.show(icon) })
-        let previousUpdate = layer.contentDidUpdate
-        layer.contentDidUpdate = { image in
-            previousUpdate?(image)
+        let previousUpdate = layer.contentDidChange
+        layer.contentDidChange = {
+            previousUpdate?()
             DispatchQueue.main.async { handoff?.contentDidDraw() }
         }
         if layer.contents != nil { handoff?.contentDidDraw() }
@@ -80,7 +80,7 @@ enum ChatDrawnReactionFlight {
             guard !finished else { return false }
             finished = true
             handoff?.finish()
-            layer.contentDidUpdate = previousUpdate
+            layer.contentDidChange = previousUpdate
             return true
         }
         let overlay = parabollicReactionAnimation(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: target.midX, y: target.midY),

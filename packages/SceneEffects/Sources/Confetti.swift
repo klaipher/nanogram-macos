@@ -140,7 +140,7 @@ public final class ConfettiView: View {
             }
         }
         
-        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] duration in
+        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, hostView: self, update: { [weak self] duration in
             self?.step(duration)
         })
         
@@ -440,7 +440,7 @@ public final class CustomReactionEffectView: View {
             particle.animateScale(from: 0.1, to: 1, duration: 0.1)
         }
         
-        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] duration in
+        self.displayLink = ConstantDisplayLinkAnimator(framesPerSecond: .max, hostView: self, update: { [weak self] duration in
             self?.step(duration)
         })
         self.step(1.0 / 60.0)

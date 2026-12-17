@@ -61,7 +61,7 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
         current.opacity = 0
         layer.addSublayer(current)
         let backdrop = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: side * System.backingScale, drawsEmoji: false)
-        current.contentDidUpdate = { [weak self, weak current] _ in
+        current.contentDidChange = { [weak self, weak current] in
             let show = {
                 guard let self, let current, current.opacity == 0, self.sticker === current else { return }
                 self.layer.contents = backdrop

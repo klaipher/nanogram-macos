@@ -47,7 +47,17 @@ final class PeerCallSurfaceLibrary {
     }
 #endif
 
-    private lazy var audioLevel = PeerCallAudioLevel(drivesNativeBlob: { [weak self] in
+    private var hostLayerForDisplay: CALayer? {
+#if arch(arm64)
+        return backdropStorage?.background
+#else
+        return nil
+#endif
+    }
+
+    private lazy var audioLevel = PeerCallAudioLevel(hostLayer: { [weak self] in
+        self?.hostLayerForDisplay
+    }, drivesNativeBlob: { [weak self] in
         self?.hasNativeBlob ?? false
     }, setNativeScale: { [weak self] scale in
         self?.setNativeBlobScale(scale)

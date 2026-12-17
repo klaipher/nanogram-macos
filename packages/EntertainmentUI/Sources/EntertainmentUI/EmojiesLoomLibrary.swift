@@ -2716,7 +2716,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
             releaseCarriedPlayer()
             return
         }
-        sticker.contentDidUpdate = { [weak self] _ in self?.releaseCarriedPlayer() }
+        sticker.contentDidChange = { [weak self] in self?.releaseCarriedPlayer() }
         sticker.isPlayable = true
     }
 
@@ -2724,7 +2724,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
         guard let carriedLayer else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sticker?.contentDidUpdate = nil
+        sticker?.contentDidChange = nil
         sticker?.opacity = 1
         carriedLayer.removeFromSuperlayer()
         self.carriedLayer = nil

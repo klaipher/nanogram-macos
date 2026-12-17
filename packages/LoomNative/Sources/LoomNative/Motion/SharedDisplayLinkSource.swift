@@ -8,21 +8,22 @@ public struct DisplayLinkRatePlan: Equatable {
 
     public static let lowestFramesPerSecond = 15
 
+    /// Rate for one display. Only the `.max` ceiling is halved when `reduced` (Low Power Mode, thermal pressure): that
+    /// is what UI animations ask for. `.fps(v)` is a content clock (video, stickers, sound-synced animation) and is
+    /// never slowed here; content that wants to cut its own rate reads `DisplayLinkPowerPolicy`.
     public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], screenMaximum: Int, limit: Int? = nil, reduced: Bool = false) -> DisplayLinkRatePlan {
         var ceiling = max(1, screenMaximum)
         if let limit = limit {
             ceiling = min(ceiling, max(1, limit))
         }
-        if reduced {
-            ceiling = max(1, ceiling / 2)
-        }
+        let maxCeiling = reduced ? max(1, ceiling / 2) : ceiling
         var preferred = 0
         for rate in requested {
             switch rate {
             case .max:
-                preferred = max(preferred, ceiling)
+                preferred = max(preferred, maxCeiling)
             case let .fps(value):
-                preferred = max(preferred, min(reducedFramesPerSecond(value, reduced: reduced), ceiling))
+                preferred = max(preferred, min(max(1, value), ceiling))
             }
         }
         if preferred == 0 {
@@ -30,11 +31,6 @@ public struct DisplayLinkRatePlan: Equatable {
         }
         let minimum = max(preferred / 2, min(preferred, lowestFramesPerSecond))
         return DisplayLinkRatePlan(minimum: minimum, maximum: preferred, preferred: preferred)
-    }
-
-    public static func reducedFramesPerSecond(_ value: Int, reduced: Bool) -> Int {
-        let value = max(1, value)
-        return reduced ? max(1, value / 2) : value
     }
 
     @available(macOS 12.0, *)
@@ -82,13 +78,62 @@ struct DisplayLinkDropCounter {
     }
 }
 
+/// The single policy for "the system asks apps to use less power" (Low Power Mode or serious/critical thermal state).
+/// The display link driver reads it for the `.max` ceiling; content clocks (Lottie, video) read `systemReducesRate`
+/// and observe changes with `observe`, instead of keeping their own monitors.
 public enum DisplayLinkPowerPolicy {
     public static func reducesRate(isLowPowerModeEnabled: Bool, thermalState: ProcessInfo.ThermalState) -> Bool {
         return isLowPowerModeEnabled || thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     }
 
     public static var systemReducesRate: Bool {
-        return reducesRate(isLowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled, thermalState: ProcessInfo.processInfo.thermalState)
+        var lowPower = false
+        if #available(macOS 12.0, *) {
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        return reducesRate(isLowPowerModeEnabled: lowPower, thermalState: ProcessInfo.processInfo.thermalState)
+    }
+
+    /// The notifications that can change `systemReducesRate` (Low Power Mode only exists on macOS 12+).
+    public static var notificationNames: [Notification.Name] {
+        var names = [ProcessInfo.thermalStateDidChangeNotification]
+        if #available(macOS 12.0, *) {
+            names.append(Notification.Name.NSProcessInfoPowerStateDidChange)
+        }
+        return names
+    }
+
+    /// Calls `handler` on the main queue whenever the reduced state flips; it is not called for the current value.
+    /// Keep the returned observation alive for as long as the handler is wanted.
+    public static func observe(center: NotificationCenter = .default, reading: @escaping () -> Bool = { DisplayLinkPowerPolicy.systemReducesRate }, _ handler: @escaping (Bool) -> Void) -> DisplayLinkPowerObservation {
+        return DisplayLinkPowerObservation(center: center, reading: reading, handler: handler)
+    }
+}
+
+public final class DisplayLinkPowerObservation {
+    private let center: NotificationCenter
+    private var tokens: [NSObjectProtocol] = []
+    private var last: Bool
+
+    fileprivate init(center: NotificationCenter, reading: @escaping () -> Bool, handler: @escaping (Bool) -> Void) {
+        self.center = center
+        self.last = reading()
+        for name in DisplayLinkPowerPolicy.notificationNames {
+            self.tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                let value = reading()
+                guard let self = self, self.last != value else {
+                    return
+                }
+                self.last = value
+                handler(value)
+            }))
+        }
+    }
+
+    deinit {
+        for token in self.tokens {
+            self.center.removeObserver(token)
+        }
     }
 }
 

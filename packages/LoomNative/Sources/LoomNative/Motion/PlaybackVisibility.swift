@@ -1,4 +1,5 @@
 import AppKit
+import ObjectiveC
 
 public enum PlaybackVisibility {
     public static func addObserver(_ observer: Any, selector: Selector, window: NSWindow) {
@@ -26,27 +27,41 @@ public extension NSView {
     }
 }
 
+/// What decides whether a window can show animated content. The window level does not matter: call windows
+/// (.statusBar), a pinned group call (.popUpMenu) and full-screen video (.screenSaver) are real, visible windows.
+/// Only the menu-bar status item window (NSStatusBarWindow) is skipped, since it is on screen while the app has nothing to animate.
 public struct RenderingWindowState: Equatable {
     public let isOnScreen: Bool
     public let isMiniaturized: Bool
     public let isOcclusionVisible: Bool
-    public let levelRawValue: Int
+    public let isStatusItem: Bool
     public let hasContentArea: Bool
 
-    public init(isOnScreen: Bool, isMiniaturized: Bool, isOcclusionVisible: Bool, levelRawValue: Int, hasContentArea: Bool) {
+    public init(isOnScreen: Bool, isMiniaturized: Bool, isOcclusionVisible: Bool, isStatusItem: Bool = false, hasContentArea: Bool) {
         self.isOnScreen = isOnScreen
         self.isMiniaturized = isMiniaturized
         self.isOcclusionVisible = isOcclusionVisible
-        self.levelRawValue = levelRawValue
+        self.isStatusItem = isStatusItem
         self.hasContentArea = hasContentArea
     }
 
     public init(_ window: NSWindow) {
-        self.init(isOnScreen: window.isVisible, isMiniaturized: window.isMiniaturized, isOcclusionVisible: window.occlusionState.contains(.visible), levelRawValue: window.level.rawValue, hasContentArea: window.frame.width > 1 && window.frame.height > 1)
+        self.init(isOnScreen: window.isVisible, isMiniaturized: window.isMiniaturized, isOcclusionVisible: window.occlusionState.contains(.visible), isStatusItem: RenderingWindowState.isStatusItemWindow(window), hasContentArea: window.frame.width > 1 && window.frame.height > 1)
+    }
+
+    public static func isStatusItemWindow(_ window: NSWindow) -> Bool {
+        var current: AnyClass? = type(of: window)
+        while let candidate = current, candidate != NSWindow.self {
+            if String(describing: candidate).hasPrefix("NSStatusBarWindow") {
+                return true
+            }
+            current = class_getSuperclass(candidate)
+        }
+        return false
     }
 
     public var canShowAnimatedContent: Bool {
-        return self.isOnScreen && !self.isMiniaturized && self.isOcclusionVisible && self.hasContentArea && self.levelRawValue < NSWindow.Level.statusBar.rawValue
+        return self.isOnScreen && !self.isMiniaturized && self.isOcclusionVisible && self.hasContentArea && !self.isStatusItem
     }
 }
 

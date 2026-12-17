@@ -195,11 +195,14 @@ final class PeerCallAudioLevel {
     private var link: SharedDisplayLinkDriver.Link?
     private var isActive = true
     private var isBlobVisible = true
+    private let hostLayer: () -> CALayer?
     private let drivesNativeBlob: () -> Bool
     private let setNativeScale: (CGFloat) -> Void
     private let setDrawnLevel: (Double) -> Void
 
-    init(drivesNativeBlob: @escaping () -> Bool, setNativeScale: @escaping (CGFloat) -> Void, setDrawnLevel: @escaping (Double) -> Void) {
+    /// `hostLayer` is any layer of the call window's tree; it picks the display the level animation runs on.
+    init(hostLayer: @escaping () -> CALayer?, drivesNativeBlob: @escaping () -> Bool, setNativeScale: @escaping (CGFloat) -> Void, setDrawnLevel: @escaping (Double) -> Void) {
+        self.hostLayer = hostLayer
         self.drivesNativeBlob = drivesNativeBlob
         self.setNativeScale = setNativeScale
         self.setDrawnLevel = setDrawnLevel
@@ -240,7 +243,9 @@ final class PeerCallAudioLevel {
         let needsLink = isActive && drivesNativeBlob() && (target > 0.01 || level > 0.0)
         if needsLink {
             if link == nil {
-                link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max) { [weak self] duration in
+                link = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, target: { [weak self] in
+                    DisplayLinkTarget.hosting(self?.hostLayer())
+                }) { [weak self] duration in
                     self?.step(duration)
                 }
             }

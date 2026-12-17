@@ -391,11 +391,19 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     private let aspectFilled: Bool
     private let fitContents: Bool
+    /// Called with a CPU copy of the new contents; the copy is skipped while the surface is unchanged. Use `contentDidChange` when the image is not needed.
     public var contentDidUpdate:((CGImage)->Void)? = nil
+    /// Signal only: contents changed, no image is built.
+    public var contentDidChange:(()->Void)? = nil
+    private let contentsImageCache = LayerContentsImage.Cache()
 
     public override var contents: Any? {
         didSet {
-            if let callback = self.contentDidUpdate, let contents = contents, let image = LayerContentsImage.make(from: contents) {
+            guard let contents = contents else {
+                return
+            }
+            self.contentDidChange?()
+            if let callback = self.contentDidUpdate, let image = self.contentsImageCache.make(from: contents) {
                 callback(image)
             }
         }

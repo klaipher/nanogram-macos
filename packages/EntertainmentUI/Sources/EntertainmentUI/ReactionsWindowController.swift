@@ -488,7 +488,7 @@ private final class ReactionsPopup {
         mask.frame = reveal.frame(at: 0)
         layer.mask = mask
         panel.backdropRect = mask.frame
-        let animator = ConstantDisplayLinkAnimator(framesPerSecond: .max, update: { [weak self] _ in
+        let animator = ConstantDisplayLinkAnimator(framesPerSecond: .max, hostView: clip, update: { [weak self] _ in
             guard let self else { return }
             let elapsed = CACurrentMediaTime() - start
             CATransaction.begin()

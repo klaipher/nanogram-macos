@@ -346,6 +346,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #endif
         installInvalidFrameDetector()
         installRenderingVisibilityMonitor()
+        updateRenderingVisibility()
         memoryPressureMonitor = MemoryPressureMonitor()
         if #available(macOS 12.0, *) {
             MetricReportCollector.shared.start()
@@ -1027,6 +1028,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 view.setProgress(progress)
                 self.window.contentView?.addSubview(view, positioned: .below, relativeTo: self.window.contentView?.subviews.first)
                 self.window.makeKeyAndOrderFront(self)
+                self.updateRenderingVisibility()
                 self.revealLaunchWindow()
             } else {
                 DatabaseUpgradeView.existing(in: self.window.contentView)?.dismiss()
@@ -1618,6 +1620,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                             if !self.window.isKeyWindow {
                                 self.window.makeKeyAndOrderFront(self)
                             }
+                            self.updateRenderingVisibility()
                             self.window.deminiaturize(self)
                             activateApp()
                             DispatchQueue.main.async {

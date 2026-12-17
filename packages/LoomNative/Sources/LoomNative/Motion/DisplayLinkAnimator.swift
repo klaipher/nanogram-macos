@@ -25,6 +25,15 @@ public struct DisplayLinkTarget: Equatable {
     public static func hosting(_ view: NSView?) -> DisplayLinkTarget? {
         return view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
     }
+
+    /// The screen of the window whose view owns the root of this layer tree (nil for a layer outside any window).
+    public static func hosting(_ layer: CALayer?) -> DisplayLinkTarget? {
+        var root = layer
+        while let parent = root?.superlayer {
+            root = parent
+        }
+        return hosting(root?.delegate as? NSView)
+    }
 }
 
 public final class SharedDisplayLinkDriver {
@@ -128,6 +137,7 @@ public final class SharedDisplayLinkDriver {
     private var isProcessingEvent: Bool = false
     private var isUpdateRequested: Bool = false
     private var observers: [NSObjectProtocol] = []
+    private var powerObservation: DisplayLinkPowerObservation?
     
     public var maximumFramesPerSecondLimit: Int? {
         didSet {
@@ -191,11 +201,9 @@ public final class SharedDisplayLinkDriver {
     
     func observePowerState(center: NotificationCenter = .default, reading: @escaping () -> Bool = { DisplayLinkPowerPolicy.systemReducesRate }) {
         self.isRateReduced = reading()
-        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
-            self.observers.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
-                self?.isRateReduced = reading()
-            }))
-        }
+        self.powerObservation = DisplayLinkPowerPolicy.observe(center: center, reading: reading, { [weak self] reduced in
+            self?.isRateReduced = reduced
+        })
     }
     
     private var defaultTarget: DisplayLinkTarget {
@@ -321,7 +329,6 @@ public final class SharedDisplayLinkDriver {
         let expectedInterval = max(frameDuration, 1.0 / Double(entry.plan?.preferred ?? 60))
         let gap = entry.dropCounter.record(timestamp: timestamp, interval: expectedInterval)
         let elapsed = min(gap ?? frameDuration, 0.25)
-        let reduced = self.isRateReduced
         
         var removeIndices: [Int]?
         loop: for i in 0 ..< self.requests.count {
@@ -335,7 +342,7 @@ public final class SharedDisplayLinkDriver {
                     
                     switch request.framesPerSecond {
                     case let .fps(value):
-                        let secondsPerFrame = 1.0 / Double(DisplayLinkRatePlan.reducedFramesPerSecond(value, reduced: reduced))
+                        let secondsPerFrame = 1.0 / Double(max(1, value))
                         itemDuration = CGFloat(secondsPerFrame)
                         if !request.accumulator.advance(by: elapsed, secondsPerFrame: secondsPerFrame) {
                             continue loop
@@ -382,7 +389,7 @@ public final class SharedDisplayLinkDriver {
         return link
     }
     
-    public func add(framesPerSecond: FramesPerSecond, hostView: NSView, _ update: @escaping (CGFloat) -> Void) -> Link {
+    public func add(framesPerSecond: FramesPerSecond, hostView: NSView?, _ update: @escaping (CGFloat) -> Void) -> Link {
         return self.add(framesPerSecond: framesPerSecond, target: { [weak hostView] in
             return DisplayLinkTarget.hosting(hostView)
         }, update)
@@ -594,18 +601,15 @@ public final class ConstantDisplayLinkAnimator {
     private let update: (CGFloat) -> Void
     private var completed = false
     private let framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond
-    public weak var hostView: NSView?
+    private weak var hostView: NSView?
 
-    
     public var isPaused: Bool = true {
         didSet {
             if self.isPaused != oldValue {
                 if self.isPaused {
                     self.displayLink = nil
                 } else {
-                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, target: { [weak self] in
-                        return DisplayLinkTarget.hosting(self?.hostView)
-                    }, { [weak self] duration in
+                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, hostView: self.hostView, { [weak self] duration in
                         self?.tick(duration)
                     })
                 }
@@ -613,14 +617,18 @@ public final class ConstantDisplayLinkAnimator {
         }
     }
     
-    public init(update: @escaping () -> Void, fps: TimeInterval = 60) {
+    /// `hostView` picks the display (and its refresh rate) the animator runs on: pass the view being animated so it
+    /// follows its window to another screen. Without it the key window's screen is used.
+    public init(update: @escaping () -> Void, fps: TimeInterval = 60, hostView: NSView? = nil) {
         self.update = { _ in update() }
         self.framesPerSecond = .fps(Int(fps))
+        self.hostView = hostView
     }
     
-    public init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, update: @escaping (CGFloat) -> Void) {
+    public init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, hostView: NSView? = nil, update: @escaping (CGFloat) -> Void) {
         self.update = update
         self.framesPerSecond = framesPerSecond
+        self.hostView = hostView
     }
     
     deinit {

@@ -19,41 +19,62 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         XCTAssertTrue(DisplayLinkPowerPolicy.reducesRate(isLowPowerModeEnabled: false, thermalState: .critical))
     }
 
-    func testReducedPlanHalvesTheRateButNeverStops() {
+    func testReducedPlanHalvesOnlyTheMaxCeiling() {
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 60, reduced: true).preferred, 30)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 120, reduced: true).preferred, 60)
-        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 30)
-        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 60, reduced: true).preferred, 15)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 1, reduced: true).preferred, 1)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 60, reduced: true).preferred, 30)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(1)], screenMaximum: 60, reduced: true).preferred, 1)
-        XCTAssertGreaterThanOrEqual(DisplayLinkRatePlan.make(requested: [], screenMaximum: 60, reduced: true).preferred, 1)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30), .max], screenMaximum: 120, reduced: true).preferred, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(120)], screenMaximum: 60, reduced: true).preferred, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [], screenMaximum: 60, reduced: true).preferred, 30)
+        XCTAssertGreaterThanOrEqual(DisplayLinkRatePlan.make(requested: [], screenMaximum: 1, reduced: true).preferred, 1)
     }
 
-    func testReducedRateKeepsFrameDurationHonestAndHalvesCallbacks() {
+    /// Fake display link (deterministic frame times): a content clock keeps its rate and frame duration when the
+    /// power policy reduces, a `.max` UI client runs at half the screen rate with the true frame duration.
+    func testReducedRateSlowsUIAnimationsButNotContentClocks() {
         let source = FakeDisplayLinkSource(maximumFramesPerSecond: 60)
         let driver = makeDriver([source])
         var maxDurations: [CGFloat] = []
-        var thirtyDurations: [CGFloat] = []
+        var contentDurations: [CGFloat] = []
         let links = [
             driver.add(framesPerSecond: .max, { maxDurations.append($0) }),
-            driver.add(framesPerSecond: .fps(30), { thirtyDurations.append($0) })
+            driver.add(framesPerSecond: .fps(30), { contentDurations.append($0) })
         ]
         XCTAssertEqual(source.run(seconds: 1), 60)
-        XCTAssertEqual(thirtyDurations.count, 30)
+        XCTAssertEqual(contentDurations.count, 30)
         driver.isRateReduced = true
         XCTAssertEqual(source.plan?.preferred, 30)
         maxDurations.removeAll()
-        thirtyDurations.removeAll()
+        contentDurations.removeAll()
         XCTAssertEqual(source.run(seconds: 2), 60)
         XCTAssertEqual(maxDurations.count, 60)
         XCTAssertEqual(Double(maxDurations[30]), 1.0 / 30.0, accuracy: 1e-6)
-        XCTAssertEqual(Double(thirtyDurations.count), 30, accuracy: 1)
-        XCTAssertEqual(Double(thirtyDurations[10]), 1.0 / 15.0, accuracy: 1e-6)
+        XCTAssertEqual(Double(contentDurations.count), 60, accuracy: 1)
+        XCTAssertEqual(Double(contentDurations[10]), 1.0 / 30.0, accuracy: 1e-6)
         driver.isRateReduced = false
         XCTAssertEqual(source.plan?.preferred, 60)
         XCTAssertFalse(source.isPaused)
         withExtendedLifetime(links) {}
     }
 
+    func testContentClockAtItsOwnRateIsNotSlowedUnderReduction() {
+        let source = FakeDisplayLinkSource(maximumFramesPerSecond: 60)
+        let driver = makeDriver([source])
+        var content: [CGFloat] = []
+        let link = driver.add(framesPerSecond: .fps(30), { content.append($0) })
+        driver.isRateReduced = true
+        XCTAssertEqual(source.plan?.preferred, 30)
+        XCTAssertEqual(source.run(seconds: 2), 60)
+        XCTAssertEqual(content.count, 60)
+        XCTAssertEqual(Double(content[5]), 1.0 / 30.0, accuracy: 1e-6)
+        withExtendedLifetime(link) {}
+    }
+
+    /// Real ProcessInfo notification names posted through a real NotificationCenter. Only the reading of the system
+    /// state is injected, since a test cannot switch Low Power Mode or heat the machine.
     func testPowerNotificationsToggleTheReducedRate() {
         let source = FakeDisplayLinkSource(maximumFramesPerSecond: 120)
         let driver = makeDriver([source])
@@ -63,7 +84,7 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         driver.observePowerState(center: center, reading: { constrained })
         XCTAssertEqual(source.plan?.preferred, 120)
         constrained = true
-        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: ProcessInfo.processInfo)
         let reduced = expectation(description: "reduced")
         DispatchQueue.main.async {
             reduced.fulfill()
@@ -72,14 +93,78 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         XCTAssertTrue(driver.isRateReduced)
         XCTAssertEqual(source.plan?.preferred, 60)
         constrained = false
-        center.post(name: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil)
+        for name in DisplayLinkPowerPolicy.notificationNames {
+            center.post(name: name, object: ProcessInfo.processInfo)
+        }
         let restored = expectation(description: "restored")
         DispatchQueue.main.async {
             restored.fulfill()
         }
         wait(for: [restored], timeout: 2)
+        XCTAssertFalse(driver.isRateReduced)
         XCTAssertEqual(source.plan?.preferred, 120)
         withExtendedLifetime(link) {}
+    }
+
+    func testPowerObservationReportsOnlyChangesToTheReducedState() {
+        let center = NotificationCenter()
+        var reading = false
+        var reports: [Bool] = []
+        let observation = DisplayLinkPowerPolicy.observe(center: center, reading: { reading }, { reports.append($0) })
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: ProcessInfo.processInfo)
+        XCTAssertEqual(reports, [])
+        reading = true
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: ProcessInfo.processInfo)
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: ProcessInfo.processInfo)
+        reading = false
+        center.post(name: ProcessInfo.thermalStateDidChangeNotification, object: ProcessInfo.processInfo)
+        XCTAssertEqual(reports, [true, false])
+        withExtendedLifetime(observation) {}
+        XCTAssertEqual(DisplayLinkPowerPolicy.systemReducesRate, DisplayLinkPowerPolicy.reducesRate(isLowPowerModeEnabled: lowPowerModeEnabled, thermalState: ProcessInfo.processInfo.thermalState))
+    }
+
+    private var lowPowerModeEnabled: Bool {
+        if #available(macOS 12.0, *) {
+            return ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        return false
+    }
+
+    /// Real CADisplayLink of the main screen: frames arrive at roughly the requested rates, and the link pauses
+    /// when the last client goes away. Generous tolerances; skipped while the display sleeps (no vsync then).
+    func testRealDisplayLinkDeliversFramesAtTheRequestedRates() throws {
+        TGUIKitTestBootstrap.install()
+        guard #available(macOS 14.0, *) else {
+            throw XCTSkip("NSScreen.displayLink needs macOS 14")
+        }
+        let screen = try XCTUnwrap(NSScreen.main)
+        try XCTSkipIf(CGDisplayIsAsleep(screen.displayLinkDisplayID) != 0, "display is asleep")
+        let driver = SharedDisplayLinkDriver(makeSource: makeDefaultSharedDisplayLinkSource)
+        var maxTicks = 0
+        var thirtyTicks = 0
+        var thirtyDurations: [CGFloat] = []
+        let target: () -> DisplayLinkTarget? = { DisplayLinkTarget(screen: screen) }
+        let links = [
+            driver.add(framesPerSecond: .max, target: target, { _ in maxTicks += 1 }),
+            driver.add(framesPerSecond: .fps(30), target: target, { thirtyTicks += 1; thirtyDurations.append($0) })
+        ]
+        XCTAssertEqual(driver.activeDisplays, [screen.displayLinkDisplayID])
+        let end = Date().addingTimeInterval(1.0)
+        while Date() < end {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertGreaterThan(maxTicks, 20)
+        XCTAssertGreaterThan(thirtyTicks, 15)
+        XCTAssertLessThan(thirtyTicks, 40)
+        XCTAssertLessThan(thirtyTicks, maxTicks + 1)
+        XCTAssertGreaterThan(driver.presentedFrames, 20)
+        for duration in thirtyDurations {
+            XCTAssertEqual(Double(duration), 1.0 / 30.0, accuracy: 1e-9)
+        }
+        for link in links {
+            link.invalidate()
+        }
+        XCTAssertTrue(driver.activeDisplays.isEmpty)
     }
 
     func testEachWindowScreenGetsItsOwnClockAtItsOwnRate() {
@@ -137,46 +222,148 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
     }
 }
 
+/// A window class named like the menu-bar status item's, to check the name match without a status item.
+private final class NSStatusBarWindowLookalike: NSWindow {
+}
+
 final class RenderingVisibilityTests: XCTestCase {
-    private func state(onScreen: Bool = true, miniaturized: Bool = false, occlusion: Bool = true, level: Int = 0, area: Bool = true) -> RenderingWindowState {
-        return RenderingWindowState(isOnScreen: onScreen, isMiniaturized: miniaturized, isOcclusionVisible: occlusion, levelRawValue: level, hasContentArea: area)
+    override func setUp() {
+        super.setUp()
+        TGUIKitTestBootstrap.install()
     }
 
-    func testStatusItemKeepsTheAppVisibleButCoveredWindowsStopRendering() {
-        let statusItemWindow = state(level: NSWindow.Level.statusBar.rawValue)
-        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state(occlusion: false), statusItemWindow]))
-        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state(miniaturized: true, occlusion: true), statusItemWindow]))
-        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state(onScreen: false)]))
+    private var windows: [NSWindow] = []
+
+    override func tearDown() {
+        for window in windows {
+            window.orderOut(nil)
+            window.close()
+        }
+        windows.removeAll()
+        super.tearDown()
+    }
+
+    private func spin(_ seconds: TimeInterval, until condition: () -> Bool = { false }) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end, !condition() {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    /// A real borderless window on the main screen, brought on screen. The window server may keep reporting it occluded
+    /// (another app covers the screen, display locked); the tests below assert against the real occlusion state either way.
+    private func shownWindow(level: NSWindow.Level, styleMask: NSWindow.StyleMask = [.borderless]) throws -> NSWindow {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let frame = NSRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40, width: 220, height: 160)
+        let window = NSWindow(contentRect: frame, styleMask: styleMask, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = level
+        window.backgroundColor = .black
+        windows.append(window)
+        window.orderFrontRegardless()
+        spin(2, until: { window.occlusionState.contains(.visible) })
+        return window
+    }
+
+    func testWindowsAtCallAndFullScreenLevelsKeepRendering() throws {
+        for level in [NSWindow.Level.normal, .floating, .statusBar, .popUpMenu, .screenSaver] {
+            let window = try shownWindow(level: level)
+            let state = RenderingWindowState(window)
+            XCTAssertTrue(state.isOnScreen, "level \(level.rawValue)")
+            XCTAssertFalse(state.isStatusItem, "level \(level.rawValue)")
+            XCTAssertEqual(state.canShowAnimatedContent, state.isOcclusionVisible, "the level must not matter, level \(level.rawValue)")
+            XCTAssertEqual(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state]), state.isOcclusionVisible, "level \(level.rawValue)")
+            if window.occlusionState.contains(.visible) {
+                XCTAssertTrue(state.canShowAnimatedContent, "level \(level.rawValue)")
+            }
+        }
+    }
+
+    func testOrderedOutWindowStopsRenderingAndComesBack() throws {
+        let window = try shownWindow(level: .normal)
+        window.orderOut(nil)
+        XCTAssertFalse(RenderingWindowState(window).isOnScreen)
+        XCTAssertFalse(RenderingWindowState(window).canShowAnimatedContent)
+        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [RenderingWindowState(window)]))
+        window.orderFrontRegardless()
+        spin(2, until: { window.occlusionState.contains(.visible) })
+        XCTAssertTrue(RenderingWindowState(window).isOnScreen)
+        XCTAssertEqual(RenderingWindowState(window).canShowAnimatedContent, window.occlusionState.contains(.visible))
+    }
+
+    func testMiniaturizedWindowStopsRendering() throws {
+        let window = try shownWindow(level: .normal, styleMask: [.titled, .miniaturizable])
+        window.miniaturize(nil)
+        spin(3, until: { window.isMiniaturized })
+        try XCTSkipUnless(window.isMiniaturized, "window could not be miniaturized in this session")
+        XCTAssertTrue(RenderingWindowState(window).isMiniaturized)
+        XCTAssertFalse(RenderingWindowState(window).canShowAnimatedContent)
+        window.deminiaturize(nil)
+        spin(3, until: { !window.isMiniaturized })
+        XCTAssertFalse(RenderingWindowState(window).isMiniaturized)
+    }
+
+    func testOnlyStatusItemWindowsAreExcluded() throws {
+        let lookalike = NSStatusBarWindowLookalike(contentRect: NSRect(x: 100, y: 100, width: 40, height: 24), styleMask: [.borderless], backing: .buffered, defer: false)
+        lookalike.isReleasedWhenClosed = false
+        windows.append(lookalike)
+        XCTAssertTrue(RenderingWindowState.isStatusItemWindow(lookalike))
+        XCTAssertFalse(RenderingWindowState.isStatusItemWindow(NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)))
+
+        let item = NSStatusBar.system.statusItem(withLength: 24)
+        defer {
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        item.button?.title = "N"
+        spin(1)
+        let itemWindow = try XCTUnwrap(item.button?.window, "no status item window")
+        XCTAssertTrue(RenderingWindowState.isStatusItemWindow(itemWindow), String(describing: type(of: itemWindow)))
+        let status = RenderingWindowState(isOnScreen: true, isMiniaturized: false, isOcclusionVisible: true, isStatusItem: true, hasContentArea: true)
+        let covered = RenderingWindowState(isOnScreen: true, isMiniaturized: false, isOcclusionVisible: false, hasContentArea: true)
+        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [status]))
+        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [covered, status]))
+    }
+
+    func testHiddenOrOccludedAppStopsRendering() throws {
+        let state = RenderingWindowState(isOnScreen: true, isMiniaturized: false, isOcclusionVisible: true, hasContentArea: true)
+        XCTAssertTrue(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state]))
+        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: true, isAppOcclusionVisible: true, windows: [state]))
+        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: false, windows: [state]))
         XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: []))
+        XCTAssertFalse(RenderingWindowState(isOnScreen: true, isMiniaturized: false, isOcclusionVisible: true, hasContentArea: false).canShowAnimatedContent)
     }
 
-    func testAnyShownWindowKeepsRendering() {
-        XCTAssertTrue(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state(occlusion: false), state()]))
-        XCTAssertTrue(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: true, windows: [state(level: 3)]))
+    /// Real window and application notifications on the default center.
+    func testMonitorReportsRealWindowChanges() throws {
+        var calls = 0
+        let monitor = RenderingVisibilityMonitor(onChange: { calls += 1 })
+        let window = try shownWindow(level: .normal, styleMask: [.titled, .miniaturizable])
+        window.makeKeyAndOrderFront(nil)
+        spin(1, until: { calls > 0 })
+        let beforeClose = calls
+        window.close()
+        spin(2, until: { calls > beforeClose })
+        XCTAssertGreaterThan(calls, beforeClose, "closing a window must re-evaluate")
+        let beforeHide = calls
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        XCTAssertEqual(calls, beforeHide + 1)
+        withExtendedLifetime(monitor) {}
     }
 
-    func testHiddenAppOrOccludedAppStopsRendering() {
-        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: true, isAppOcclusionVisible: true, windows: [state()]))
-        XCTAssertFalse(RenderingVisibility.isVisible(isAppHidden: false, isAppOcclusionVisible: false, windows: [state()]))
-    }
-
-    func testMonitorReportsWindowAndAppChanges() {
+    func testMonitorForwardsNotificationsFromAnyThread() {
         let center = NotificationCenter()
         var calls = 0
         let monitor = RenderingVisibilityMonitor(center: center, onChange: { calls += 1 })
-        center.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
-        center.post(name: NSWindow.didMiniaturizeNotification, object: nil)
-        center.post(name: NSWindow.didDeminiaturizeNotification, object: nil)
-        center.post(name: NSApplication.didHideNotification, object: nil)
-        center.post(name: NSApplication.didUnhideNotification, object: nil)
-        XCTAssertEqual(calls, 5)
-        center.post(name: NSWindow.willCloseNotification, object: nil)
-        let closed = expectation(description: "closed")
-        DispatchQueue.main.async {
-            closed.fulfill()
+        let background = expectation(description: "background post delivered on main")
+        DispatchQueue.global().async {
+            center.post(name: NSApplication.didChangeOcclusionStateNotification, object: nil)
+            DispatchQueue.main.async {
+                background.fulfill()
+            }
         }
-        wait(for: [closed], timeout: 2)
-        XCTAssertEqual(calls, 6)
+        wait(for: [background], timeout: 2)
+        spin(0.2)
+        XCTAssertEqual(calls, 1)
         withExtendedLifetime(monitor) {}
     }
 }
