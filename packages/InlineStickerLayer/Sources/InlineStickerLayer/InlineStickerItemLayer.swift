@@ -39,6 +39,11 @@ private final class MultiTargetAnimationContext {
         context.setColors(colors)
     }
 
+    /// The context is shared by every layer that shows this animation; the layer attached last picks the display.
+    func setDisplay(_ display: CGDirectDisplayID?) {
+        context.setDisplay(display)
+    }
+
     init(_ animation: LottieAnimation, handlers: Handlers, token: inout Int) {
 
         token = self.add(handlers)
@@ -199,7 +204,19 @@ public final class InlineStickerView: Control {
         super.viewDidMoveToWindow()
         self.updateListeners()
         self.updateAnimatableContent()
+        if let screenObserver = self.screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+            self.screenObserver = nil
+        }
+        if let window = self.window {
+            self.screenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: { [weak self] _ in
+                self?.animateLayer.updateDisplay()
+            })
+        }
+        self.animateLayer.updateDisplay()
     }
+
+    private var screenObserver: NSObjectProtocol?
 
     public override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
@@ -210,6 +227,9 @@ public final class InlineStickerView: Control {
     deinit {
         contentObserver?.removeObservers()
         NotificationCenter.default.removeObserver(self)
+        if let screenObserver = self.screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
     }
 
     private var contentObserver: AnimatableContentTokenObserver?
@@ -687,6 +707,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 }, updateState: { [weak self] state in
                     self?.updateState(state)
                 }), key)
+                self?.updateDisplay()
             }))
         } else {
             if let contextToken = contextToken {
@@ -714,6 +735,14 @@ public final class InlineStickerItemLayer : SimpleLayer {
             self.contextToken = nil
             self.releasedAfterFinish = true
         }
+    }
+
+    /// Ticks the shared animation on the display of the window that hosts this layer.
+    public func updateDisplay() {
+        guard let key = self.contextToken, let context = MultiTargetContextCache.find(key.1) else {
+            return
+        }
+        context.setDisplay((DisplayLinkTarget.hosting(self.superview) ?? DisplayLinkTarget.hosting(self))?.id)
     }
 
     public func jump(to frame: Int32) -> Void {

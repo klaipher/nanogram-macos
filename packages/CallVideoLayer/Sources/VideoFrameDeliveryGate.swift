@@ -39,6 +39,12 @@ public enum CallAnimationFrameRate {
     public static func blobFramesPerSecond(reducedEffects: Bool) -> Int {
         return reducedEffects ? 30 : 60
     }
+
+    /// The decorative call animations (blobs, background) halve their own rate when the system asks apps to use less
+    /// power (`DisplayLinkPowerPolicy`); the shared display link no longer does it for them.
+    public static func framesPerSecond(base: Int, systemReducesRate: Bool) -> Int {
+        return systemReducesRate ? max(1, base / 2) : base
+    }
 }
 
 public enum LivestreamDecodePolicy {

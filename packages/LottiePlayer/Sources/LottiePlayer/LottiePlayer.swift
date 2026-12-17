@@ -172,17 +172,20 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
 
 private let loops = RenderFpsLoops()
 
-private struct RenderFpsToken : Hashable {
+struct RenderFpsToken : Hashable {
     
     struct LoopToken : Hashable, ValueEquatable {
         let duration: Double
         let queue: Queue
+        /// The display the loop ticks on; nil follows the key window's screen.
+        let display: CGDirectDisplayID?
         func isValueEqual(to rhs: LoopToken) -> Bool {
             let lhs = self
-            return lhs.duration == rhs.duration && lhs.queue === rhs.queue
+            return lhs.duration == rhs.duration && lhs.queue === rhs.queue && lhs.display == rhs.display
         }
         func hash(into hasher: inout Hasher) {
             hasher.combine(duration)
+            hasher.combine(display)
         }
     }
     
@@ -197,8 +200,8 @@ private struct RenderFpsToken : Hashable {
     let value: LoopToken
     
     
-    init(duration: Double, queue: Queue, index: Int) {
-        self.value = .init(duration: duration, queue: queue)
+    init(duration: Double, queue: Queue, display: CGDirectDisplayID?, index: Int) {
+        self.value = .init(duration: duration, queue: queue, display: display)
         self.index = index
     }
     
@@ -359,7 +362,7 @@ private final class FrameImageStorage {
     }
 }
 
-private final class RenderFpsLoops {
+final class RenderFpsLoops {
     private let loops:Atomic<[RenderFpsToken.LoopToken: RenderFpsLoop]> = Atomic(value: [:])
     private let suspended = Atomic<Bool>(value: false)
     private let index = Atomic<Int>(value: 0)
@@ -381,6 +384,10 @@ private final class RenderFpsLoops {
     func getIndex() -> Int {
         return self.index.modify { $0 + 1 }
     }
+
+    var loopCount: Int {
+        return self.loops.with { $0.count }
+    }
     
     func add(token: RenderFpsToken, callback:@escaping()->Void) {
         let current: RenderFpsLoop
@@ -394,7 +401,7 @@ private final class RenderFpsLoops {
                     return value
                 }
                 var value = value
-                let loop = RenderFpsLoop(duration: token.value.duration, queue: token.value.queue, suspended: self.suspended.with { $0 })
+                let loop = RenderFpsLoop(duration: token.value.duration, queue: token.value.queue, display: token.value.display, suspended: self.suspended.with { $0 })
                 value[token.value] = loop
                 installed = loop
                 return value
@@ -422,26 +429,26 @@ private final class RenderFpsLoops {
 }
 
 
-private struct RenderFpsCallback {
+struct RenderFpsCallback {
     let callback:()->Void
     init(callback: @escaping()->Void) {
         self.callback = callback
     }
 }
-private final class RenderFpsLoop {
+final class RenderFpsLoop {
     
     private class Values {
         var values: [RenderFpsToken: RenderFpsCallback] = [:]
     }
     
     private let duration: Double
+    private let display: CGDirectDisplayID?
     private var clock: DisplayLinkQueueClock?
     private let values:QueueLocalObject<Values>
     private let queue: Queue
-    init(duration: Double, queue: Queue, suspended: Bool) {
-        
-        
+    init(duration: Double, queue: Queue, display: CGDirectDisplayID?, suspended: Bool) {
         self.duration = duration
+        self.display = display
         self.queue = queue
         self.values = .init(queue: queue, generate: {
             return .init()
@@ -453,7 +460,9 @@ private final class RenderFpsLoop {
     }
     
     private func startTimer() {
-        let clock = DisplayLinkQueueClock(frameDuration: duration, queue: queue, tick: { [weak self] in
+        let display = self.display
+        let target: (() -> DisplayLinkTarget?)? = display.map { id in { DisplayLinkTarget.display(id) } }
+        let clock = DisplayLinkQueueClock(frameDuration: duration, queue: queue, target: target, tick: { [weak self] in
             self?.loop()
         })
         self.clock = clock
@@ -928,7 +937,35 @@ private final class PlayerRenderer {
     private var renderToken: RenderFpsToken?
     private let release:()->Void
     private var displayReleased = false
-    private var maxRefreshRate: Int = 60
+    private var displayID: CGDirectDisplayID?
+    private var tickDuration: Double = 0
+    private var tick: (() -> Void)?
+
+    /// Ticks this player on `display` (nil: the key window's screen). Moves the installed token at once, so a window
+    /// dragged to another screen keeps animating at that screen's refresh.
+    func setDisplay(_ display: CGDirectDisplayID?) {
+        guard display != self.displayID else {
+            return
+        }
+        self.displayID = display
+        if self.renderToken != nil, self.tickDuration > 0 {
+            self.installTick(duration: self.tickDuration)
+        }
+    }
+
+    fileprivate func installTick(duration: Double) {
+        guard let tick = self.tick else {
+            return
+        }
+        self.tickDuration = duration
+        let loopToken = RenderFpsToken.LoopToken(duration: duration, queue: self.animation.runOnQueue, display: self.displayID)
+        if self.renderToken?.value != loopToken {
+            self.renderToken?.deinstall()
+            let token = RenderFpsToken(duration: duration, queue: self.animation.runOnQueue, display: self.displayID, index: loops.getIndex())
+            token.install(tick)
+            self.renderToken = token
+        }
+    }
     init(animation: LottieAnimation, displayFrame: @escaping(RenderedFrame, LottieRunLoop)->Void, release:@escaping()->Void, updateState:@escaping(LottiePlayerState)->Void) {
         self.animation = animation
         self.displayFrame = displayFrame
@@ -971,8 +1008,7 @@ private final class PlayerRenderer {
         self.releaseDisplay()
     }
 
-    func initializeAndPlay(maxRefreshRate: Int) {
-        self.maxRefreshRate = maxRefreshRate
+    func initializeAndPlay() {
         self.updateState(.initializing)
         assert(animation.runOnQueue.isCurrent())
         self.startInitialization()
@@ -1154,7 +1190,7 @@ private final class PlayerRenderer {
         
         let maximum_renderer_frames: Int = Thread.isMainThread ? 2 : maximum_rendered_frames
         
-        let fps: Int = max(1, min(player.fps, max(30, maxRefreshRate)))
+        let fps: Int = max(1, min(player.fps, 60))
         let mainFps: Int = player.mainFps
         let frameStep: Int32 = mainFps >= fps ? max(1, Int32(round(Float(mainFps) / Float(fps)))) : 1
         
@@ -1366,15 +1402,7 @@ private final class PlayerRenderer {
                         let frameDuration = current?.duration ?? (1.0 / TimeInterval(fps))
                         let duration = LottiePowerRate.tickDuration(frameDuration: frameDuration, canSkip: renderer.canSkipFrames(currentState(stateValue)?.container), systemReducesRate: LottiePowerRate.systemReducesRate)
                         if duration > 0, (renderer.totalFrames ?? 0) > 1 {
-                            let loopToken = RenderFpsToken.LoopToken(duration: duration, queue: runOnQueue)
-                            if renderer.renderToken?.value != loopToken {
-                                renderer.renderToken?.deinstall()
-                                let token = RenderFpsToken(duration: duration, queue: runOnQueue, index: loops.getIndex())
-                                token.install {
-                                    renderNext?()
-                                }
-                                renderer.renderToken = token
-                            }
+                            renderer.installTick(duration: duration)
                         }
                         
                     }
@@ -1390,6 +1418,9 @@ private final class PlayerRenderer {
         
         renderNext = {
             render()
+        }
+        self.tick = {
+            renderNext?()
         }
         
         var firstTimeRendered: Bool = true
@@ -1537,7 +1568,7 @@ private final class PlayerRenderer {
 public final class AnimationPlayerContext {
     private let rendererRef: QueueLocalObject<PlayerRenderer>
     fileprivate let animation: LottieAnimation
-    public init(_ animation: LottieAnimation, maxRefreshRate: Int = 60, displayFrame: @escaping(RenderedFrame, LottieRunLoop)->Void, release:@escaping()->Void, updateState: @escaping(LottiePlayerState)->Void) {
+    public init(_ animation: LottieAnimation, displayFrame: @escaping(RenderedFrame, LottieRunLoop)->Void, release:@escaping()->Void, updateState: @escaping(LottiePlayerState)->Void) {
         self.animation = animation
         self.rendererRef = QueueLocalObject(queue: animation.runOnQueue, generate: {
             return PlayerRenderer(animation: animation, displayFrame: displayFrame, release: release, updateState: { state in
@@ -1548,10 +1579,17 @@ public final class AnimationPlayerContext {
         })
         
         self.rendererRef.with { renderer in
-            renderer.initializeAndPlay(maxRefreshRate: maxRefreshRate)
+            renderer.initializeAndPlay()
         }
     }
     
+    /// The display that hosts this animation, so it ticks with that display's refresh; nil follows the key window.
+    public func setDisplay(_ display: CGDirectDisplayID?) {
+        self.rendererRef.with { renderer in
+            renderer.setDisplay(display)
+        }
+    }
+
     public func playAgain() {
         self.rendererRef.with { renderer in
             if renderer.finished {
@@ -2715,9 +2753,31 @@ open class LottiePlayerView : View {
         }
     }
     
+    private var screenObserver: NSObjectProtocol?
+
     deinit {
-        var bp:Int = 0
-        bp += 1
+        if let screenObserver = self.screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
+    }
+
+    /// Ticks the animation on the display that hosts this view and follows the window to another screen.
+    func updateDisplay() {
+        self.context?.setDisplay(DisplayLinkTarget.hosting(self)?.id)
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let screenObserver = self.screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+            self.screenObserver = nil
+        }
+        if let window = self.window {
+            self.screenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: { [weak self] _ in
+                self?.updateDisplay()
+            })
+        }
+        self.updateDisplay()
     }
     
     public required convenience init?(coder decoder: NSCoder) {
@@ -2897,6 +2957,7 @@ open class LottiePlayerView : View {
                     }
                     self.stateValue.set(self._currentState.modify { _ in state } )
                 })
+                self.updateDisplay()
             }
         } else {
             let wasFrozen = self.context == nil && self.frozen != nil

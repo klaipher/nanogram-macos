@@ -5,6 +5,7 @@ public final class DisplayLinkQueueClock {
     private let framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond
     private let queue: Queue
     private let tick: () -> Void
+    private let target: (() -> DisplayLinkTarget?)?
     private let driver: () -> SharedDisplayLinkDriver
     private var lock = os_unfair_lock()
     private var wantsRunning = false
@@ -18,11 +19,12 @@ public final class DisplayLinkQueueClock {
         return .fps(max(1, Int((1.0 / duration).rounded())))
     }
 
-    public convenience init(frameDuration: Double, queue: Queue, tick: @escaping () -> Void) {
-        self.init(framesPerSecond: DisplayLinkQueueClock.framesPerSecond(forFrameDuration: frameDuration), queue: queue, driver: { SharedDisplayLinkDriver.shared }, tick: tick)
+    public convenience init(frameDuration: Double, queue: Queue, target: (() -> DisplayLinkTarget?)? = nil, tick: @escaping () -> Void) {
+        self.init(framesPerSecond: DisplayLinkQueueClock.framesPerSecond(forFrameDuration: frameDuration), queue: queue, driver: { SharedDisplayLinkDriver.shared }, target: target, tick: tick)
     }
 
-    init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, queue: Queue, driver: @escaping () -> SharedDisplayLinkDriver, tick: @escaping () -> Void) {
+    init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, queue: Queue, driver: @escaping () -> SharedDisplayLinkDriver, target: (() -> DisplayLinkTarget?)? = nil, tick: @escaping () -> Void) {
+        self.target = target
         self.framesPerSecond = framesPerSecond
         self.queue = queue
         self.driver = driver
@@ -84,7 +86,7 @@ public final class DisplayLinkQueueClock {
         os_unfair_lock_unlock(&self.lock)
         if wantsRunning {
             if current == nil {
-                let link = self.driver().add(framesPerSecond: self.framesPerSecond, { [weak self] _ in
+                let link = self.driver().add(framesPerSecond: self.framesPerSecond, target: self.target, { [weak self] _ in
                     self?.fire()
                 })
                 os_unfair_lock_lock(&self.lock)

@@ -93,6 +93,25 @@ final class CallBackgroundLinkControllerTests: XCTestCase {
             XCTAssertEqual(self.alive, 0)
         }
     }
+
+    func testRebuildReplacesTheLinkSoTheCurrentRateApplies() {
+        let controller = self.makeController(policy: self.policy())
+        controller.refresh()
+        XCTAssertEqual(self.created, 1)
+        controller.rebuild()
+        XCTAssertEqual(self.created, 2)
+        XCTAssertEqual(self.alive, 1)
+        let stopped = self.makeController(policy: self.policy(suspended: true))
+        stopped.rebuild()
+        XCTAssertFalse(stopped.hasLink, "a rebuild never starts a link the policy forbids")
+    }
+
+    func testDecorativeAnimationsHalveTheirRateUnderPowerPressure() {
+        XCTAssertEqual(CallAnimationFrameRate.framesPerSecond(base: 30, systemReducesRate: false), 30)
+        XCTAssertEqual(CallAnimationFrameRate.framesPerSecond(base: 30, systemReducesRate: true), 15)
+        XCTAssertEqual(CallAnimationFrameRate.framesPerSecond(base: 60, systemReducesRate: true), 30)
+        XCTAssertEqual(CallAnimationFrameRate.framesPerSecond(base: 1, systemReducesRate: true), 1)
+    }
 }
 
 final class CallVideoDebugOptionsTests: XCTestCase {

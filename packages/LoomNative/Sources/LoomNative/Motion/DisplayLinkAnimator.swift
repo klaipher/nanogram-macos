@@ -26,6 +26,11 @@ public struct DisplayLinkTarget: Equatable {
         return view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
     }
 
+    /// The attached display with this id, nil when it is gone (the driver then falls back to the key window's screen).
+    public static func display(_ id: CGDirectDisplayID) -> DisplayLinkTarget? {
+        return NSScreen.screens.first(where: { $0.displayLinkDisplayID == id }).map { DisplayLinkTarget(screen: $0) }
+    }
+
     /// The screen of the window whose view owns the root of this layer tree (nil for a layer outside any window).
     public static func hosting(_ layer: CALayer?) -> DisplayLinkTarget? {
         var root = layer

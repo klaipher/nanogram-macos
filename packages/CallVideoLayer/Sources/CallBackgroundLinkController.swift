@@ -47,6 +47,12 @@ final class CallBackgroundLinkController {
         self.tick = tick
     }
 
+    /// Drops the current link so the next refresh creates one at the current rate.
+    func rebuild() {
+        self.link = nil
+        self.refresh()
+    }
+
     func refresh() {
         if self.policy.shouldRunLink {
             if self.link == nil {

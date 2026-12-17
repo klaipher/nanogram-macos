@@ -164,7 +164,7 @@ public final class CallBackgroundLayer: MetalEngineSubjectLayer, MetalEngineSubj
         self.blurredLayer.cloneLayers.append(self.externalBlurredLayer)
         
         self.linkController = CallBackgroundLinkController(policy: self.currentPolicy, makeLink: { tick in
-            return SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(30), target: { [weak self] in
+            return SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: 30, systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), target: { [weak self] in
                 DisplayLinkTarget.hosting(self)
             }, { timeDelta in
                 tick(timeDelta)
@@ -184,6 +184,10 @@ public final class CallBackgroundLayer: MetalEngineSubjectLayer, MetalEngineSubj
             self.setNeedsUpdate()
         })
         
+        self.powerObservation = DisplayLinkPowerPolicy.observe({ [weak self] _ in
+            self?.linkController?.rebuild()
+        })
+        
         self.didEnterHierarchy = { [weak self] in
             guard let self else {
                 return
@@ -199,6 +203,8 @@ public final class CallBackgroundLayer: MetalEngineSubjectLayer, MetalEngineSubj
             self.updateLinkPolicy()
         }
     }
+    
+    private var powerObservation: DisplayLinkPowerObservation?
     
     private var currentPolicy: CallBackgroundAnimationPolicy {
         return CallBackgroundAnimationPolicy(isInHierarchy: self.isLinkAllowedInHierarchy, isSuspended: self.isAnimationSuspended, isEnergySavingEnabled: self.isEnergySavingEnabled, isIdleOptimizationEnabled: self.isIdleOptimizationEnabled)

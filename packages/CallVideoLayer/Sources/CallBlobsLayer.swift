@@ -113,6 +113,7 @@ public final class CallBlobsLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     private var blobs: [Blob] = []
     
     private var displayLinkSubscription: SharedDisplayLinkDriver.Link?
+    private var powerObservation: DisplayLinkPowerObservation?
     
     public var reducedEffects: Bool = false {
         didSet {
@@ -123,7 +124,7 @@ public final class CallBlobsLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
     
     private func startDisplayLink() {
-        self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.blobFramesPerSecond(reducedEffects: self.reducedEffects)), target: { [weak self] in
+        self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: CallAnimationFrameRate.blobFramesPerSecond(reducedEffects: self.reducedEffects), systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), target: { [weak self] in
             DisplayLinkTarget.hosting(self)
         }, { [weak self] deltaTime in
             guard let self else {
@@ -141,6 +142,13 @@ public final class CallBlobsLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     
     public override init() {
         super.init()
+        
+        self.powerObservation = DisplayLinkPowerPolicy.observe({ [weak self] _ in
+            guard let self, self.displayLinkSubscription != nil else {
+                return
+            }
+            self.startDisplayLink()
+        })
         
         self.didEnterHierarchy = { [weak self] in
             guard let self else {
