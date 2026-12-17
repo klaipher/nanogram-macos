@@ -1,4 +1,5 @@
 import AppKit
+import SwiftSignalKit
 import QuartzCore
 
 public struct DisplayLinkRatePlan: Equatable {
@@ -125,9 +126,10 @@ public enum DisplayLinkPowerPolicy {
     }
 }
 
-public final class DisplayLinkPowerObservation {
+public final class DisplayLinkPowerObservation: NSObject {
     private let center: NotificationCenter
-    private var tokens: [NSObjectProtocol] = []
+    private let reading: () -> Bool
+    private let handler: (Bool) -> Void
     private var last: Bool
     /// The reduced state read when the observation began; the first change reported is relative to it.
     public let initialValue: Bool
@@ -136,22 +138,26 @@ public final class DisplayLinkPowerObservation {
         self.center = center
         self.last = reading()
         self.initialValue = self.last
+        self.reading = reading
+        self.handler = handler
+        super.init()
         for name in DisplayLinkPowerPolicy.notificationNames {
-            self.tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
-                let value = reading()
-                guard let self = self, self.last != value else {
-                    return
-                }
-                self.last = value
-                handler(value)
-            }))
+            center.addObserver(self, selector: #selector(self.powerChanged(_:)), name: name, object: nil)
+        }
+    }
+
+    @objc private func powerChanged(_ notification: Notification) {
+        Queue.mainQueue().async { [weak self] in
+            guard let self else { return }
+            let value = self.reading()
+            guard self.last != value else { return }
+            self.last = value
+            self.handler(value)
         }
     }
 
     deinit {
-        for token in self.tokens {
-            self.center.removeObserver(token)
-        }
+        self.center.removeObserver(self)
     }
 }
 

@@ -47,6 +47,27 @@ final class StarsEmitterPauseTests: XCTestCase {
         self.assertCappedAndLooping(layer, sparkles: 30)
     }
 
+    func testAttachedSparklesUseASharedClockAndReleaseItOnExit() throws {
+        let button = StarsButtonEffectLayer()
+        button.update(size: CGSize(width: 40, height: 30))
+        let field = button.fieldLayer
+        let container = try XCTUnwrap(field.sublayers?.first)
+        field.isInHierarchy = true
+        XCTAssertEqual(container.speed, 0)
+        let time = container.timeOffset
+        XCTAssertGreaterThan(time, 0)
+        field.isInHierarchy = false
+        XCTAssertEqual(container.speed, 1)
+        field.isInHierarchy = true
+        XCTAssertEqual(container.speed, 0)
+        XCTAssertGreaterThanOrEqual(container.timeOffset, time)
+        field.isPlaying = false
+        XCTAssertEqual(container.speed, 1)
+        field.isPlaying = true
+        XCTAssertEqual(container.speed, 0)
+        field.isInHierarchy = false
+    }
+
     func testStarReactionButtonHasNoEmitterAndCapsFrameRate() {
         let layer = StarsButtonEffectLayer()
         layer.update(size: CGSize(width: 40, height: 30))

@@ -23,7 +23,12 @@ public struct DisplayLinkTarget: Equatable {
     }
 
     public static func hosting(_ view: NSView?) -> DisplayLinkTarget? {
-        return view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
+        guard Thread.isMainThread, #available(macOS 10.15, *) else { return nil }
+        var result: DisplayLinkTarget?
+        MainActor.assumeIsolated {
+            result = view?.window?.screen.map { DisplayLinkTarget(screen: $0) }
+        }
+        return result
     }
 
     /// The attached display with this id, nil when it is gone (the driver then falls back to the key window's screen).
@@ -34,9 +39,10 @@ public struct DisplayLinkTarget: Equatable {
     /// The nearest view up this layer's tree that is in a window: the layer or one of its ancestors is that view's own
     /// layer (its delegate). The top layer of a window has no delegate, so the walk cannot stop at the root.
     public static func hostingView(_ layer: CALayer?) -> NSView? {
+        guard Thread.isMainThread, #available(macOS 10.15, *) else { return nil }
         var current = layer
         while let candidate = current {
-            if let view = candidate.delegate as? NSView, view.window != nil {
+            if let view = candidate.delegate as? NSView, MainActor.assumeIsolated({ view.window != nil }) {
                 return view
             }
             current = candidate.superlayer
@@ -228,10 +234,15 @@ public final class SharedDisplayLinkDriver {
     }
     
     private var defaultTarget: DisplayLinkTarget {
-        if let screen = NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main {
-            return DisplayLinkTarget(screen: screen)
+        var result = DisplayLinkTarget(id: 0, screen: nil)
+        if Thread.isMainThread, #available(macOS 10.15, *) {
+            MainActor.assumeIsolated {
+                if let screen = NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main {
+                    result = DisplayLinkTarget(screen: screen)
+                }
+            }
         }
-        return DisplayLinkTarget(id: 0, screen: nil)
+        return result
     }
     
     func updateDisplay() {

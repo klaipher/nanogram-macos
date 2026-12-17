@@ -124,7 +124,7 @@ public final class LottieFrameSurfacePool {
             candidate = slot
         }
         if candidate == nil {
-            var properties: [IOSurfacePropertyKey: Any] = [
+            var properties: [IOSurfacePropertyKey: any Sendable] = [
                 .width: width,
                 .height: height,
                 .bytesPerElement: 4,

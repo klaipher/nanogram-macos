@@ -44,7 +44,7 @@ private final class FakeSink: GifSampleSink {
         enqueued.removeAll()
     }
 
-    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void) {
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping @Sendable () -> Void) {
         armCalls += 1
         self.block = block
     }
@@ -346,6 +346,7 @@ final class GifSampleFeederTests: XCTestCase {
 }
 
 /// Real AVSampleBufferDisplayLayer, real CMTimebase, real pixel buffers.
+@available(macOS 14.0, *)
 final class GifSampleFeederLayerTests: XCTestCase {
     private let duration = CMTime(value: 1, timescale: 30)
 
@@ -374,7 +375,7 @@ final class GifSampleFeederLayerTests: XCTestCase {
 
         let drains = NSLock()
         var drainCount = 0
-        let feeder = makeFeeder(sink: layer, clock: clock, didDrain: {
+        let feeder = makeFeeder(sink: layer.sampleBufferRenderer, clock: clock, didDrain: {
             drains.lock()
             drainCount += 1
             drains.unlock()
@@ -399,7 +400,7 @@ final class GifSampleFeederLayerTests: XCTestCase {
         var maxAhead = 0
         var feeder: GifSampleFeeder?
         let created = try (0 ..< 24).map { try frame(Int64($0)) }
-        let built = makeFeeder(sink: layer, clock: clock, didDrain: {
+        let built = makeFeeder(sink: layer.sampleBufferRenderer, clock: clock, didDrain: {
             lock.lock()
             maxAhead = max(maxAhead, feeder?.queuedAhead ?? 0)
             lock.unlock()
@@ -431,7 +432,7 @@ final class GifSampleFeederLayerTests: XCTestCase {
         let layer = AVSampleBufferDisplayLayer()
         let clock = try XCTUnwrap(GifPlaybackClock())
         layer.controlTimebase = clock.timebase
-        let feeder = makeFeeder(sink: layer, clock: clock)
+        let feeder = makeFeeder(sink: layer.sampleBufferRenderer, clock: clock)
         try testQueue.sync {
             for index in 0 ..< 3 {
                 feeder.add(try makeFrame(pts: CMTime(value: 1000 + Int64(index), timescale: 30), duration: duration))
@@ -472,7 +473,7 @@ final class GifSampleFeederLayerTests: XCTestCase {
         let clock = try XCTUnwrap(GifPlaybackClock())
         layer.controlTimebase = clock.timebase
         clock.setPlaying(true)
-        let feeder = makeFeeder(sink: layer, clock: clock)
+        let feeder = makeFeeder(sink: layer.sampleBufferRenderer, clock: clock)
         try testQueue.sync {
             feeder.add(try frame(0))
             feeder.add(try makeFrame(pts: CMTime(value: 30, timescale: 1), duration: duration))
@@ -511,7 +512,7 @@ final class GifSampleFeederLayerTests: XCTestCase {
             layer.controlTimebase = clock.timebase
             clocks.append(clock)
             layers.append(layer)
-            feeders.append(makeFeeder(sink: layer, clock: clock, scheduler: scheduler))
+            feeders.append(makeFeeder(sink: layer.sampleBufferRenderer, clock: clock, scheduler: scheduler))
         }
         let created = try (0 ..< frames).map { try frame(Int64($0)) }
         let start = Date()

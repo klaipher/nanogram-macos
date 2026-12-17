@@ -13,7 +13,6 @@ import MediaDecodeXPC
 private let applyQueue = Queue()
 private let applyWakeScheduler = GifWakeScheduler(queue: applyQueue.queue)
 private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
-private var nextWorker = 0
 
 public final class SoftwareVideoLayerFrameManager {
     public static var usesHardwareDecoding: Bool = true
@@ -46,7 +45,7 @@ public final class SoftwareVideoLayerFrameManager {
     public var onRender:(()->Void)?
     public var onFailure:(()->Void)?
     
-    public init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
+    @MainActor public init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
         var resource = fileReference.media.resource
         var secondaryResource: MediaResource?
         self.hintVP9 = fileReference.media.mimeType == "video/webm"
@@ -59,23 +58,26 @@ public final class SoftwareVideoLayerFrameManager {
             }
         }
         
-        nextWorker += 1
         self.account = account
         self.resource = resource
         self.secondaryResource = secondaryResource
         self.queue = ThreadPoolQueue(threadPool: workers)
         self.layerHolder = layerHolder
-        self.clock = GifPlaybackClock()
-        if let clock = self.clock {
+        if #available(macOS 14.0, *) {
+            self.clock = GifPlaybackClock()
+        } else {
+            self.clock = nil
+        }
+        if #available(macOS 14.0, *), let clock = self.clock {
             layerHolder.layer.controlTimebase = clock.timebase
-            self.feeder = GifSampleFeeder(sink: layerHolder.layer, queue: applyQueue.queue, scheduler: applyWakeScheduler, now: {
+            self.feeder = GifSampleFeeder(sink: layerHolder.layer.sampleBufferRenderer, queue: applyQueue.queue, scheduler: applyWakeScheduler, now: {
                 clock.time
             }, isRunning: {
                 clock.isPlaying
             }, anchor: { time in
                 clock.anchor(at: time)
             }, didEnqueueFirst: { [weak self] in
-                DispatchQueue.main.async {
+                Queue.mainQueue().justDispatch {
                     self?.onRender?()
                 }
             }, didDrain: { [weak self] in
@@ -85,7 +87,6 @@ public final class SoftwareVideoLayerFrameManager {
     }
     
     deinit {
-        self.layerHolder.layer.stopRequestingMediaData()
         self.dataDisposable.dispose()
         _ = self.openCancelled.swap(true)
     }
@@ -100,7 +101,7 @@ public final class SoftwareVideoLayerFrameManager {
     
     public func start() {
         guard self.clock != nil else {
-            DispatchQueue.main.async { [weak self] in
+            Queue.mainQueue().justDispatch { [weak self] in
                 self?.onFailure?()
             }
             return
@@ -172,10 +173,9 @@ public final class SoftwareVideoLayerFrameManager {
         self.timeline.reset()
         self.waitBackoff.reset()
         let hadRendered = self.feeder?.hasEnqueued ?? false
-        self.feeder?.reset()
+        self.feeder?.reset(removeImage: hadRendered)
         if hadRendered {
-            self.layerHolder.layer.flushAndRemoveImage()
-            DispatchQueue.main.async { [weak self] in
+            Queue.mainQueue().justDispatch { [weak self] in
                 self?.onFailure?()
             }
         }

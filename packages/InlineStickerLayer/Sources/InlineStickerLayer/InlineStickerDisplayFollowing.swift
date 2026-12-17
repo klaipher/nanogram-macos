@@ -25,27 +25,29 @@ enum InlineStickerDisplayChoice {
 /// Follows the window that shows a layer: resolves the display the layer is on and calls `changed` when that window
 /// moves to another screen. Re-run `refresh()` whenever the layer may have got another window (playback starts, the
 /// view moved), because a layer has no notification of its own for entering a window.
-final class LayerScreenFollower {
+final class LayerScreenFollower: NSObject {
     private weak var layer: CALayer?
     private let view: () -> NSView?
     private let changed: () -> Void
-    private var observer: NSObjectProtocol?
     private weak var observedWindow: NSWindow?
 
     init(layer: CALayer, view: @escaping () -> NSView?, changed: @escaping () -> Void) {
         self.layer = layer
         self.view = view
         self.changed = changed
+        super.init()
     }
 
-    deinit {
-        if let observer = self.observer {
-            NotificationCenter.default.removeObserver(observer)
-        }
+    @objc private func moved(_ notification: Notification) {
+        self.changed()
     }
 
     var window: NSWindow? {
-        return self.view()?.window ?? DisplayLinkTarget.hostingView(self.layer)?.window
+        guard Thread.isMainThread, #available(macOS 10.15, *) else { return nil }
+        let view = self.view()
+        if let window = MainActor.assumeIsolated({ view?.window }) { return window }
+        let host = DisplayLinkTarget.hostingView(self.layer)
+        return MainActor.assumeIsolated { host?.window }
     }
 
     /// The display of the window that shows the layer, nil while the layer is outside any window.
@@ -58,15 +60,10 @@ final class LayerScreenFollower {
         guard window !== self.observedWindow else {
             return
         }
-        if let observer = self.observer {
-            NotificationCenter.default.removeObserver(observer)
-            self.observer = nil
-        }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         self.observedWindow = window
-        if let window = window {
-            self.observer = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: { [weak self] _ in
-                self?.changed()
-            })
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(self.moved(_:)), name: NSWindow.didChangeScreenNotification, object: window)
         }
     }
 }

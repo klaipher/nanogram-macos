@@ -49,16 +49,17 @@ protocol GifSampleSink: AnyObject {
     var needsRecovery: Bool { get }
     func enqueue(_ sampleBuffer: CMSampleBuffer)
     func flush()
-    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void)
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping @Sendable () -> Void)
     func stopRequestingMediaData()
 }
 
-extension AVSampleBufferDisplayLayer: GifSampleSink {
+@available(macOS 14.0, *)
+extension AVSampleBufferVideoRenderer: GifSampleSink {
     var needsRecovery: Bool {
         return self.status == .failed
     }
 
-    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void) {
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping @Sendable () -> Void) {
         self.requestMediaDataWhenReady(on: queue, using: block)
     }
 }
@@ -98,7 +99,7 @@ final class GifPlaybackClock {
 /// time it wants to be woken at; the scheduler arms a single timer for the earliest and, when it fires, wakes every
 /// feeder due within `window` of it, so N tiles cost at most one wake-up per `window` and not one per frame per tile.
 /// Every method runs on `queue`.
-final class GifWakeScheduler {
+final class GifWakeScheduler: @unchecked Sendable {
     static let window: Double = 0.016
 
     private struct Entry {
@@ -177,7 +178,7 @@ final class GifWakeScheduler {
 /// - Frames reach the layer only while fewer than `lookaheadCapacity` frames are queued ahead of the timebase and
 ///   the next one is at most `lookahead` seconds ahead, which bounds the decoded frames a tile keeps resident. A frame
 ///   within `GifWakeScheduler.window` of its time counts as shown, because the shared wake may come that much early.
-final class GifSampleFeeder {
+final class GifSampleFeeder: @unchecked Sendable {
     static let pendingCapacity = 3
     static let lookaheadCapacity = 3
     static let lookahead: Double = 0.150
@@ -206,6 +207,12 @@ final class GifSampleFeeder {
         self.anchor = anchor
         self.didEnqueueFirst = didEnqueueFirst
         self.didDrain = didDrain
+    }
+
+    deinit {
+        if self.isArmed {
+            self.sink.stopRequestingMediaData()
+        }
     }
 
     var wantsFrames: Bool {
@@ -275,13 +282,20 @@ final class GifSampleFeeder {
         self.reset()
     }
 
-    func reset() {
+    func reset(removeImage: Bool = false) {
         self.scheduler.cancel(self)
         self.pending.removeAll()
         self.queuedPositions.removeAll()
         self.anchored = false
         self.hasEnqueued = false
         self.setArmed(false)
+        if removeImage {
+            if #available(macOS 14.0, *), let renderer = self.sink as? AVSampleBufferVideoRenderer {
+                renderer.flush(removingDisplayedImage: true, completionHandler: nil)
+            } else {
+                self.sink.flush()
+            }
+        }
     }
 
     private func handleReady() {

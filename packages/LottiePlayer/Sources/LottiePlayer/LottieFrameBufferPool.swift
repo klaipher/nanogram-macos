@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-final class LottieFrameBufferPool {
+final class LottieFrameBufferPool: @unchecked Sendable {
     static let baseByteLimit = 4 * 1024 * 1024
     static let ceilingByteLimit = 48 * 1024 * 1024
     static let shared = LottieFrameBufferPool(byteLimit: LottieFrameBufferPool.baseByteLimit, ceilingByteLimit: LottieFrameBufferPool.ceilingByteLimit, idleTrim: 0.5)

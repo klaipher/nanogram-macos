@@ -11,6 +11,9 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- The shared per-display clock advances sparkle layer time while visible. GIF and media playback use a video
+  renderer on supported systems, with cancellable readiness requests. Exercise StarsEmitterPauseTests,
+  GifSampleFeederLayerTests and DisplayLinkScreenAndPowerTests after porting playback changes.
 - Core 466287514 brings WAL, upload and late-history protections from the iOS fork. Check the shared pins and
   app configuration on each core bump. Upload tests and the Postbox WAL tests run in the iOS suite.
 - LottieBufferCompressor verifies the target size and IOSurface lock before writing a frame. Exercise the

@@ -1,13 +1,14 @@
 import Cocoa
 import QuartzCore
+import SwiftSignalKit
 
 public final class SparkleFieldLayer: SimpleLayer {
-    public enum Shape: Equatable {
+    public enum Shape: Equatable, Sendable {
         case circle
         case rectangle
     }
 
-    public struct Style: Equatable {
+    public struct Style: Equatable, Sendable {
         public var count: Int
         public var cycleDuration: CFTimeInterval
         public var opacityCurve: [Double]
@@ -31,6 +32,7 @@ public final class SparkleFieldLayer: SimpleLayer {
     public static let positionKey = "sparkle.position"
     public static let animationKeys = [opacityKey, positionKey]
 
+    private var clock: SharedDisplayLinkDriver.Link?
     private let configuration: Style
     private let containerLayer = SimpleLayer()
     private var sparkles: [SimpleLayer] = []
@@ -54,6 +56,30 @@ public final class SparkleFieldLayer: SimpleLayer {
         self.configuration = style
         super.init()
         self.addSublayer(self.containerLayer)
+        self.didEnterHierarchy = { [weak self] in self?.syncClock() }
+        self.didExitHierarchy = { [weak self] in self?.syncClock() }
+    }
+
+    deinit {
+        self.clock?.invalidate()
+    }
+
+    private func syncClock() {
+        if self.isInHierarchy && self.isPlaying && !self.sparkles.isEmpty {
+            guard self.clock == nil else { return }
+            self.containerLayer.speed = 0
+            self.containerLayer.timeOffset = CACurrentMediaTime()
+            self.clock = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(30), target: { [weak self] in
+                DisplayLinkTarget.hosting(self)
+            }, { [weak self] _ in
+                self?.containerLayer.timeOffset = CACurrentMediaTime()
+            })
+        } else if let clock = self.clock {
+            clock.invalidate()
+            self.clock = nil
+            self.containerLayer.speed = 1
+            self.containerLayer.timeOffset = 0
+        }
     }
 
     public override init(layer: Any) {
@@ -118,6 +144,7 @@ public final class SparkleFieldLayer: SimpleLayer {
                 self.sparkles.append(sparkle)
             }
         }
+        self.syncClock()
         self.currentImage = image
         self.currentColor = color
         self.currentSize = size
@@ -202,6 +229,7 @@ public final class SparkleFieldLayer: SimpleLayer {
     }
 
     private func updatePlayback() {
+        self.syncClock()
         self.fadeGeneration &+= 1
         let generation = self.fadeGeneration
         guard !self.sparkles.isEmpty else { return }
@@ -218,7 +246,7 @@ public final class SparkleFieldLayer: SimpleLayer {
             fade.preferredFrameRateRange = SparkleFieldLayer.frameRateRange
             self.containerLayer.opacity = 0
             self.containerLayer.add(fade, forKey: "fade")
-            DispatchQueue.main.asyncAfter(deadline: .now() + SparkleFieldLayer.fadeOutDuration) { [weak self] in
+            Queue.mainQueue().after(SparkleFieldLayer.fadeOutDuration) { [weak self] in
                 guard let self, self.fadeGeneration == generation, !self.isPlaying else { return }
                 self.removeAnimations()
             }

@@ -2763,33 +2763,23 @@ open class LottiePlayerView : View {
         }
     }
     
-    private var screenObserver: NSObjectProtocol?
-
-    deinit {
-        if let screenObserver = self.screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-        }
+    @objc private func hostingScreenChanged(_ notification: Notification) {
+        self.updateDisplay()
     }
 
-    /// Ticks the animation on the display that hosts this view and follows the window to another screen.
     func updateDisplay() {
         self.context?.setDisplay(DisplayLinkTarget.hosting(self)?.id)
     }
 
     open override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let screenObserver = self.screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-            self.screenObserver = nil
-        }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         if let window = self.window {
-            self.screenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: { [weak self] _ in
-                self?.updateDisplay()
-            })
+            NotificationCenter.default.addObserver(self, selector: #selector(self.hostingScreenChanged(_:)), name: NSWindow.didChangeScreenNotification, object: window)
         }
         self.updateDisplay()
     }
-    
+
     public required convenience init?(coder decoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

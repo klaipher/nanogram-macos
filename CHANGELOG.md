@@ -4,7 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- LocalAudioTranscription checks the two recognizer availability levels independently. The macOS 26 Release
+- Video readiness and animation scheduling. GIF frames go through AVSampleBufferVideoRenderer on the serial
+  feeder queue. Each readiness callback belongs to its own request so a stale callback cannot cancel a newer one.
+  Window, power and screen observers route changes to the UI thread. The status, reaction and summary sparkle
+  fields sample their looping keyframes on the shared display clock, releasing their subscription on exit.
+- LocalAudioTranscription (b2432758) checks the two recognizer availability levels independently. The macOS 26 Release
   build treats a redundant nested availability test as an error. Recognizer selection stays the same.
 - Core c1eea2321 to 466287514 (8781c2da), shared adb8ef4. Postbox keeps its lock on the shared WAL index, avoids unchanged
   state writes and checkpoints at 6,000 frames. Cloud deletions and whole-chat clears survive late history replies.

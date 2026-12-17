@@ -5,7 +5,7 @@ import Accelerate
 /// Intermediate-frame scratch for scaled WebM conversion. Bounded to `capacity` buffers; when full the least recently
 /// given buffer is evicted, so a size that is no longer in use cannot block the sizes that are. Everything is
 /// released after `idleTrimAfter` seconds without use (one pending timer at most) and on memory pressure.
-final class MediaDecodeScratchPool {
+final class MediaDecodeScratchPool: @unchecked Sendable {
     static let shared: MediaDecodeScratchPool = {
         let pool = MediaDecodeScratchPool(capacity: 2)
         pool.observeMemoryPressure()
@@ -19,10 +19,10 @@ final class MediaDecodeScratchPool {
     private var buffers: [Data] = []
     private var lastUse: CFAbsoluteTime = 0
     private var trimScheduled = false
-    private let schedule: (TimeInterval, @escaping () -> Void) -> Void
+    private let schedule: (TimeInterval, @escaping @Sendable () -> Void) -> Void
     private var pressureSource: DispatchSourceMemoryPressure?
 
-    init(capacity: Int, idleTrimAfter: TimeInterval = 5, schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, block in
+    init(capacity: Int, idleTrimAfter: TimeInterval = 5, schedule: @escaping (TimeInterval, @escaping @Sendable () -> Void) -> Void = { delay, block in
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: block)
     }) {
         self.capacity = capacity

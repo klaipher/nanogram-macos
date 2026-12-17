@@ -49,7 +49,12 @@ private final class MultiTargetAnimationContext {
     }
 
     private func applyDisplay() {
-        let keyWindowDisplay = NSApp?.keyWindow?.screen.map { DisplayLinkTarget(screen: $0).id }
+        let keyWindowDisplay: CGDirectDisplayID?
+        if Thread.isMainThread, #available(macOS 10.15, *) {
+            keyWindowDisplay = MainActor.assumeIsolated { NSApp?.keyWindow?.screen.map { DisplayLinkTarget(screen: $0).id } }
+        } else {
+            keyWindowDisplay = nil
+        }
         context.setDisplay(InlineStickerDisplayChoice.choose(Array(displays.values), keyWindowDisplay: keyWindowDisplay))
     }
 

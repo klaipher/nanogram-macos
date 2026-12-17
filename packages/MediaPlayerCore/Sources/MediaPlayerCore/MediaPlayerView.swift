@@ -11,6 +11,56 @@ private final class MediaPlayerViewLayer: AVSampleBufferDisplayLayer {
     }
 }
 
+private extension AVSampleBufferDisplayLayer {
+    nonisolated var mediaRenderer: AVQueuedSampleBufferRendering {
+        var renderer: AVQueuedSampleBufferRendering = self
+        if Thread.isMainThread, #available(macOS 14.0, *) {
+            MainActor.assumeIsolated { renderer = self.sampleBufferRenderer }
+        }
+        return renderer
+    }
+
+    nonisolated func clearFrame() {
+        if #available(macOS 14.0, *), let renderer = self.mediaRenderer as? AVSampleBufferVideoRenderer {
+            renderer.flush(removingDisplayedImage: true, completionHandler: nil)
+        } else {
+            self.mediaRenderer.flush()
+        }
+    }
+
+    nonisolated var rendererFailed: Bool {
+        if #available(macOS 14.0, *), let renderer = self.mediaRenderer as? AVSampleBufferVideoRenderer {
+            return renderer.status == .failed
+        }
+        return false
+    }
+}
+
+private final class MediaReadinessRequest: @unchecked Sendable {
+    private let renderer: AVQueuedSampleBufferRendering
+
+    init(renderer: AVQueuedSampleBufferRendering) {
+        self.renderer = renderer
+    }
+
+    private var ready: (() -> Void)?
+
+    func start(_ ready: @escaping () -> Void) {
+        self.ready = ready
+        self.renderer.requestMediaDataWhenReady(on: .main) { [weak self] in
+            guard let self, let callback = self.ready else { return }
+            self.cancel()
+            callback()
+        }
+    }
+
+    func cancel() {
+        guard self.ready != nil else { return }
+        self.ready = nil
+        self.renderer.stopRequestingMediaData()
+    }
+}
+
 private enum PollStatus: CustomStringConvertible {
     case waitForReadiness
     case finished
@@ -83,7 +133,7 @@ public final class MediaPlayerSurface {
     }
 
     var takeFrameAndQueue: (Queue, () -> MediaTrackFrameResult)?
-    private var readinessLayer: AVSampleBufferDisplayLayer?
+    private var readiness: MediaReadinessRequest?
     var polling = false
     private var pollingGeneration = 0
 
@@ -153,7 +203,7 @@ public final class MediaPlayerSurface {
         assert(Queue.mainQueue().isCurrent())
         self.cancelReadinessWait()
         self.videoLayer?.removeFromSuperlayer()
-        self.videoLayer?.flushAndRemoveImage()
+        self.videoLayer?.clearFrame()
     }
 
     private func updateCorners() {
@@ -220,8 +270,8 @@ public final class MediaPlayerSurface {
                 if timebaseChanged {
                     self.cancelReadinessWait()
                 }
-                if timebaseChanged || videoLayer.status == .failed {
-                    videoLayer.flush()
+                if timebaseChanged || videoLayer.rendererFailed {
+                    videoLayer.mediaRenderer.flush()
                     videoLayer.controlTimebase = timebase
                 }
 
@@ -271,7 +321,7 @@ public final class MediaPlayerSurface {
             completion(.finished)
             return
         }
-        if !videoLayer.isReadyForMoreMediaData {
+        if !videoLayer.mediaRenderer.isReadyForMoreMediaData {
             completion(.waitForReadiness)
             return
         }
@@ -286,7 +336,7 @@ public final class MediaPlayerSurface {
                         guard let strongSelf = node, strongSelf.pollingGeneration == state.generation, let videoLayer = strongSelf.videoLayer else {
                             return
                         }
-                        videoLayer.flush()
+                        videoLayer.mediaRenderer.flush()
                     }
                 }
                 for i in 0 ..< frames.count {
@@ -311,7 +361,7 @@ public final class MediaPlayerSurface {
                         guard let strongSelf = node, strongSelf.pollingGeneration == state.generation, let videoLayer = strongSelf.videoLayer else {
                             return
                         }
-                        videoLayer.enqueue(frame.sampleBuffer)
+                        videoLayer.mediaRenderer.enqueue(frame.sampleBuffer)
                         if #available(macOS 14.4, *) {
                         } else {
                             if !strongSelf.didNotifyVideoLayerReadyForDisplay {
@@ -335,7 +385,7 @@ public final class MediaPlayerSurface {
                         guard let strongSelf = node, strongSelf.pollingGeneration == state.generation, let videoLayer = strongSelf.videoLayer else {
                             return
                         }
-                        videoLayer.flush()
+                        videoLayer.mediaRenderer.flush()
                     }
                 }
 
@@ -352,7 +402,7 @@ public final class MediaPlayerSurface {
                         guard let strongSelf = node, strongSelf.pollingGeneration == state.generation, let videoLayer = strongSelf.videoLayer else {
                             return
                         }
-                        videoLayer.enqueue(frame.sampleBuffer)
+                        videoLayer.mediaRenderer.enqueue(frame.sampleBuffer)
                         if !strongSelf.didNotifyVideoLayerReadyForDisplay {
                             strongSelf.didNotifyVideoLayerReadyForDisplay = true
                             strongSelf.hasSentFramesToDisplay?()
@@ -374,11 +424,11 @@ public final class MediaPlayerSurface {
                     MediaPlayerSurface.pollInner(node: node, layerTime: layerTime, state: state, completion: completion)
                 }
             case .noFrames:
-                DispatchQueue.main.async {
+                Queue.mainQueue().justDispatch {
                     completion(.finished)
                 }
             case .finished:
-                DispatchQueue.main.async {
+                Queue.mainQueue().justDispatch {
                     completion(.finished)
                 }
             }
@@ -435,22 +485,18 @@ public final class MediaPlayerSurface {
     }
 
     private func cancelReadinessWait() {
-        self.readinessLayer?.stopRequestingMediaData()
-        self.readinessLayer = nil
+        self.readiness?.cancel()
+        self.readiness = nil
     }
 
     private func waitForReadiness(pollingTimebase: CMTimebase) {
-        guard let videoLayer = self.videoLayer else {
-            return
-        }
+        guard let videoLayer = self.videoLayer else { return }
         self.cancelReadinessWait()
-        self.readinessLayer = videoLayer
-        videoLayer.requestMediaDataWhenReady(on: DispatchQueue.main) { [weak self, weak videoLayer] in
-            guard let self, let videoLayer, self.readinessLayer === videoLayer else {
-                videoLayer?.stopRequestingMediaData()
-                return
-            }
-            self.cancelReadinessWait()
+        let request = MediaReadinessRequest(renderer: videoLayer.mediaRenderer)
+        self.readiness = request
+        request.start { [weak self, weak request] in
+            guard let self, let request, self.readiness === request else { return }
+            self.readiness = nil
             if let (currentTimebase, requestFrames, _, _) = self.state, currentTimebase === pollingTimebase, requestFrames, self.videoInHierarchy {
                 self.startPolling()
             }
@@ -460,9 +506,9 @@ public final class MediaPlayerSurface {
     public func reset(removeImage: Bool = false) {
         self.invalidatePolling()
         if removeImage {
-            self.videoLayer?.flushAndRemoveImage()
+            self.videoLayer?.clearFrame()
         } else {
-            self.videoLayer?.flush()
+            self.videoLayer?.mediaRenderer.flush()
         }
         self.updateState()
     }

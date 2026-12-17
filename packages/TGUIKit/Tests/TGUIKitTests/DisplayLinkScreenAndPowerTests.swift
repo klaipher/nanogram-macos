@@ -341,7 +341,7 @@ final class RenderingVisibilityTests: XCTestCase {
         return window
     }
 
-    func testWindowsAtCallAndFullScreenLevelsKeepRendering() throws {
+    @MainActor func testWindowsAtCallAndFullScreenLevelsKeepRendering() throws {
         for level in [NSWindow.Level.normal, .floating, .statusBar, .popUpMenu, .screenSaver] {
             let window = try shownWindow(level: level)
             let state = RenderingWindowState(window)
@@ -355,7 +355,7 @@ final class RenderingVisibilityTests: XCTestCase {
         }
     }
 
-    func testOrderedOutWindowStopsRenderingAndComesBack() throws {
+    @MainActor func testOrderedOutWindowStopsRenderingAndComesBack() throws {
         let window = try shownWindow(level: .normal)
         window.orderOut(nil)
         XCTAssertFalse(RenderingWindowState(window).isOnScreen)
@@ -367,7 +367,7 @@ final class RenderingVisibilityTests: XCTestCase {
         XCTAssertEqual(RenderingWindowState(window).canShowAnimatedContent, window.occlusionState.contains(.visible))
     }
 
-    func testMiniaturizedWindowStopsRendering() throws {
+    @MainActor func testMiniaturizedWindowStopsRendering() throws {
         let window = try shownWindow(level: .normal, styleMask: [.titled, .miniaturizable])
         window.miniaturize(nil)
         spin(3, until: { window.isMiniaturized })

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftSignalKit
 import ObjectiveC
 
 public enum PlaybackVisibility {
@@ -45,7 +46,7 @@ public struct RenderingWindowState: Equatable {
         self.hasContentArea = hasContentArea
     }
 
-    public init(_ window: NSWindow) {
+    @MainActor public init(_ window: NSWindow) {
         self.init(isOnScreen: window.isVisible, isMiniaturized: window.isMiniaturized, isOcclusionVisible: window.occlusionState.contains(.visible), isStatusItem: RenderingWindowState.isStatusItemWindow(window), hasContentArea: window.frame.width > 1 && window.frame.height > 1)
     }
 
@@ -73,7 +74,7 @@ public enum RenderingVisibility {
         return windows.contains(where: { $0.canShowAnimatedContent })
     }
 
-    public static func isApplicationVisible() -> Bool {
+    @MainActor public static func isApplicationVisible() -> Bool {
         guard let app = NSApp else {
             return false
         }
@@ -81,7 +82,7 @@ public enum RenderingVisibility {
     }
 }
 
-public final class RenderingVisibilityMonitor {
+public final class RenderingVisibilityMonitor: NSObject {
     public static let notificationNames: [Notification.Name] = [
         NSWindow.didChangeOcclusionStateNotification,
         NSWindow.didMiniaturizeNotification,
@@ -95,32 +96,25 @@ public final class RenderingVisibilityMonitor {
 
     private let center: NotificationCenter
     private let onChange: () -> Void
-    private var observers: [NSObjectProtocol] = []
 
     public init(center: NotificationCenter = .default, onChange: @escaping () -> Void) {
         self.center = center
         self.onChange = onChange
-        for name in RenderingVisibilityMonitor.notificationNames {
-            self.observers.append(center.addObserver(forName: name, object: nil, queue: nil, using: { [weak self] _ in
-                if Thread.isMainThread {
-                    self?.onChange()
-                } else {
-                    DispatchQueue.main.async {
-                        self?.onChange()
-                    }
-                }
-            }))
+        super.init()
+        for name in RenderingVisibilityMonitor.notificationNames + [NSWindow.willCloseNotification] {
+            center.addObserver(self, selector: #selector(self.visibilityChanged(_:)), name: name, object: nil)
         }
-        self.observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: nil, using: { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.onChange()
-            }
-        }))
+    }
+
+    @objc private func visibilityChanged(_ notification: Notification) {
+        if notification.name == NSWindow.willCloseNotification || !Thread.isMainThread {
+            Queue.mainQueue().justDispatch { [weak self] in self?.onChange() }
+        } else {
+            self.onChange()
+        }
     }
 
     deinit {
-        for observer in self.observers {
-            self.center.removeObserver(observer)
-        }
+        self.center.removeObserver(self)
     }
 }
