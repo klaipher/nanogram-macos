@@ -21,6 +21,7 @@ import ColorPalette
 private final class MultiTargetAnimationContext {
     private var context: AnimationPlayerContext!
     private var handlers:[Int: Handlers] = [:]
+    private var displays:[Int: CGDirectDisplayID] = [:]
     final class Handlers {
         let displayFrame:(RenderedFrame?)->Void
         let release:()->Void
@@ -39,9 +40,17 @@ private final class MultiTargetAnimationContext {
         context.setColors(colors)
     }
 
-    /// The context is shared by every layer that shows this animation; the layer attached last picks the display.
-    func setDisplay(_ display: CGDirectDisplayID?) {
-        context.setDisplay(display)
+    /// The context is shared by every layer that shows this animation. Each layer reports the display it is on (nil when
+    /// it is outside any window); the animation ticks on the display most of them are on, and a layer that leaves its
+    /// window does not move the others to the key window's display.
+    func setDisplay(_ display: CGDirectDisplayID?, for token: Int) {
+        displays[token] = display
+        applyDisplay()
+    }
+
+    private func applyDisplay() {
+        let keyWindowDisplay = NSApp?.keyWindow?.screen.map { DisplayLinkTarget(screen: $0).id }
+        context.setDisplay(InlineStickerDisplayChoice.choose(Array(displays.values), keyWindowDisplay: keyWindowDisplay))
     }
 
     init(_ animation: LottieAnimation, handlers: Handlers, token: inout Int) {
@@ -86,6 +95,9 @@ private final class MultiTargetAnimationContext {
     }
     func remove(_ token: Int) -> Bool {
         self.handlers.removeValue(forKey: token)
+        if self.displays.removeValue(forKey: token) != nil, !self.handlers.isEmpty {
+            self.applyDisplay()
+        }
         return self.handlers.isEmpty
     }
 
@@ -204,19 +216,8 @@ public final class InlineStickerView: Control {
         super.viewDidMoveToWindow()
         self.updateListeners()
         self.updateAnimatableContent()
-        if let screenObserver = self.screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-            self.screenObserver = nil
-        }
-        if let window = self.window {
-            self.screenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main, using: { [weak self] _ in
-                self?.animateLayer.updateDisplay()
-            })
-        }
         self.animateLayer.updateDisplay()
     }
-
-    private var screenObserver: NSObjectProtocol?
 
     public override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
@@ -227,9 +228,6 @@ public final class InlineStickerView: Control {
     deinit {
         contentObserver?.removeObservers()
         NotificationCenter.default.removeObserver(self)
-        if let screenObserver = self.screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-        }
     }
 
     private var contentObserver: AnimatableContentTokenObserver?
@@ -628,6 +626,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         didSet {
             if oldValue != isPlayable {
                 self.set(self.animation?.withUpdatedPolicy(self.playPolicy))
+                self.updateDisplay()
             }
         }
     }
@@ -737,12 +736,21 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
 
-    /// Ticks the shared animation on the display of the window that hosts this layer.
+    private lazy var screenFollower = LayerScreenFollower(layer: self, view: { [weak self] in
+        self?.superview
+    }, changed: { [weak self] in
+        self?.updateDisplay()
+    })
+
+    /// Reports the display of the window that hosts this layer to the shared animation, and follows that window when
+    /// it moves to another screen. Called when the animation starts, when playback is switched and by the view that
+    /// owns the layer; a layer with no window reports nothing, so it never pulls the other layers away from theirs.
     public func updateDisplay() {
+        self.screenFollower.refresh()
         guard let key = self.contextToken, let context = MultiTargetContextCache.find(key.1) else {
             return
         }
-        context.setDisplay((DisplayLinkTarget.hosting(self.superview) ?? DisplayLinkTarget.hosting(self))?.id)
+        context.setDisplay(self.screenFollower.display, for: key.0)
     }
 
     public func jump(to frame: Int32) -> Void {

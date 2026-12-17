@@ -164,7 +164,7 @@ public final class CallBackgroundLayer: MetalEngineSubjectLayer, MetalEngineSubj
         self.blurredLayer.cloneLayers.append(self.externalBlurredLayer)
         
         self.linkController = CallBackgroundLinkController(policy: self.currentPolicy, makeLink: { tick in
-            return SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: 30, systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), target: { [weak self] in
+            return SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: 30, systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), isContent: true, target: { [weak self] in
                 DisplayLinkTarget.hosting(self)
             }, { timeDelta in
                 tick(timeDelta)

@@ -31,13 +31,22 @@ public struct DisplayLinkTarget: Equatable {
         return NSScreen.screens.first(where: { $0.displayLinkDisplayID == id }).map { DisplayLinkTarget(screen: $0) }
     }
 
-    /// The screen of the window whose view owns the root of this layer tree (nil for a layer outside any window).
-    public static func hosting(_ layer: CALayer?) -> DisplayLinkTarget? {
-        var root = layer
-        while let parent = root?.superlayer {
-            root = parent
+    /// The nearest view up this layer's tree that is in a window: the layer or one of its ancestors is that view's own
+    /// layer (its delegate). The top layer of a window has no delegate, so the walk cannot stop at the root.
+    public static func hostingView(_ layer: CALayer?) -> NSView? {
+        var current = layer
+        while let candidate = current {
+            if let view = candidate.delegate as? NSView, view.window != nil {
+                return view
+            }
+            current = candidate.superlayer
         }
-        return hosting(root?.delegate as? NSView)
+        return nil
+    }
+
+    /// The screen of the window that shows this layer (nil for a layer outside any window).
+    public static func hosting(_ layer: CALayer?) -> DisplayLinkTarget? {
+        return hosting(hostingView(layer))
     }
 }
 
@@ -70,6 +79,7 @@ public final class SharedDisplayLinkDriver {
     public final class LinkImpl: Link {
         private let driver: SharedDisplayLinkDriver
         public let framesPerSecond: FramesPerSecond
+        let isContent: Bool
         let target: (() -> DisplayLinkTarget?)?
         let update: (CGFloat) -> Void
         var isValid: Bool = true
@@ -81,9 +91,10 @@ public final class SharedDisplayLinkDriver {
             }
         }
         
-        init(driver: SharedDisplayLinkDriver, framesPerSecond: FramesPerSecond, target: (() -> DisplayLinkTarget?)?, update: @escaping (CGFloat) -> Void) {
+        init(driver: SharedDisplayLinkDriver, framesPerSecond: FramesPerSecond, isContent: Bool, target: (() -> DisplayLinkTarget?)?, update: @escaping (CGFloat) -> Void) {
             self.driver = driver
             self.framesPerSecond = framesPerSecond
+            self.isContent = isContent
             self.target = target
             self.update = update
         }
@@ -131,6 +142,10 @@ public final class SharedDisplayLinkDriver {
     private struct DisplayGroup {
         var screen: NSScreen?
         var requested: [FramesPerSecond] = []
+        var content: [FramesPerSecond] = []
+        var isEmpty: Bool {
+            return self.requested.isEmpty && self.content.isEmpty
+        }
     }
     
     private var makeSource: () -> SharedDisplayLinkSource?
@@ -205,10 +220,11 @@ public final class SharedDisplayLinkDriver {
     }
     
     func observePowerState(center: NotificationCenter = .default, reading: @escaping () -> Bool = { DisplayLinkPowerPolicy.systemReducesRate }) {
-        self.isRateReduced = reading()
-        self.powerObservation = DisplayLinkPowerPolicy.observe(center: center, reading: reading, { [weak self] reduced in
+        let observation = DisplayLinkPowerPolicy.observe(center: center, reading: reading, { [weak self] reduced in
             self?.isRateReduced = reduced
         })
+        self.powerObservation = observation
+        self.isRateReduced = observation.initialValue
     }
     
     private var defaultTarget: DisplayLinkTarget {
@@ -281,7 +297,11 @@ public final class SharedDisplayLinkDriver {
             request.display = target.id
             if !link.isPaused {
                 var group = groups[target.id] ?? DisplayGroup(screen: target.screen)
-                group.requested.append(link.framesPerSecond)
+                if link.isContent {
+                    group.content.append(link.framesPerSecond)
+                } else {
+                    group.requested.append(link.framesPerSecond)
+                }
                 groups[target.id] = group
             }
         }
@@ -306,7 +326,7 @@ public final class SharedDisplayLinkDriver {
                     entry.screen = group.screen
                     entry.source.setScreen(group.screen)
                 }
-                let plan = DisplayLinkRatePlan.make(requested: group.requested, screenMaximum: entry.source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit, reduced: self.isRateReduced)
+                let plan = DisplayLinkRatePlan.make(requested: group.requested, content: group.content, screenMaximum: entry.source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit, reduced: self.isRateReduced)
                 entry.plan = plan
                 entry.source.apply(plan)
                 if entry.source.isPaused {
@@ -316,7 +336,7 @@ public final class SharedDisplayLinkDriver {
             }
         }
         for (display, entry) in self.entries {
-            let isNeeded = self.isInForeground && !(groups[display]?.requested.isEmpty ?? true)
+            let isNeeded = self.isInForeground && !(groups[display]?.isEmpty ?? true)
             if !isNeeded && !entry.source.isPaused {
                 entry.source.isPaused = true
             }
@@ -330,6 +350,7 @@ public final class SharedDisplayLinkDriver {
         self.isProcessingEvent = true
         self.deliveredEvents += 1
         let screenMaximum = Double(entry.plan?.maximum ?? 60)
+        let ceiling = DisplayLinkRatePlan.ceiling(screenMaximum: entry.source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit)
         let frameDuration = targetTimestamp > timestamp ? targetTimestamp - timestamp : 1.0 / screenMaximum
         let expectedInterval = max(frameDuration, 1.0 / Double(entry.plan?.preferred ?? 60))
         let gap = entry.dropCounter.record(timestamp: timestamp, interval: expectedInterval)
@@ -345,15 +366,11 @@ public final class SharedDisplayLinkDriver {
                     }
                     var itemDuration = CGFloat(frameDuration)
                     
-                    switch request.framesPerSecond {
-                    case let .fps(value):
-                        let secondsPerFrame = 1.0 / Double(max(1, value))
+                    if let secondsPerFrame = DisplayLinkRatePlan.secondsPerFrame(for: request.framesPerSecond, isContent: link.isContent, ceiling: ceiling, reduced: self.isRateReduced) {
                         itemDuration = CGFloat(secondsPerFrame)
                         if !request.accumulator.advance(by: elapsed, secondsPerFrame: secondsPerFrame) {
                             continue loop
                         }
-                    case .max:
-                        break
                     }
                     
                     link.update(itemDuration)
@@ -381,12 +398,14 @@ public final class SharedDisplayLinkDriver {
         }
     }
     
-    public func add(framesPerSecond: FramesPerSecond = .fps(60), _ update: @escaping (CGFloat) -> Void) -> Link {
-        return self.add(framesPerSecond: framesPerSecond, target: nil, update)
+    /// `isContent` marks a clock whose rate is the content's own (video, Lottie, GIF, sound-synced animation): it is not
+    /// halved under reduced power. The default, a UI clock, is.
+    public func add(framesPerSecond: FramesPerSecond = .fps(60), isContent: Bool = false, _ update: @escaping (CGFloat) -> Void) -> Link {
+        return self.add(framesPerSecond: framesPerSecond, isContent: isContent, target: nil, update)
     }
     
-    public func add(framesPerSecond: FramesPerSecond, target: (() -> DisplayLinkTarget?)?, _ update: @escaping (CGFloat) -> Void) -> Link {
-        let link = LinkImpl(driver: self, framesPerSecond: framesPerSecond, target: target, update: update)
+    public func add(framesPerSecond: FramesPerSecond, isContent: Bool = false, target: (() -> DisplayLinkTarget?)?, _ update: @escaping (CGFloat) -> Void) -> Link {
+        let link = LinkImpl(driver: self, framesPerSecond: framesPerSecond, isContent: isContent, target: target, update: update)
         self.requests.append(RequestContext(link: link, framesPerSecond: framesPerSecond))
         
         self.requestUpdate()
@@ -394,8 +413,8 @@ public final class SharedDisplayLinkDriver {
         return link
     }
     
-    public func add(framesPerSecond: FramesPerSecond, hostView: NSView?, _ update: @escaping (CGFloat) -> Void) -> Link {
-        return self.add(framesPerSecond: framesPerSecond, target: { [weak hostView] in
+    public func add(framesPerSecond: FramesPerSecond, isContent: Bool = false, hostView: NSView?, _ update: @escaping (CGFloat) -> Void) -> Link {
+        return self.add(framesPerSecond: framesPerSecond, isContent: isContent, target: { [weak hostView] in
             return DisplayLinkTarget.hosting(hostView)
         }, update)
     }
@@ -606,6 +625,7 @@ public final class ConstantDisplayLinkAnimator {
     private let update: (CGFloat) -> Void
     private var completed = false
     private let framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond
+    private let isContent: Bool
     private weak var hostView: NSView?
 
     public var isPaused: Bool = true {
@@ -614,7 +634,7 @@ public final class ConstantDisplayLinkAnimator {
                 if self.isPaused {
                     self.displayLink = nil
                 } else {
-                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, hostView: self.hostView, { [weak self] duration in
+                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: self.framesPerSecond, isContent: self.isContent, hostView: self.hostView, { [weak self] duration in
                         self?.tick(duration)
                     })
                 }
@@ -624,15 +644,19 @@ public final class ConstantDisplayLinkAnimator {
     
     /// `hostView` picks the display (and its refresh rate) the animator runs on: pass the view being animated so it
     /// follows its window to another screen. Without it the key window's screen is used.
-    public init(update: @escaping () -> Void, fps: TimeInterval = 60, hostView: NSView? = nil) {
+    /// An animator is a UI clock and runs at half its rate under reduced power; `isContent` is for one that plays
+    /// content at its own rate.
+    public init(update: @escaping () -> Void, fps: TimeInterval = 60, isContent: Bool = false, hostView: NSView? = nil) {
         self.update = { _ in update() }
         self.framesPerSecond = .fps(Int(fps))
+        self.isContent = isContent
         self.hostView = hostView
     }
     
-    public init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, hostView: NSView? = nil, update: @escaping (CGFloat) -> Void) {
+    public init(framesPerSecond: SharedDisplayLinkDriver.FramesPerSecond, isContent: Bool = false, hostView: NSView? = nil, update: @escaping (CGFloat) -> Void) {
         self.update = update
         self.framesPerSecond = framesPerSecond
+        self.isContent = isContent
         self.hostView = hostView
     }
     

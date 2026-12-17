@@ -124,7 +124,7 @@ public final class CallBlobsLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
     
     private func startDisplayLink() {
-        self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: CallAnimationFrameRate.blobFramesPerSecond(reducedEffects: self.reducedEffects), systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), target: { [weak self] in
+        self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(CallAnimationFrameRate.framesPerSecond(base: CallAnimationFrameRate.blobFramesPerSecond(reducedEffects: self.reducedEffects), systemReducesRate: DisplayLinkPowerPolicy.systemReducesRate)), isContent: true, target: { [weak self] in
             DisplayLinkTarget.hosting(self)
         }, { [weak self] deltaTime in
             guard let self else {

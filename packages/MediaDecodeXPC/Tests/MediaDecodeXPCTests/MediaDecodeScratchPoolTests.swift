@@ -65,6 +65,28 @@ final class MediaDecodeScratchPoolTests: XCTestCase {
         XCTAssertEqual(pool.count, 0, "idle: released")
     }
 
+    /// Fake only in the timer: it counts how often the pool asks for one. A thousand gives are one pending timer, and a
+    /// busy pool keeps its buffers when that timer fires; an idle one drops them and arms again on the next give.
+    func testManyGivesShareOneIdleTimer() {
+        var timers: [() -> Void] = []
+        let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 0.05, schedule: { _, block in
+            timers.append(block)
+        })
+        for _ in 0 ..< 1000 {
+            pool.give(pool.take(count: 64))
+        }
+        XCTAssertEqual(timers.count, 1)
+        timers.removeFirst()()
+        XCTAssertEqual(pool.count, 1, "used within the idle window: kept")
+        XCTAssertEqual(timers.count, 1, "the timer re-armed itself for the rest of the idle time")
+        Thread.sleep(forTimeInterval: 0.1)
+        timers.removeFirst()()
+        XCTAssertEqual(pool.count, 0, "idle: released")
+        XCTAssertTrue(timers.isEmpty)
+        pool.give(Data(count: 64))
+        XCTAssertEqual(timers.count, 1, "armed again after a trim")
+    }
+
     private func bgraBuffer(width: Int, height: Int, value: UInt8) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer), kCVReturnSuccess)

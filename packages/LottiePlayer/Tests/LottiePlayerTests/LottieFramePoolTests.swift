@@ -170,4 +170,41 @@ final class LottieFramePoolTests: XCTestCase {
         XCTAssertNil(reservation)
         XCTAssertEqual(pool.currentByteLimit, 1024 * 1024)
     }
+
+    func testClaimTakesItsShareOnFirstUseAndGivesItBackOnRelease() {
+        let pool = LottieFrameBufferPool(byteLimit: 1024 * 1024, ceilingByteLimit: 8 * 1024 * 1024, idleTrim: 30)
+        let claim = LottieFrameClaim(pool: pool, frameBytes: 640 * 1024)
+        XCTAssertFalse(claim.isHeld)
+        XCTAssertEqual(pool.currentByteLimit, 1024 * 1024, "a player that never touches the pool holds no share")
+        claim.acquire()
+        claim.acquire()
+        XCTAssertTrue(claim.isHeld)
+        XCTAssertEqual(pool.currentByteLimit, LottieFrameBufferPool.reservation(forFrameBytes: 640 * 1024), "taken once however often it is asked")
+        claim.release()
+        claim.release()
+        XCTAssertEqual(pool.currentByteLimit, 1024 * 1024)
+        claim.acquire()
+        XCTAssertTrue(claim.isHeld, "a pooled use after the release takes it again")
+        claim.release()
+        pool.trim()
+    }
+
+    /// A real animation, a real leased IOSurface and the real shared pool: a player that renders straight into
+    /// surfaces holds no share until a frame's lazy CGImage copies out of the surface through a pooled buffer.
+    func testLazyImageOfASurfaceFrameTakesTheShareOnFirstPooledUse() throws {
+        let side = 1000
+        let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle("claim-lazy-image"), size: CGSize(width: side, height: side), backingScale: 1), cachePurpose: .temporaryLZ4(.thumb))
+        let settings = DeviceGraphicsContextSettings.shared
+        let lease = try XCTUnwrap(LottieFrameSurfacePool.shared.lease(width: side, height: side, bytesPerRow: settings.bytesPerRow(forWidth: side), colorSpace: settings.colorSpace))
+        let limitBefore = LottieFrameBufferPool.shared.currentByteLimit
+        let frame = RenderedWebmFrame(key: animation.key, frame: 0, fps: 30, size: animation.size, backingScale: 1, surface: lease, claim: animation.poolClaim)
+        XCTAssertTrue(frame.hasPicture)
+        XCTAssertFalse(animation.poolClaim.isHeld, "a surface frame alone uses no pooled buffer")
+        XCTAssertEqual(LottieFrameBufferPool.shared.currentByteLimit, limitBefore)
+        XCTAssertNotNil(frame.image)
+        XCTAssertTrue(animation.poolClaim.isHeld, "the lazy CGImage copy came from the pool")
+        XCTAssertGreaterThan(LottieFrameBufferPool.shared.currentByteLimit, limitBefore)
+        animation.poolClaim.release()
+        XCTAssertEqual(LottieFrameBufferPool.shared.currentByteLimit, limitBefore)
+    }
 }

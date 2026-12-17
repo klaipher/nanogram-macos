@@ -57,8 +57,10 @@ private final class FakeSink: GifSampleSink {
 
 private let testQueue = DispatchQueue(label: "gif.feeder.test")
 
-private func makeFeeder(sink: GifSampleSink, clock: GifPlaybackClock? = nil, anchor: @escaping (CMTime) -> Void = { _ in }, didEnqueueFirst: @escaping () -> Void = {}, didDrain: @escaping () -> Void = {}) -> GifSampleFeeder {
-    return GifSampleFeeder(sink: sink, queue: testQueue, now: { clock?.time ?? .zero }, isRunning: { clock?.isPlaying ?? false }, anchor: { time in
+private let testScheduler = GifWakeScheduler(queue: testQueue)
+
+private func makeFeeder(sink: GifSampleSink, clock: GifPlaybackClock? = nil, scheduler: GifWakeScheduler = testScheduler, anchor: @escaping (CMTime) -> Void = { _ in }, didEnqueueFirst: @escaping () -> Void = {}, didDrain: @escaping () -> Void = {}) -> GifSampleFeeder {
+    return GifSampleFeeder(sink: sink, queue: testQueue, scheduler: scheduler, now: { clock?.time ?? .zero }, isRunning: { clock?.isPlaying ?? false }, anchor: { time in
         clock?.anchor(at: time)
         anchor(time)
     }, didEnqueueFirst: didEnqueueFirst, didDrain: didDrain)
@@ -427,5 +429,87 @@ final class GifSampleFeederLayerTests: XCTestCase {
         testQueue.sync {
             XCTAssertFalse(feeder.isArmed)
         }
+    }
+
+    /// L1: a wake that was due for the timeline before a re-open must not stand in for the first wait of the new one.
+    /// Real layer, real timebase; the old timeline leaves a wake 30 s away, the new one needs a wake within 0.1 s.
+    func testReopenDoesNotInheritTheStaleWakeOfThePreviousTimeline() throws {
+        let layer = AVSampleBufferDisplayLayer()
+        let clock = try XCTUnwrap(GifPlaybackClock())
+        layer.controlTimebase = clock.timebase
+        clock.setPlaying(true)
+        let feeder = makeFeeder(sink: layer, clock: clock)
+        try testQueue.sync {
+            feeder.add(try frame(0))
+            feeder.add(try makeFrame(pts: CMTime(value: 30, timescale: 1), duration: duration))
+            feeder.drain()
+            XCTAssertEqual(feeder.pending.count, 1, "the far frame waits for a wake about 30 s away")
+            feeder.restart()
+            for index in 0 ..< 8 {
+                feeder.add(try frame(Int64(index)))
+            }
+            feeder.drain()
+        }
+        let deadline = Date().addingTimeInterval(3)
+        var remaining = Int.max
+        while remaining > 0 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+            testQueue.sync {
+                remaining = feeder.pending.count
+            }
+        }
+        XCTAssertEqual(remaining, 0, "the frames held back after the re-open were fed by their own wake")
+        XCTAssertNotEqual(layer.status, .failed)
+    }
+
+    /// L2: thirty tiles of 30 fps content on one scheduler wake the queue at most about once per coalescing window, not
+    /// once per frame per tile (900 a second before).
+    func testManyTilesShareOneWakeTimer() throws {
+        let scheduler = GifWakeScheduler(queue: testQueue)
+        let tiles = 30
+        let frames = 60
+        var layers: [AVSampleBufferDisplayLayer] = []
+        var clocks: [GifPlaybackClock] = []
+        var feeders: [GifSampleFeeder] = []
+        for _ in 0 ..< tiles {
+            let layer = AVSampleBufferDisplayLayer()
+            let clock = try XCTUnwrap(GifPlaybackClock())
+            layer.controlTimebase = clock.timebase
+            clocks.append(clock)
+            layers.append(layer)
+            feeders.append(makeFeeder(sink: layer, clock: clock, scheduler: scheduler))
+        }
+        let created = try (0 ..< frames).map { try frame(Int64($0)) }
+        let start = Date()
+        testQueue.sync {
+            for (index, feeder) in feeders.enumerated() {
+                for item in created {
+                    feeder.add(item)
+                }
+                clocks[index].setPlaying(true)
+                feeder.drain()
+            }
+        }
+        let deadline = Date().addingTimeInterval(8)
+        var remaining = Int.max
+        while remaining > 0 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+            testQueue.sync {
+                remaining = feeders.reduce(0) { $0 + $1.pending.count }
+            }
+        }
+        let elapsed = Date().timeIntervalSince(start)
+        var wakes = 0
+        testQueue.sync {
+            wakes = scheduler.wakeCount
+        }
+        XCTAssertEqual(remaining, 0, "every frame reached its layer")
+        for layer in layers {
+            XCTAssertNotEqual(layer.status, .failed)
+        }
+        let perSecond = Double(wakes) / max(elapsed, 0.1)
+        print("GifWakeScheduler: \(tiles) tiles, \(wakes) wakes in \(elapsed) s = \(perSecond)/s (unshared: \(tiles * 30)/s)")
+        XCTAssertLessThanOrEqual(perSecond, 1.0 / GifWakeScheduler.window + 20)
+        XCTAssertGreaterThan(wakes, 0)
     }
 }

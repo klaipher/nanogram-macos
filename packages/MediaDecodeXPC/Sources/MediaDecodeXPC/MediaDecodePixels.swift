@@ -4,7 +4,7 @@ import Accelerate
 
 /// Intermediate-frame scratch for scaled WebM conversion. Bounded to `capacity` buffers; when full the least recently
 /// given buffer is evicted, so a size that is no longer in use cannot block the sizes that are. Everything is
-/// released after `idleTrimAfter` seconds without use (one-shot, re-armed by the next `give`) and on memory pressure.
+/// released after `idleTrimAfter` seconds without use (one pending timer at most) and on memory pressure.
 final class MediaDecodeScratchPool {
     static let shared: MediaDecodeScratchPool = {
         let pool = MediaDecodeScratchPool(capacity: 2)
@@ -16,12 +16,17 @@ final class MediaDecodeScratchPool {
     private let capacity: Int
     private let idleTrimAfter: TimeInterval
     private var buffers: [Data] = []
-    private var generation = 0
+    private var lastUse: CFAbsoluteTime = 0
+    private var trimScheduled = false
+    private let schedule: (TimeInterval, @escaping () -> Void) -> Void
     private var pressureSource: DispatchSourceMemoryPressure?
 
-    init(capacity: Int, idleTrimAfter: TimeInterval = 5) {
+    init(capacity: Int, idleTrimAfter: TimeInterval = 5, schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, block in
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: block)
+    }) {
         self.capacity = capacity
         self.idleTrimAfter = idleTrimAfter
+        self.schedule = schedule
     }
 
     var count: Int {
@@ -38,7 +43,7 @@ final class MediaDecodeScratchPool {
 
     func take(count: Int) -> Data {
         lock.lock()
-        generation += 1
+        lastUse = CFAbsoluteTimeGetCurrent()
         if let index = buffers.firstIndex(where: { $0.count == count }) {
             let buffer = buffers.remove(at: index)
             lock.unlock()
@@ -48,33 +53,46 @@ final class MediaDecodeScratchPool {
         return Data(count: count)
     }
 
+    /// At most one idle timer is pending, however many buffers come back: it re-arms itself for the remaining idle
+    /// time when the pool was used meanwhile, and trims when it was not.
     func give(_ buffer: Data) {
         guard capacity > 0 else { return }
         lock.lock()
-        generation += 1
-        let token = generation
+        lastUse = CFAbsoluteTimeGetCurrent()
         buffers.append(buffer)
         if buffers.count > capacity {
             buffers.removeFirst(buffers.count - capacity)
         }
+        let needsTimer = !trimScheduled
+        trimScheduled = true
         lock.unlock()
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + idleTrimAfter) { [weak self] in
-            self?.trim(ifUnusedSince: token)
+        if needsTimer {
+            scheduleTrim(after: idleTrimAfter)
         }
     }
 
     func trim() {
         lock.lock()
-        generation += 1
         buffers.removeAll()
         lock.unlock()
     }
 
-    private func trim(ifUnusedSince token: Int) {
-        lock.lock()
-        if generation == token {
-            buffers.removeAll()
+    private func scheduleTrim(after delay: TimeInterval) {
+        schedule(delay) { [weak self] in
+            self?.trimIfIdle()
         }
+    }
+
+    private func trimIfIdle() {
+        lock.lock()
+        let idle = CFAbsoluteTimeGetCurrent() - lastUse
+        if idle < idleTrimAfter {
+            lock.unlock()
+            scheduleTrim(after: idleTrimAfter - idle)
+            return
+        }
+        trimScheduled = false
+        buffers.removeAll()
         lock.unlock()
     }
 

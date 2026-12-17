@@ -139,9 +139,49 @@ final class LottieFrameBufferPool {
     }
 }
 
+/// An animation's lazy claim on the pool's byte limit. Players whose frames go straight into IOSurfaces never touch
+/// the pool, so the share is taken on the first pooled-buffer use (a CGImage made from a surface, a surface
+/// that could not be leased, a content filter turned on after the player started, the cache's decode buffers) and
+/// not when the player starts. `release` (player finish, stop, dispose) gives it back; a later pooled use takes it
+/// again, so a frame shown after the player ended costs at most that one share until the animation goes away.
+final class LottieFrameClaim {
+    private let pool: LottieFrameBufferPool
+    private let frameBytes: Int
+    private let lock = NSLock()
+    private var reservation: LottieFrameReservation?
+
+    init(pool: LottieFrameBufferPool, frameBytes: Int) {
+        self.pool = pool
+        self.frameBytes = frameBytes
+    }
+
+    var isHeld: Bool {
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        return self.reservation != nil
+    }
+
+    func acquire() {
+        self.lock.lock()
+        if self.reservation == nil {
+            self.reservation = LottieFrameReservation(pool: self.pool, frameBytes: self.frameBytes)
+        }
+        self.lock.unlock()
+    }
+
+    func release() {
+        self.lock.lock()
+        let held = self.reservation
+        self.reservation = nil
+        self.lock.unlock()
+        held?.release()
+    }
+}
+
 /// A player's claim on the pool's byte limit. Held only while the player can produce pooled frames: it is released
-/// exactly once, on finish, stop or deinit, whichever comes first. Players whose frames go straight into IOSurfaces
-/// never take one.
+/// exactly once, on finish, stop or deinit, whichever comes first.
 final class LottieFrameReservation {
     private let pool: LottieFrameBufferPool
     private let bytes: Int

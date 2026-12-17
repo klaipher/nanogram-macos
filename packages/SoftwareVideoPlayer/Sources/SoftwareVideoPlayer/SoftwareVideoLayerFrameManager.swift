@@ -11,6 +11,7 @@ import TelegramMediaPlayer
 import MediaDecodeXPC
 
 private let applyQueue = Queue()
+private let applyWakeScheduler = GifWakeScheduler(queue: applyQueue.queue)
 private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
 private var nextWorker = 0
 
@@ -67,7 +68,7 @@ public final class SoftwareVideoLayerFrameManager {
         self.clock = GifPlaybackClock()
         if let clock = self.clock {
             layerHolder.layer.controlTimebase = clock.timebase
-            self.feeder = GifSampleFeeder(sink: layerHolder.layer, queue: applyQueue.queue, now: {
+            self.feeder = GifSampleFeeder(sink: layerHolder.layer, queue: applyQueue.queue, scheduler: applyWakeScheduler, now: {
                 clock.time
             }, isRunning: {
                 clock.isPlaying

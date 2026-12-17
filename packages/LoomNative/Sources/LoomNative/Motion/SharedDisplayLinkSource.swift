@@ -8,23 +8,38 @@ public struct DisplayLinkRatePlan: Equatable {
 
     public static let lowestFramesPerSecond = 15
 
-    /// Rate for one display. Only the `.max` ceiling is halved when `reduced` (Low Power Mode, thermal pressure): that
-    /// is what UI animations ask for. `.fps(v)` is a content clock (video, stickers, sound-synced animation) and is
-    /// never slowed here; content that wants to cut its own rate reads `DisplayLinkPowerPolicy`.
-    public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], screenMaximum: Int, limit: Int? = nil, reduced: Bool = false) -> DisplayLinkRatePlan {
+    /// The most frames per second one display is asked to deliver: its maximum, capped by the user limit.
+    public static func ceiling(screenMaximum: Int, limit: Int? = nil) -> Int {
         var ceiling = max(1, screenMaximum)
         if let limit = limit {
             ceiling = min(ceiling, max(1, limit))
         }
-        let maxCeiling = reduced ? max(1, ceiling / 2) : ceiling
+        return ceiling
+    }
+
+    /// Seconds between two updates of one client, nil when it runs on every display link event. UI clocks (animations
+    /// and the default `ConstantDisplayLinkAnimator`) run at half their rate while `reduced` (Low Power Mode, thermal
+    /// pressure); they keep real-time speed, only the number of frames drops. Content clocks (video, Lottie, GIF,
+    /// sound-synced) are never slowed here: content that wants to cut its own rate reads `DisplayLinkPowerPolicy`.
+    public static func secondsPerFrame(for rate: SharedDisplayLinkDriver.FramesPerSecond, isContent: Bool, ceiling: Int, reduced: Bool) -> Double? {
+        let halves = reduced && !isContent
+        switch rate {
+        case .max:
+            return halves ? 1.0 / Double(max(1, ceiling / 2)) : nil
+        case let .fps(value):
+            let base = max(1, value)
+            return 1.0 / Double(halves ? max(1, base / 2) : base)
+        }
+    }
+
+    /// Rate for one display. `requested` are UI clocks, `content` content clocks (see `secondsPerFrame`).
+    public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], content: [SharedDisplayLinkDriver.FramesPerSecond] = [], screenMaximum: Int, limit: Int? = nil, reduced: Bool = false) -> DisplayLinkRatePlan {
+        let ceiling = self.ceiling(screenMaximum: screenMaximum, limit: limit)
         var preferred = 0
-        for rate in requested {
-            switch rate {
-            case .max:
-                preferred = max(preferred, maxCeiling)
-            case let .fps(value):
-                preferred = max(preferred, min(max(1, value), ceiling))
-            }
+        for (rate, isContent) in requested.map({ ($0, false) }) + content.map({ ($0, true) }) {
+            let seconds = secondsPerFrame(for: rate, isContent: isContent, ceiling: ceiling, reduced: reduced)
+            let frames = seconds.map { max(1, Int((1.0 / $0).rounded())) } ?? ceiling
+            preferred = max(preferred, min(frames, ceiling))
         }
         if preferred == 0 {
             preferred = min(reduced ? 30 : 60, ceiling)
@@ -114,10 +129,13 @@ public final class DisplayLinkPowerObservation {
     private let center: NotificationCenter
     private var tokens: [NSObjectProtocol] = []
     private var last: Bool
+    /// The reduced state read when the observation began; the first change reported is relative to it.
+    public let initialValue: Bool
 
     fileprivate init(center: NotificationCenter, reading: @escaping () -> Bool, handler: @escaping (Bool) -> Void) {
         self.center = center
         self.last = reading()
+        self.initialValue = self.last
         for name in DisplayLinkPowerPolicy.notificationNames {
             self.tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
                 let value = reading()

@@ -344,6 +344,7 @@ final class LottieFileSupplyment {
     fileprivate let data:LottieData
     fileprivate let queue: Queue
     private let comparesFrames: Bool
+    private let claim: LottieFrameClaim
     private var lastCompressed: UnsafeMutableRawPointer?
     private var lastCompressedCapacity: Int = 0
     private var lastCompressedLength: Int = 0
@@ -359,6 +360,7 @@ final class LottieFileSupplyment {
     
     init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue, comparesFrames: Bool = true) {
         self.comparesFrames = comparesFrames
+        self.claim = animation.poolClaim
         let key = animation.key
         let data: LottieData
         if let cached = sharedData.with({ $0[key]?.value }) {
@@ -438,6 +440,7 @@ final class LottieFileSupplyment {
                 return
             }
             let pool = LottieFrameBufferPool.shared
+            self.claim.acquire()
             guard let destination = pool.take(self.bufferSize) else {
                 return
             }
@@ -497,6 +500,7 @@ final class LottieFileSupplyment {
                         storage = candidate.surface.baseAddress
                     }
                     if storage == nil {
+                        self.claim.acquire()
                         storage = pool.take(bufferSize)
                     }
                     guard let buffer = storage else {

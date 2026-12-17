@@ -83,7 +83,7 @@ struct LottiePlaybackTimeline {
 }
 
 /// Lottie's side of the power policy. `DisplayLinkPowerPolicy` (LoomNative) is the single place that decides the system
-/// asks for less work; the shared display link no longer slows `.fps(n)` clients, so the only halving of a Lottie tick
+/// asks for less work; the shared display link does not slow content clocks (`isContent`), so the only halving of a Lottie tick
 /// happens here, and only for players that can skip frames (they keep exact speed by showing every other content
 /// frame). Players with sound, triggers, once/onceEnd/loopAt policies or no cached frames tick at full rate.
 enum LottiePowerRate {
@@ -100,7 +100,7 @@ private final class LottiePowerState: @unchecked Sendable {
     static let shared = LottiePowerState()
 
     private let lock = NSLock()
-    private var value: Bool
+    private var value: Bool = false
     private var observation: DisplayLinkPowerObservation?
 
     var reducesRate: Bool {
@@ -112,8 +112,7 @@ private final class LottiePowerState: @unchecked Sendable {
     }
 
     private init() {
-        self.value = DisplayLinkPowerPolicy.systemReducesRate
-        self.observation = DisplayLinkPowerPolicy.observe { [weak self] reduced in
+        let observation = DisplayLinkPowerPolicy.observe { [weak self] reduced in
             guard let self else {
                 return
             }
@@ -121,6 +120,8 @@ private final class LottiePowerState: @unchecked Sendable {
             self.value = reduced
             self.lock.unlock()
         }
+        self.value = observation.initialValue
+        self.observation = observation
     }
 }
 

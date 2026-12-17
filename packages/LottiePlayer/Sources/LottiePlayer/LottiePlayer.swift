@@ -288,7 +288,8 @@ private func filterFrameIfNeeded(_ pixels: UnsafeMutableRawPointer, width: Int, 
     filter.apply(pixels, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: settings.bitsPerPixel, bitsPerComponent: settings.bitsPerComponent, bitmapInfo: settings.opaqueBitmapInfo)
 }
 
-private func makeDirectFrameImage(source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
+private func makeDirectFrameImage(source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int, claim: LottieFrameClaim?) -> CGImage? {
+    claim?.acquire()
     let settings = DeviceGraphicsContextSettings.shared
     let bufferSize = height * bytesPerRow
     guard let destination = LottieFrameBufferPool.shared.take(bufferSize) else {
@@ -328,22 +329,24 @@ private func makeFrameSurface(source: UnsafeRawPointer, width: Int, height: Int,
     return LottieFrameSurfacePool.shared.surface(copying: source, width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: DeviceGraphicsContextSettings.shared.colorSpace)
 }
 
-private func makeDirectFrameImage(surface: IOSurface) -> CGImage? {
+private func makeDirectFrameImage(surface: IOSurface, claim: LottieFrameClaim?) -> CGImage? {
     surface.lock(options: .readOnly, seed: nil)
     defer {
         surface.unlock(options: .readOnly, seed: nil)
     }
-    return makeDirectFrameImage(source: surface.baseAddress, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow)
+    return makeDirectFrameImage(source: surface.baseAddress, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, claim: claim)
 }
 
 private final class FrameImageStorage {
     private let lock = NSLock()
     private var image: CGImage?
     let surface: LottieFrameSurface?
+    private let claim: LottieFrameClaim?
 
-    init(image: CGImage?, surface: LottieFrameSurface?) {
+    init(image: CGImage?, surface: LottieFrameSurface?, claim: LottieFrameClaim?) {
         self.image = image
         self.surface = surface
+        self.claim = claim
     }
 
     var hasPicture: Bool {
@@ -356,7 +359,7 @@ private final class FrameImageStorage {
             self.lock.unlock()
         }
         if self.image == nil, let surface = self.surface {
-            self.image = makeDirectFrameImage(surface: surface.surface)
+            self.image = makeDirectFrameImage(surface: surface.surface, claim: self.claim)
         }
         return self.image
     }
@@ -385,6 +388,7 @@ final class RenderFpsLoops {
         return self.index.modify { $0 + 1 }
     }
 
+    /// Test aid: internal, read through `@testable`.
     var loopCount: Int {
         return self.loops.with { $0.count }
     }
@@ -531,7 +535,7 @@ final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
     private var _data: Data?
     private let fps: Int
     let fromCache: Bool
-    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, data: Data, backingScale: Int, fromCache: Bool = false) {
+    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, data: Data, backingScale: Int, fromCache: Bool = false, claim: LottieFrameClaim? = nil) {
         self.key = key
         self.backingScale = backingScale
         self.size = size
@@ -555,18 +559,18 @@ final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
             }
             if canMakeDirectFrameImage(size: size, backingScale: backingScale, width: s.w, height: s.h) {
                 if let surface = makeFrameSurface(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow) {
-                    return FrameImageStorage(image: nil, surface: surface)
+                    return FrameImageStorage(image: nil, surface: surface, claim: claim)
                 }
-                return FrameImageStorage(image: makeDirectFrameImage(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow), surface: nil)
+                return FrameImageStorage(image: makeDirectFrameImage(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow, claim: claim), surface: nil, claim: claim)
             }
             return FrameImageStorage(image: generateImagePixel(size, scale: CGFloat(backingScale), pixelGenerator: { (_, pixelData, bytesPerRow) in
                 memcpy(pixelData, mutableBytes, bufferSize)
                 filterFrameIfNeeded(pixelData, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
-            }), surface: nil)
+            }), surface: nil, claim: claim)
         }
     }
     
-    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, backingScale: Int, surface: LottieFrameSurface) {
+    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, backingScale: Int, surface: LottieFrameSurface, claim: LottieFrameClaim? = nil) {
         self.key = key
         self.backingScale = backingScale
         self.size = size
@@ -574,7 +578,7 @@ final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
         self._data = nil
         self.fps = fps
         self.fromCache = true
-        self.storage = FrameImageStorage(image: nil, surface: surface)
+        self.storage = FrameImageStorage(image: nil, surface: surface, claim: claim)
     }
 
     var bytesPerRow: Int {
@@ -628,7 +632,7 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
     let fromCache: Bool
     
     private let storage: FrameImageStorage
-    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, data: Data, backingScale: Int, fromCache: Bool = false) {
+    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, data: Data, backingScale: Int, fromCache: Bool = false, claim: LottieFrameClaim? = nil) {
         self.key = key
         self.frame = frame
         self.size = size
@@ -650,9 +654,9 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
                     vImageHorizontalReflect_ARGB8888(&buffer, &buffer, vImage_Flags(kvImageDoNotTile))
                 }
                 if let surface = makeFrameSurface(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow) {
-                    return FrameImageStorage(image: nil, surface: surface)
+                    return FrameImageStorage(image: nil, surface: surface, claim: claim)
                 }
-                return FrameImageStorage(image: makeDirectFrameImage(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow), surface: nil)
+                return FrameImageStorage(image: makeDirectFrameImage(source: mutableBytes, width: s.w, height: s.h, bytesPerRow: bytesPerRow, claim: claim), surface: nil, claim: claim)
             }
             return FrameImageStorage(image: generateImagePixel(size, scale: CGFloat(backingScale), pixelGenerator: { (_, pixelData, bytesPerRow) in
                 
@@ -666,10 +670,10 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
                 memcpy(pixelData, mutableBytes, bufferSize)
                 
                 filterFrameIfNeeded(pixelData, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
-            }), surface: nil)
+            }), surface: nil, claim: claim)
         })
     }
-    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, backingScale: Int, surface: LottieFrameSurface) {
+    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, backingScale: Int, surface: LottieFrameSurface, claim: LottieFrameClaim? = nil) {
         self.key = key
         self.frame = frame
         self.size = size
@@ -677,7 +681,7 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
         self.backingScale = backingScale
         self.fps = fps
         self.fromCache = true
-        self.storage = FrameImageStorage(image: nil, surface: surface)
+        self.storage = FrameImageStorage(image: nil, surface: surface, claim: claim)
     }
     init(reusing previous: RenderedLottieFrame, frame: Int32) {
         self.key = previous.key
@@ -1244,11 +1248,9 @@ private final class PlayerRenderer {
         
         var add_frames_impl:(()->Void)? = nil
         
-        let reservation: LottieFrameReservation? = lottieSurfaceTarget(for: self.animation) == nil
-            ? LottieFrameReservation(pool: LottieFrameBufferPool.shared, frameBytes: DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: Int(self.animation.size.width) * self.animation.backingScale) * Int(self.animation.size.height) * self.animation.backingScale)
-            : nil
+        let claim = self.animation.poolClaim
         self.onDispose = {
-            reservation?.release()
+            claim.release()
             updateState {
                 $0?.cancel()
             }
@@ -1352,7 +1354,7 @@ private final class PlayerRenderer {
                         let finish:()->Void = {
                             renderer.finished = true
                             cancelled = true
-                            reservation?.release()
+                            claim.release()
                             if currentPlayerState != .finished {
                                 updateState(.finished)
                                 currentPlayerState = .finished
@@ -1983,7 +1985,7 @@ final class WebmExportRenderer : RenderContainer {
         if let fileSupplyment = fileSupplyment {
             let previous = frameIndex == startFrame ? nil : frames.last ?? previousFrame
             if let data = fileSupplyment.readFrame(previous: previous?.data, frame: Int(frameIndex)) {
-                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, fromCache: true)
+                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, fromCache: true, claim: animation.poolClaim)
             }
             if fileSupplyment.isFinished {
                 self.reachedEnd(at: frameIndex)
@@ -2022,7 +2024,7 @@ final class WebmExportRenderer : RenderContainer {
             if decoded, let data = data {
                 self.hardwareFramesRead += 1
                 self.index += 1
-                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale)
+                return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, claim: animation.poolClaim)
             }
             self.hardwareReader = nil
             self.continueWithSoftwareDecoding(skipping: self.hardwareFramesRead)
@@ -2081,7 +2083,7 @@ final class WebmExportRenderer : RenderContainer {
         }
 
         if let data = processFrame(frame: frame, s: s) {
-            return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale)
+            return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, claim: animation.poolClaim)
         } else {
             return nil
         }
@@ -2203,9 +2205,9 @@ private final class WebmRenderer : RenderContainer {
             let previous = frameIndex == startFrame ? nil : frames.last ?? previousFrame
             switch fileSupplyment.readFrame(previous: previous?.data, frame: Int(frameIndex), previousFrame: nil, surface: lottieSurfaceTarget(for: animation)) {
             case let .decoded(data):
-                return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, fromCache: true))
+                return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, fromCache: true, claim: animation.poolClaim))
             case let .decodedSurface(lease):
-                return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, backingScale: animation.backingScale, surface: lease))
+                return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, backingScale: animation.backingScale, surface: lease, claim: animation.poolClaim))
             case .sameAsPrevious, .none:
                 break
             }
@@ -2231,7 +2233,7 @@ private final class WebmRenderer : RenderContainer {
         let unpremultiply = (DeviceGraphicsContextSettings.shared.opaqueBitmapInfo.rawValue & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
         guard let data = isolatedWebmPixels(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply) else { return fail() }
         self.index += 1
-        return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale))
+        return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, claim: animation.poolClaim))
     }
     private func fail() -> RenderFrameResult {
         _ = initializationFailed.swap(true)
@@ -2398,13 +2400,14 @@ private final class LottieRenderer : RenderContainer {
             return RenderedLottieFrame(reusing: reusable, frame: frame)
         }
         if let leasedSurface {
-            return RenderedLottieFrame(key: animation.key, fps: fps, frame: frame, size: animation.size, backingScale: self.animation.backingScale, surface: leasedSurface)
+            return RenderedLottieFrame(key: animation.key, fps: fps, frame: frame, size: animation.size, backingScale: self.animation.backingScale, surface: leasedSurface, claim: animation.poolClaim)
         }
         if data == nil {
             let bridge = self.bridge ?? (fileSupplyment != nil ? restoreBridge() : nil)
             func renderFrame(s: (w: Int, h: Int), bridge: LottieRendererBridge?, frame: Int32) -> Data? {
                 let bytesPerRow = DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
                 let bufferSize = s.h * bytesPerRow
+                self.animation.poolClaim.acquire()
                 guard let bridge, let buffer = LottieFrameBufferPool.shared.take(bufferSize) else {
                     return nil
                 }
@@ -2431,7 +2434,7 @@ private final class LottieRenderer : RenderContainer {
 
 
         if let data = data {
-            return RenderedLottieFrame(key: animation.key, fps: fps, frame: frame, size: animation.size, data: data, backingScale: self.animation.backingScale, fromCache: fromCache)
+            return RenderedLottieFrame(key: animation.key, fps: fps, frame: frame, size: animation.size, data: data, backingScale: self.animation.backingScale, fromCache: fromCache, claim: animation.poolClaim)
         }
 
         return nil
@@ -2475,6 +2478,8 @@ public final class LottieAnimation : ValueEquatable {
     public let soundEffect: LottieSoundEffect?
     public let postbox: Postbox?
     public let runOnQueue: Queue
+    /// Lazy share of the pool's byte limit for the frames of this animation, taken on the first pooled-buffer use.
+    let poolClaim: LottieFrameClaim
     private let _onFinish = Atomic<(()->Void)?>(value: nil)
     public var onFinish:(()->Void)? {
         get {
@@ -2507,6 +2512,8 @@ public final class LottieAnimation : ValueEquatable {
         self.soundEffect = soundEffect
         self.runOnQueue = runOnQueue
         self.type = type
+        let width = Int(key.size.width) * key.backingScale
+        self.poolClaim = LottieFrameClaim(pool: LottieFrameBufferPool.shared, frameBytes: DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: width) * Int(key.size.height) * key.backingScale)
     }
     
     public var size: NSSize {

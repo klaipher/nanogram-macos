@@ -90,13 +90,89 @@ final class GifPlaybackClock {
     }
 }
 
+/// One timer for all the feeders of a queue. A feeder that holds frames back for the look-ahead bound registers the
+/// time it wants to be woken at; the scheduler arms a single timer for the earliest and, when it fires, wakes every
+/// feeder due within `window` of it, so N tiles cost at most one wake-up per `window` and not one per frame per tile.
+/// Every method runs on `queue`.
+final class GifWakeScheduler {
+    static let window: Double = 0.016
+
+    private struct Entry {
+        weak var feeder: GifSampleFeeder?
+        var due: DispatchTime
+    }
+
+    private let queue: DispatchQueue
+    private var entries: [ObjectIdentifier: Entry] = [:]
+    private var timer: DispatchSourceTimer?
+    private var armedDue: DispatchTime?
+    private(set) var wakeCount = 0
+
+    init(queue: DispatchQueue) {
+        self.queue = queue
+    }
+
+    deinit {
+        self.timer?.cancel()
+    }
+
+    func schedule(_ feeder: GifSampleFeeder, at due: DispatchTime) {
+        self.entries[ObjectIdentifier(feeder)] = Entry(feeder: feeder, due: due)
+        if let armed = self.armedDue, armed <= due {
+            return
+        }
+        self.arm(at: due)
+    }
+
+    func cancel(_ feeder: GifSampleFeeder) {
+        self.entries.removeValue(forKey: ObjectIdentifier(feeder))
+    }
+
+    private func arm(at due: DispatchTime) {
+        let timer: DispatchSourceTimer
+        if let existing = self.timer {
+            timer = existing
+        } else {
+            timer = DispatchSource.makeTimerSource(queue: self.queue)
+            timer.setEventHandler { [weak self] in
+                self?.fire()
+            }
+            timer.resume()
+            self.timer = timer
+        }
+        self.armedDue = due
+        timer.schedule(deadline: due, repeating: .never, leeway: .milliseconds(2))
+    }
+
+    private func fire() {
+        self.armedDue = nil
+        self.wakeCount += 1
+        let horizon = DispatchTime.now() + GifWakeScheduler.window
+        var woken: [GifSampleFeeder] = []
+        for (key, entry) in self.entries where entry.due <= horizon {
+            self.entries.removeValue(forKey: key)
+            if let feeder = entry.feeder {
+                woken.append(feeder)
+            }
+        }
+        self.entries = self.entries.filter { $0.value.feeder != nil }
+        for feeder in woken {
+            feeder.wakeFired()
+        }
+        if self.armedDue == nil, let next = self.entries.values.map({ $0.due }).min() {
+            self.arm(at: next)
+        }
+    }
+}
+
 /// Feeds decoded frames to a display layer. Every method runs on `queue`.
 ///
 /// - The layer's ready callback is armed only while decoded frames wait for a layer that is not ready.
 ///   AVFoundation re-invokes the callback at once while the layer stays ready, so a callback that finds nothing to
 ///   enqueue must disarm itself (otherwise every tile spins the shared queue).
 /// - Frames reach the layer only while fewer than `lookaheadCapacity` frames are queued ahead of the timebase and
-///   the next one is at most `lookahead` seconds ahead, which bounds the decoded frames a tile keeps resident.
+///   the next one is at most `lookahead` seconds ahead, which bounds the decoded frames a tile keeps resident. A frame
+///   within `GifWakeScheduler.window` of its time counts as shown, because the shared wake may come that much early.
 final class GifSampleFeeder {
     static let pendingCapacity = 3
     static let lookaheadCapacity = 3
@@ -113,12 +189,14 @@ final class GifSampleFeeder {
     private var queuedPositions: [CMTime] = []
     private var anchored = false
     private(set) var hasEnqueued = false
+    /// Test aid: internal, read through `@testable`.
     private(set) var isArmed = false
-    private var wakeScheduled = false
+    private let scheduler: GifWakeScheduler
 
-    init(sink: GifSampleSink, queue: DispatchQueue, now: @escaping () -> CMTime, isRunning: @escaping () -> Bool, anchor: @escaping (CMTime) -> Void, didEnqueueFirst: @escaping () -> Void, didDrain: @escaping () -> Void = {}) {
+    init(sink: GifSampleSink, queue: DispatchQueue, scheduler: GifWakeScheduler, now: @escaping () -> CMTime, isRunning: @escaping () -> Bool, anchor: @escaping (CMTime) -> Void, didEnqueueFirst: @escaping () -> Void, didDrain: @escaping () -> Void = {}) {
         self.sink = sink
         self.queue = queue
+        self.scheduler = scheduler
         self.now = now
         self.isRunning = isRunning
         self.anchor = anchor
@@ -130,6 +208,7 @@ final class GifSampleFeeder {
         return self.pending.count < GifSampleFeeder.pendingCapacity
     }
 
+    /// Test aid: internal, read through `@testable`.
     var queuedAhead: Int {
         return self.queuedPositions.count
     }
@@ -153,13 +232,14 @@ final class GifSampleFeeder {
             }
             if self.anchored {
                 let current = self.now()
-                self.queuedPositions.removeAll(where: { CMTimeCompare($0, current) <= 0 })
+                let shown = CMTimeAdd(current, CMTime(seconds: GifWakeScheduler.window, preferredTimescale: 1000))
+                self.queuedPositions.removeAll(where: { CMTimeCompare($0, shown) <= 0 })
                 let ahead = CMTimeGetSeconds(CMTimeSubtract(head.position, current))
                 if self.queuedPositions.count >= GifSampleFeeder.lookaheadCapacity, let oldest = self.queuedPositions.first {
-                    waitForLookahead = CMTimeGetSeconds(CMTimeSubtract(oldest, current))
+                    waitForLookahead = CMTimeGetSeconds(CMTimeSubtract(oldest, shown))
                     break
-                } else if ahead > GifSampleFeeder.lookahead {
-                    waitForLookahead = ahead - GifSampleFeeder.lookahead
+                } else if ahead > GifSampleFeeder.lookahead + GifWakeScheduler.window {
+                    waitForLookahead = ahead - GifSampleFeeder.lookahead - GifWakeScheduler.window
                     break
                 }
             }
@@ -178,6 +258,8 @@ final class GifSampleFeeder {
         self.setArmed(false)
         if let wait = waitForLookahead {
             self.scheduleWake(after: wait)
+        } else {
+            self.scheduler.cancel(self)
         }
     }
 
@@ -190,14 +272,11 @@ final class GifSampleFeeder {
     }
 
     func reset() {
+        self.scheduler.cancel(self)
         self.pending.removeAll()
         self.queuedPositions.removeAll()
         self.anchored = false
         self.hasEnqueued = false
-        self.setArmed(false)
-    }
-
-    func stop() {
         self.setArmed(false)
     }
 
@@ -221,17 +300,17 @@ final class GifSampleFeeder {
     }
 
     /// Wake-up for frames held back by the look-ahead bound; a paused timebase wakes through the next `drain()`.
+    /// The wake goes through the shared scheduler. `reset()` and `restart()` cancel it, so a wake that was due for the
+    /// timeline before a re-open can never stand in for the first wait of the new one.
     private func scheduleWake(after seconds: Double) {
-        guard !self.wakeScheduled, self.isRunning() else {
+        guard self.isRunning() else {
+            self.scheduler.cancel(self)
             return
         }
-        self.wakeScheduled = true
-        self.queue.asyncAfter(deadline: .now() + max(seconds, 0.001)) { [weak self] in
-            guard let self else {
-                return
-            }
-            self.wakeScheduled = false
-            self.handleReady()
-        }
+        self.scheduler.schedule(self, at: .now() + max(seconds, 0.001))
+    }
+
+    fileprivate func wakeFired() {
+        self.handleReady()
     }
 }

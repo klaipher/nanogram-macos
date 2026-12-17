@@ -19,17 +19,21 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         XCTAssertTrue(DisplayLinkPowerPolicy.reducesRate(isLowPowerModeEnabled: false, thermalState: .critical))
     }
 
-    func testReducedPlanHalvesOnlyTheMaxCeiling() {
+    func testReducedPlanHalvesUIClocksAndNotContentClocks() {
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 60, reduced: true).preferred, 30)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 120, reduced: true).preferred, 60)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], screenMaximum: 1, reduced: true).preferred, 1)
-        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 60)
-        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 60, reduced: true).preferred, 30)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 30)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30)], screenMaximum: 60, reduced: true).preferred, 15)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(1)], screenMaximum: 60, reduced: true).preferred, 1)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(30), .max], screenMaximum: 120, reduced: true).preferred, 60)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.fps(120)], screenMaximum: 60, reduced: true).preferred, 60)
         XCTAssertEqual(DisplayLinkRatePlan.make(requested: [], screenMaximum: 60, reduced: true).preferred, 30)
         XCTAssertGreaterThanOrEqual(DisplayLinkRatePlan.make(requested: [], screenMaximum: 1, reduced: true).preferred, 1)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [], content: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [], content: [.fps(30)], screenMaximum: 60, reduced: true).preferred, 30)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], content: [.fps(60)], screenMaximum: 120, reduced: true).preferred, 60)
+        XCTAssertEqual(DisplayLinkRatePlan.make(requested: [.max], content: [.fps(24)], screenMaximum: 120, reduced: false).preferred, 120)
     }
 
     /// Fake display link (deterministic frame times): a content clock keeps its rate and frame duration when the
@@ -41,7 +45,7 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         var contentDurations: [CGFloat] = []
         let links = [
             driver.add(framesPerSecond: .max, { maxDurations.append($0) }),
-            driver.add(framesPerSecond: .fps(30), { contentDurations.append($0) })
+            driver.add(framesPerSecond: .fps(30), isContent: true, { contentDurations.append($0) })
         ]
         XCTAssertEqual(source.run(seconds: 1), 60)
         XCTAssertEqual(contentDurations.count, 30)
@@ -60,11 +64,83 @@ final class DisplayLinkScreenAndPowerTests: XCTestCase {
         withExtendedLifetime(links) {}
     }
 
+    /// Fake display link at the screen's 60 Hz with a content clock keeping the display at 60: under reduced power a
+    /// `.max` client and a default `.fps(60)` client (what `ConstantDisplayLinkAnimator` asks for) tick at half the
+    /// rate, with the half-rate frame duration (time-based animations keep their real-time speed); the content clock
+    /// at 60 is untouched.
+    func testReducedPowerHalvesMaxAndDefaultClientsOnAFullRateDisplay() {
+        let source = FakeDisplayLinkSource(maximumFramesPerSecond: 60)
+        let driver = makeDriver([source])
+        var maxDurations: [CGFloat] = []
+        var defaultDurations: [CGFloat] = []
+        var contentDurations: [CGFloat] = []
+        let links = [
+            driver.add(framesPerSecond: .max, { maxDurations.append($0) }),
+            driver.add({ defaultDurations.append($0) }),
+            driver.add(framesPerSecond: .fps(60), isContent: true, { contentDurations.append($0) })
+        ]
+        XCTAssertEqual(source.run(seconds: 1), 60)
+        XCTAssertEqual(maxDurations.count, 60)
+        XCTAssertEqual(defaultDurations.count, 60)
+        driver.isRateReduced = true
+        XCTAssertEqual(source.plan?.preferred, 60)
+        maxDurations.removeAll()
+        defaultDurations.removeAll()
+        contentDurations.removeAll()
+        XCTAssertEqual(source.run(seconds: 2), 120)
+        XCTAssertEqual(Double(maxDurations.count), 60, accuracy: 2)
+        XCTAssertEqual(Double(defaultDurations.count), 60, accuracy: 2)
+        XCTAssertEqual(contentDurations.count, 120)
+        XCTAssertEqual(Double(maxDurations[10]), 1.0 / 30.0, accuracy: 1e-6)
+        XCTAssertEqual(Double(defaultDurations[10]), 1.0 / 30.0, accuracy: 1e-6)
+        XCTAssertEqual(Double(contentDurations[10]), 1.0 / 60.0, accuracy: 1e-6)
+        driver.isRateReduced = false
+        maxDurations.removeAll()
+        XCTAssertEqual(source.run(seconds: 1), 60)
+        XCTAssertEqual(maxDurations.count, 60)
+        withExtendedLifetime(links) {}
+    }
+
+    /// The real `ConstantDisplayLinkAnimator` on the real shared driver (timer-driven source): the default animator is a
+    /// UI clock and halves under reduced power, an `isContent` animator keeps its rate.
+    func testConstantDisplayLinkAnimatorHalvesUnderReducedPowerUnlessContent() {
+        let driver = SharedDisplayLinkDriver.shared
+        driver.useTimerSource(true)
+        defer {
+            driver.isRateReduced = false
+            driver.useTimerSource(false)
+        }
+        var uiTicks = 0
+        var contentTicks = 0
+        let ui = ConstantDisplayLinkAnimator(update: { uiTicks += 1 })
+        let content = ConstantDisplayLinkAnimator(update: { contentTicks += 1 }, fps: 60, isContent: true)
+        ui.isPaused = false
+        content.isPaused = false
+        func count(_ seconds: Double) -> (Int, Int) {
+            uiTicks = 0
+            contentTicks = 0
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            return (uiTicks, contentTicks)
+        }
+        let normal = count(1)
+        XCTAssertEqual(Double(normal.0), 60, accuracy: 12)
+        XCTAssertEqual(Double(normal.1), 60, accuracy: 12)
+        driver.isRateReduced = true
+        let reduced = count(1)
+        XCTAssertEqual(Double(reduced.0), 30, accuracy: 8)
+        XCTAssertEqual(Double(reduced.1), 60, accuracy: 12)
+        ui.isPaused = true
+        content.isPaused = true
+    }
+
     func testContentClockAtItsOwnRateIsNotSlowedUnderReduction() {
         let source = FakeDisplayLinkSource(maximumFramesPerSecond: 60)
         let driver = makeDriver([source])
         var content: [CGFloat] = []
-        let link = driver.add(framesPerSecond: .fps(30), { content.append($0) })
+        let link = driver.add(framesPerSecond: .fps(30), isContent: true, { content.append($0) })
         driver.isRateReduced = true
         XCTAssertEqual(source.plan?.preferred, 30)
         XCTAssertEqual(source.run(seconds: 2), 60)
@@ -365,5 +441,39 @@ final class RenderingVisibilityTests: XCTestCase {
         spin(0.2)
         XCTAssertEqual(calls, 1)
         withExtendedLifetime(monitor) {}
+    }
+}
+
+final class DisplayLinkHostingTargetTests: XCTestCase {
+    /// Real window and real layer tree: the top layer of a window is not a view's layer (no delegate), yet a sublayer deep
+    /// inside a view's layer tree must resolve to that window's screen, and a layer outside any window must not.
+    func testDeepSublayerResolvesTheHostingWindowScreen() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let frame = NSRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40, width: 200, height: 120)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        content.wantsLayer = true
+        window.contentView = content
+        let inner = NSView(frame: NSRect(x: 10, y: 10, width: 100, height: 80))
+        inner.wantsLayer = true
+        content.addSubview(inner)
+        let middle = CALayer()
+        let leaf = CALayer()
+        inner.layer?.addSublayer(middle)
+        middle.addSublayer(leaf)
+        defer {
+            window.close()
+        }
+        let expected = try XCTUnwrap(window.screen)
+        let target = try XCTUnwrap(DisplayLinkTarget.hosting(leaf))
+        XCTAssertEqual(target.id, expected.displayLinkDisplayID)
+        XCTAssertEqual(DisplayLinkTarget.hosting(inner.layer)?.id, expected.displayLinkDisplayID)
+        XCTAssertNil(DisplayLinkTarget.hosting(CALayer()))
+        let detached = NSView(frame: .zero)
+        detached.wantsLayer = true
+        let loose = CALayer()
+        detached.layer?.addSublayer(loose)
+        XCTAssertNil(DisplayLinkTarget.hosting(loose))
     }
 }

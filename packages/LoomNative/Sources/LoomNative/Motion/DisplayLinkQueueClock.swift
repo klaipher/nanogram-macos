@@ -86,7 +86,7 @@ public final class DisplayLinkQueueClock {
         os_unfair_lock_unlock(&self.lock)
         if wantsRunning {
             if current == nil {
-                let link = self.driver().add(framesPerSecond: self.framesPerSecond, target: self.target, { [weak self] _ in
+                let link = self.driver().add(framesPerSecond: self.framesPerSecond, isContent: true, target: self.target, { [weak self] _ in
                     self?.fire()
                 })
                 os_unfair_lock_lock(&self.lock)

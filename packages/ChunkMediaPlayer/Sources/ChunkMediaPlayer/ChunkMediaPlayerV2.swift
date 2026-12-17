@@ -479,7 +479,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         self.updateDisplayLink = nil
         let useDisplayLink = ChunkMediaPlayerV2.usesDisplayLink(interval: interval) && Thread.isMainThread
         if useDisplayLink {
-            self.updateDisplayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(60), { [weak self] _ in
+            self.updateDisplayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(60), isContent: true, { [weak self] _ in
                 self?.updateInternalState()
             })
         }
