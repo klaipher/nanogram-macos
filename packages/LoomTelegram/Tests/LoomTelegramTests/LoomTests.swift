@@ -1,6 +1,7 @@
 import CoreGraphics
 import LoomTools
 import XCTest
+import LoomTelegramTestLocale
 @testable import LoomCompiler
 @testable import LoomCore
 import LoomUI
@@ -450,6 +451,9 @@ final class BundledScreensTests: XCTestCase {
     }
 
     func testBundledScreenFixtures() throws {
+        // Fixtures state "1,234": the process must run in en_US even on a machine with a region override (see LoomTelegramTestLocale).
+        LoomTelegramTestLocalePinned()
+        XCTAssertEqual(NumberFormatter.localizedString(from: 1234, number: .decimal), "1,234")
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
         let tools = LoomDeveloperTools(root: root)

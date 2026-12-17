@@ -30,10 +30,12 @@ let package = Package(
             name: "LoomScreensPlugin",
             capability: .buildTool(),
             dependencies: ["loom-screens"]),
+        .target(name: "LoomTelegramTestLocale", path: "Tests/LoomTelegramTestLocale"),
         .testTarget(
             name: "LoomTelegramTests",
             dependencies: [
                 "LoomTelegram",
+                "LoomTelegramTestLocale",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
