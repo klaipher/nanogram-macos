@@ -4,7 +4,12 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- tgcalls 80c69b2 updates the fork record of the livestream cleanup. No executable change in that pin.
+- Core c1eea2321 to 466287514, shared adb8ef4. Postbox keeps its lock on the shared WAL index, avoids unchanged
+  state writes and checkpoints at 6,000 frames. Cloud deletions and whole-chat clears survive late history replies.
+  Uploads share an adaptive in-flight budget. Feed reporting checks the News switch after peer lookup. The iOS
+  picker’s early export threshold is specific to iOS. No new app configuration key or encryption format in this delta.
+
+- tgcalls 80c69b2 (8f103dec) updates the fork record of the livestream cleanup. No executable change in that pin.
 
 - Lottie (89c00cd7) checks the frame size without overflowing and only writes to a leased surface after a successful lock.
   The existing buffer fallback handles a refused lock. Pixel tests now use Core Graphics or bounded Data slices.
