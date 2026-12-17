@@ -11,6 +11,8 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- SceneEffects skips confetti for a window with no content host and checks that the shared null action is
+  Sendable. Keep the diamond layer identical to the submodule, as tested by DiamondEngineSubmoduleSourceTests.
 - Display targeting passes a display ID when resolving a view on the main actor. Lottie frame advance uses
   widened arithmetic, covered by testFrameAdvanceDoesNotOverflowNearEnd. Core 5bd5d0c17 carries synchronized
   state for GIF decoding and upload throttling. Recheck macOS deprecations when updating Apple SDKs.

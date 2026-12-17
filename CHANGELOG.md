@@ -4,8 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Review of the macOS 26 build. Pass display identifiers across the main actor, clamp frame arithmetic and decoder
-  conversions and keep the two dynamic range checks independent. Only the 20 additional macOS 26 deprecations
+- The diamond layer keeps the exact upstream HDR implementation checked by WalletUI. Confetti skips a window
+  without a content view. The stateless action object has compiler-checked Sendable conformance.
+- Review of the macOS 26 build (a34b319b). Pass display identifiers across the main actor and clamp frame
+  arithmetic and decoder conversions. Only the 20 additional macOS 26 deprecations
   on upstream lines enter the baseline. Core 5bd5d0c17 (5156f20e) isolates the GIF decoder flag with its lock.
 - Video readiness and animation scheduling (80eea7e5). GIF frames go through AVSampleBufferVideoRenderer on the serial
   feeder queue. Each readiness callback belongs to its own request so a stale callback cannot cancel a newer one.

@@ -694,9 +694,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         if #available(macOS 26.0, *) {
             self.contentsHeadroom = highDynamicRange ? 2.2 : 1.0
             self.preferredDynamicRange = highDynamicRange ? .high : .standard
-            return
-        }
-        if #available(macOS 14.0, *) {
+        } else if #available(macOS 14.0, *) {
             self.wantsExtendedDynamicRangeContent = highDynamicRange
         }
     }

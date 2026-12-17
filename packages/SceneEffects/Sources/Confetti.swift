@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramTheme
 
 public func PlayConfetti(for window: Window, playEffect: Bool = false, stars: Bool = false) {
-    let contentView = window.contentView!
+    guard let contentView = window.contentView else { return }
     
     contentView.addSubview(ConfettiView(frame: contentView.bounds, stars: stars))
     
@@ -21,7 +21,7 @@ private struct Vector2 {
     public var y: Float
 }
 
-private final class NullActionClass: NSObject, CAAction {
+private final class NullActionClass: NSObject, CAAction, Sendable {
     @objc public func run(forKey event: String, object anObject: Any, arguments dict: [AnyHashable : Any]?) {
     }
 }
