@@ -11,6 +11,9 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- GIF playback schedules the earliest pending tile across callbacks and loops by elapsed duration. WebP bypasses
+  fixed-rate frame selection. Scaled video scratch has both a two-buffer limit and a 16 MiB limit. Keep
+  GifLoopTimelineTests, LottiePlaybackTimelineTests and MediaDecodeScratchPoolTests with their players.
 - LottieFrameBufferPool keeps each buffer with its allocating pool and releases excess frames by size group when a
   reservation ends. Recheck FrameBufferOwnershipTests when merging changes to playback and frame storage.
 - Star reactions and summary accessory sparkles use LoomNative’s SparkleFieldLayer in place of two more emitters.

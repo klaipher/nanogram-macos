@@ -4,7 +4,12 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Lottie pooled frame data returns to its originating pool. FrameBufferOwnershipTests exercise concurrent claims,
+- GIF scheduling now arms the next waiting tile before waking the current batch. Loop duration is measured from the
+  first presentation timestamp, including when it is negative. WebP uses the per-frame delay already scheduled by
+  the player. MediaDecodeScratchPool retains up to 16 MiB across two reusable buffers and releases larger frames.
+  Tests cover overlapping deadlines, nonzero timestamps, mixed frame durations and large-to-small conversions.
+
+- Lottie pooled frame data (6bfc900c) returns to its originating pool. FrameBufferOwnershipTests exercise concurrent claims,
   release after wrapping in Data, and trimming 4,096 same-size frames. NSLock protects the pool, and dropping
   a reservation evicts whole groups by size under the lock and frees the buffers after unlocking.
 

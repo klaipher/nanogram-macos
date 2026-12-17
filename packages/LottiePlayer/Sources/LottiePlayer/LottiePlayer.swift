@@ -795,6 +795,9 @@ final class RendererState  {
         guard !self.frames.isEmpty else {
             return nil
         }
+        if self.animation.type == .webp {
+            return self.takeFirst()
+        }
         var skipped = 0
         switch line.evaluate(now: now, headAdvance: self.headAdvance, canSkip: canSkip) {
         case .hold:

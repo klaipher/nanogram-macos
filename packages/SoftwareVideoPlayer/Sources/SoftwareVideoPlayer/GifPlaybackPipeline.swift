@@ -5,6 +5,7 @@ import TelegramMediaPlayer
 
 struct GifLoopTimeline {
     private(set) var offset: CMTime = .zero
+    private var loopStart: CMTime?
     private var loopEnd: CMTime = .zero
     private(set) var loopsCompleted = 0
     let fallbackDuration: CMTime
@@ -17,17 +18,19 @@ struct GifLoopTimeline {
     mutating func note(pts: CMTime, duration: CMTime) -> CMTime {
         let length = duration.isNumeric && CMTimeCompare(duration, .zero) > 0 ? duration : fallbackDuration
         let end = CMTimeAdd(pts, length)
-        if CMTimeCompare(end, loopEnd) > 0 {
+        if loopStart == nil || CMTimeCompare(end, loopEnd) > 0 {
             loopEnd = end
         }
+        loopStart = loopStart.map { CMTimeMinimum($0, pts) } ?? pts
         return CMTimeAdd(pts, offset)
     }
 
     mutating func completeLoop() -> Bool {
-        guard CMTimeCompare(loopEnd, .zero) > 0 else {
+        guard let start = loopStart, CMTimeCompare(loopEnd, start) > 0 else {
             return false
         }
-        offset = CMTimeAdd(offset, loopEnd)
+        offset = CMTimeAdd(offset, CMTimeSubtract(loopEnd, start))
+        loopStart = nil
         loopEnd = .zero
         loopsCompleted += 1
         return true
@@ -35,6 +38,7 @@ struct GifLoopTimeline {
 
     mutating func reset() {
         offset = .zero
+        loopStart = nil
         loopEnd = .zero
         loopsCompleted = 0
     }
@@ -105,7 +109,7 @@ final class GifWakeScheduler {
     private let queue: DispatchQueue
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var timer: DispatchSourceTimer?
-    private var armedDue: DispatchTime?
+    private(set) var armedDue: DispatchTime?
     private(set) var wakeCount = 0
 
     init(queue: DispatchQueue) {
@@ -144,10 +148,10 @@ final class GifWakeScheduler {
         timer.schedule(deadline: due, repeating: .never, leeway: .milliseconds(2))
     }
 
-    private func fire() {
+    func fire(at now: DispatchTime = .now()) {
         self.armedDue = nil
         self.wakeCount += 1
-        let horizon = DispatchTime.now() + GifWakeScheduler.window
+        let horizon = now + GifWakeScheduler.window
         var woken: [GifSampleFeeder] = []
         for (key, entry) in self.entries where entry.due <= horizon {
             self.entries.removeValue(forKey: key)
@@ -156,11 +160,11 @@ final class GifWakeScheduler {
             }
         }
         self.entries = self.entries.filter { $0.value.feeder != nil }
+        if let next = self.entries.values.lazy.map({ $0.due }).min() {
+            self.arm(at: next)
+        }
         for feeder in woken {
             feeder.wakeFired()
-        }
-        if self.armedDue == nil, let next = self.entries.values.map({ $0.due }).min() {
-            self.arm(at: next)
         }
     }
 }

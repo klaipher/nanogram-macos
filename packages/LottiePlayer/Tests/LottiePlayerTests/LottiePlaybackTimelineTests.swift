@@ -132,6 +132,17 @@ final class LottiePlaybackTimelineTests: XCTestCase {
         return player
     }
 
+    func testVariableWebPFrameDelaysDoNotUseTheFirstFrameAsAFixedRate() {
+        let key = LottieAnimationEntryKey(key: .bundle("animated"), size: CGSize(width: 8, height: 8), backingScale: 1)
+        let animation = LottieAnimation(compressed: Data(), key: key, type: .webp, cachePurpose: .none)
+        let state = RendererState(cancelled: false, animation: animation, container: nil, frames: [], cachedFrames: [:], currentFrame: 0, startFrame: 0, endFrame: 3)
+        state.withUpdatedFrames([SimulatedFrame(frame: 0, duration: 0.2), SimulatedFrame(frame: 1, duration: 0.05), SimulatedFrame(frame: 2, duration: 0.05)])
+        var timeline = LottiePlaybackTimeline(frameDuration: 0.2)
+        for (index, time) in [0.0, 0.2, 0.25].enumerated() {
+            XCTAssertEqual(state.takeDue(timeline: &timeline, now: time, canSkip: false, step: 1)?.frame, Int32(clamping: index))
+        }
+    }
+
     func testAverageSpeedIsExactOnEveryClockForEveryContentRate() {
         for contentFps in [24, 30, 60] {
             for hz in [30.0, 48.0, 50.0, 60.0, 120.0] {

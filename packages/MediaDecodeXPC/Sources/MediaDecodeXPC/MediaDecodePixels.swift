@@ -14,6 +14,7 @@ final class MediaDecodeScratchPool {
 
     private let lock = NSLock()
     private let capacity: Int
+    private let byteLimit = 16 * 1024 * 1024
     private let idleTrimAfter: TimeInterval
     private var buffers: [Data] = []
     private var lastUse: CFAbsoluteTime = 0
@@ -56,13 +57,18 @@ final class MediaDecodeScratchPool {
     /// At most one idle timer is pending, however many buffers come back: it re-arms itself for the remaining idle
     /// time when the pool was used meanwhile, and trims when it was not.
     func give(_ buffer: Data) {
-        guard capacity > 0 else { return }
+        guard capacity > 0, buffer.count <= byteLimit else { return }
         lock.lock()
         lastUse = CFAbsoluteTimeGetCurrent()
-        buffers.append(buffer)
-        if buffers.count > capacity {
-            buffers.removeFirst(buffers.count - capacity)
+        var remaining = byteLimit - buffer.count
+        var keep = 0
+        for item in buffers.reversed() {
+            guard item.count <= remaining, keep < capacity - 1 else { break }
+            remaining -= item.count
+            keep += 1
         }
+        if keep < buffers.count { buffers.removeFirst(buffers.count - keep) }
+        buffers.append(buffer)
         let needsTimer = !trimScheduled
         trimScheduled = true
         lock.unlock()

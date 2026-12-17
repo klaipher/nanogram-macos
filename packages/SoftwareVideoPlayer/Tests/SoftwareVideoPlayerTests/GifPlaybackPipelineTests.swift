@@ -132,6 +132,40 @@ final class GifLoopTimelineTests: XCTestCase {
         XCTAssertEqual(CMTimeCompare(timeline.offset, CMTime(value: 2, timescale: 10)), 0)
     }
 
+    func testLoopUsesDurationRegardlessOfFirstTimestamp() {
+        for start: Int64 in [-12, -2, 0, 5] {
+            var timeline = GifLoopTimeline()
+            let duration = CMTime(value: 1, timescale: 25)
+            for loop: Int64 in 0 ..< 3 {
+                for index: Int64 in 0 ..< 2 {
+                    let placed = timeline.note(pts: CMTime(value: start + index, timescale: 25), duration: duration)
+                    XCTAssertEqual(CMTimeCompare(placed, CMTime(value: start + index + loop * 2, timescale: 25)), 0)
+                }
+                XCTAssertTrue(timeline.completeLoop())
+            }
+        }
+    }
+
+    func testReschedulingAFeederPreservesEarlierDeadlineOfAnotherTile() {
+        testQueue.sync {
+            let scheduler = GifWakeScheduler(queue: testQueue)
+            let start = DispatchTime.now() + 100
+            weak var again: GifSampleFeeder?
+            let first = makeFeeder(sink: FakeSink(), scheduler: scheduler, didDrain: {
+                if let again { scheduler.schedule(again, at: start + 0.5) }
+            })
+            again = first
+            let second = makeFeeder(sink: FakeSink(), scheduler: scheduler)
+            let deadline = start + 0.08
+            scheduler.schedule(first, at: start)
+            scheduler.schedule(second, at: deadline)
+            withExtendedLifetime((first, second)) {
+                scheduler.fire(at: start)
+                XCTAssertEqual(scheduler.armedDue, deadline)
+            }
+        }
+    }
+
     func testEmptyLoopIsRejected() {
         var timeline = GifLoopTimeline()
         XCTAssertFalse(timeline.completeLoop())

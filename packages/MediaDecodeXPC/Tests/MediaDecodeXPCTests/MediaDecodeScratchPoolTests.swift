@@ -40,6 +40,20 @@ final class MediaDecodeScratchPoolTests: XCTestCase {
         XCTAssertLessThanOrEqual(pool.count, 1)
     }
 
+    func testLargeScratchCannotStayResidentWhileSmallFramesArePlaying() {
+        let pool = MediaDecodeScratchPool(capacity: 2)
+        let frame = 1920 * 1080 * 4
+        pool.give(Data(count: 4096 * 4096 * 4))
+        for _ in 0 ..< 4 {
+            pool.give(pool.take(count: frame))
+        }
+        XCTAssertEqual(pool.residentBytes, frame)
+        pool.give(Data(count: frame))
+        XCTAssertEqual(pool.residentBytes, 2 * frame)
+        pool.give(Data(count: 1280 * 1920 * 4))
+        XCTAssertLessThanOrEqual(pool.residentBytes, 16 * 1024 * 1024)
+    }
+
     func testTrimReleasesEverything() {
         let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 60)
         pool.give(Data(count: 1024))
