@@ -4,7 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- The diamond layer keeps the exact upstream HDR implementation checked by WalletUI. Confetti skips a window
+- GIF tiles. A feeder woken just before its next sample was due could rearm the shared wake timer a millisecond
+  later. Enforce the existing 16 ms coalescing window across callbacks while keeping pending deadlines in order.
+  Five focused runs of 30 simultaneous tiles completed with 39.8–51.9 wakes/s and every frame delivered.
+
+- The diamond layer (727b6261) keeps the exact upstream HDR implementation checked by WalletUI. Confetti skips a window
   without a content view. The stateless action object has compiler-checked Sendable conformance.
 - Review of the macOS 26 build (a34b319b). Pass display identifiers across the main actor and clamp frame
   arithmetic and decoder conversions. Only the 20 additional macOS 26 deprecations

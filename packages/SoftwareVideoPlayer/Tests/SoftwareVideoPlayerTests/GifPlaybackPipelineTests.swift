@@ -146,6 +146,23 @@ final class GifLoopTimelineTests: XCTestCase {
         }
     }
 
+    func testEarlyWakeDoesNotRearmTheTimerInsideTheSameWindow() {
+        testQueue.sync {
+            let scheduler = GifWakeScheduler(queue: testQueue)
+            let start = DispatchTime.now() + 100
+            weak var again: GifSampleFeeder?
+            let feeder = makeFeeder(sink: FakeSink(), scheduler: scheduler, didDrain: {
+                if let again { scheduler.schedule(again, at: start + 0.001) }
+            })
+            again = feeder
+            scheduler.schedule(feeder, at: start)
+            withExtendedLifetime(feeder) {
+                scheduler.fire(at: start)
+                XCTAssertEqual(scheduler.armedDue, start + GifWakeScheduler.window)
+            }
+        }
+    }
+
     func testReschedulingAFeederPreservesEarlierDeadlineOfAnotherTile() {
         testQueue.sync {
             let scheduler = GifWakeScheduler(queue: testQueue)

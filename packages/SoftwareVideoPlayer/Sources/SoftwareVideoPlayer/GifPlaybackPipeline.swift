@@ -111,6 +111,7 @@ final class GifWakeScheduler: @unchecked Sendable {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var timer: DispatchSourceTimer?
     private(set) var armedDue: DispatchTime?
+    private var nextWindow: DispatchTime?
     private(set) var wakeCount = 0
 
     init(queue: DispatchQueue) {
@@ -133,7 +134,9 @@ final class GifWakeScheduler: @unchecked Sendable {
         self.entries.removeValue(forKey: ObjectIdentifier(feeder))
     }
 
-    private func arm(at due: DispatchTime) {
+    private func arm(at requested: DispatchTime) {
+        let due = max(requested, self.nextWindow ?? requested)
+        guard due != self.armedDue else { return }
         let timer: DispatchSourceTimer
         if let existing = self.timer {
             timer = existing
@@ -153,6 +156,7 @@ final class GifWakeScheduler: @unchecked Sendable {
         self.armedDue = nil
         self.wakeCount += 1
         let horizon = now + GifWakeScheduler.window
+        self.nextWindow = horizon
         var woken: [GifSampleFeeder] = []
         for (key, entry) in self.entries where entry.due <= horizon {
             self.entries.removeValue(forKey: key)
