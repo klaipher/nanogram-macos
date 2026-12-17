@@ -595,7 +595,8 @@ open class Window: NSWindow {
     }
 
     static func keyBelongsToInputMethod(_ event: NSEvent, firstResponder: NSResponder?) -> Bool {
-        guard event.type == .keyDown, !event.modifierFlags.contains(.command) else {
+        // Escape and Command, Control or Option combinations stay with the window handlers (upstream 13.5, WindowEventRoutingTests).
+        guard event.type == .keyDown, event.keyCode != KeyboardKey.Escape.rawValue, event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else {
             return false
         }
         guard let client = firstResponder as? NSTextInputClient else {

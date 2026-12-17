@@ -33,7 +33,7 @@ final class CallSandboxedVideoOptionTests: XCTestCase {
         let option = CallSystemDebugOptions.sandboxedVideo
         XCTAssertEqual(option.id, self.optionId)
         XCTAssertEqual(option.title, "Sandboxed call video")
-        XCTAssertEqual(option.section, CallVideoDebugOptions.section)
+        XCTAssertEqual(option.section, CallSystemDebugOptions.userFacingSection)
         XCTAssertTrue(option.isUserFacing)
         XCTAssertEqual(option.kind, .toggle(defaultValue: true))
         XCTAssertEqual(option.defaultsKey, self.callClientKey)
@@ -43,10 +43,10 @@ final class CallSandboxedVideoOptionTests: XCTestCase {
         XCTAssertTrue(option.userFootnote?.contains("Applies to the next call.") ?? false)
     }
 
-    func testIsListedOnTheFeaturesScreenUnderStreamsAndCalls() throws {
+    func testIsListedOnTheFeaturesScreenUnderCalls() throws {
         let defaults = try self.makeDefaults()
         let settings = self.makeSettings(defaults)
-        let section = settings.sections(userFacing: true).first(where: { $0.title == CallVideoDebugOptions.section })
+        let section = settings.sections(userFacing: true).first(where: { $0.title == CallSystemDebugOptions.userFacingSection })
         XCTAssertTrue(section?.options.contains(where: { $0.id == self.optionId }) ?? false)
         XCTAssertFalse(settings.sections(userFacing: false).contains(where: { $0.options.contains(where: { $0.id == self.optionId }) }))
     }

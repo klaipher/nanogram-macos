@@ -1,7 +1,7 @@
 import XCTest
 import CoreAudio
 import InAppSettings
-@testable import TelegramMediaUtils
+@testable import TelegramCallsCore
 
 final class MicrophonePolicyTests: XCTestCase {
     private let builtIn = CaptureDeviceCandidate(uniqueID: "BuiltInMicrophoneDevice", isAvailable: true, transport: .builtIn)

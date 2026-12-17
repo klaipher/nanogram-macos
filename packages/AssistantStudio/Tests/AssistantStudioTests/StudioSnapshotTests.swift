@@ -12,7 +12,7 @@ final class StudioSnapshotTests: XCTestCase {
         XCTAssertEqual(StudioSnapshot.decode((Data([1, 2, 3]) + bytes).dropFirst(3)), files)
         XCTAssertEqual(StudioSnapshot.decode(try encoder.encode([String: Data]())), [:])
         XCTAssertNil(StudioSnapshot.decode(try encoder.encode(["../plugin.json": data])))
-        XCTAssertNil(StudioSnapshot.decode(try encoder.encode(["plugin.json": Data(count: (64 << 10) + 1)])))
+        XCTAssertNil(StudioSnapshot.decode(try encoder.encode(["plugin.json": Data(count: DraftStore.maxFileBytes + 1)])))
     }
 
     func testTruncatedAndMutatedSnapshotsAreBounded() throws {

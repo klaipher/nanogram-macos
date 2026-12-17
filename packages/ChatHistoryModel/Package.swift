@@ -26,6 +26,7 @@ let package = Package(
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
         .package(name: "Translate", path: "../Translate"),
         .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
+        .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
     ],
     targets: [
         .target(
@@ -58,6 +59,7 @@ let package = Package(
                 .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils"),
             ],
             path: "Tests/ChatHistoryModelTests"),
     ]

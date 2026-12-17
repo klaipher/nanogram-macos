@@ -153,7 +153,8 @@ final class WalletTransactionsTabSubmoduleCompatibilityTests: WalletUITestCase {
         ] {
             XCTAssertTrue(controller.contains(collapsed(snippet)), snippet)
         }
-        XCTAssertEqual(occurrences(of: "self?.showTransactions()", in: controller), 2)
+        // Two returns to the list from the send and receive flows, one from the staking sheet (13.5).
+        XCTAssertEqual(occurrences(of: "self?.showTransactions()", in: controller), 3)
 
         let behavior = try collapsedSource("packages/WalletUI/Sources/WalletUI/WalletUIBehavior.swift")
         XCTAssertTrue(behavior.contains("return transactions.filter { $0.isVisibleInWalletHistory && $0.kind != .deployContract }"))

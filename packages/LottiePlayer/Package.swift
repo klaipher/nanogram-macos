@@ -28,6 +28,6 @@ let package = Package(
                 .product(name: "NanogramRuntime", package: "NanogramRuntime"),
             ],
             path: "Sources/LottiePlayer"),
-        .testTarget(name: "LottiePlayerTests", dependencies: ["LottiePlayer"], path: "Tests/LottiePlayerTests"),
+        .testTarget(name: "LottiePlayerTests", dependencies: ["LottiePlayer", .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil)], path: "Tests/LottiePlayerTests"),
     ]
 )

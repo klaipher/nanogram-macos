@@ -31,7 +31,9 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
 
     private func senderRouteViolations(_ current: String) throws -> [String] {
         let header = try section(current, from: "private func senderOptionsHeaderImageSize(", to: "public func takeSenderOptions(")
-        let options = try section(current, from: "public func takeSenderOptions(", to: "fileprivate let minDiameter:")
+        let start = try XCTUnwrap(current.range(of: "public func takeSenderOptions("), "public func takeSenderOptions(")
+        // takeSenderOptions is the last function of ThumbUtils.swift since 13.5 (the activity dots moved out), so the section runs to the end of the file.
+        let options = String(current[start.lowerBound...])
         return violations(header, requiring: [
             "remoteImageSourceCreateWithURL(url as CFURL, nil)", "remoteImageSourceGetCount(source) == 1",
             "remoteImageSourceGetType(source)", "width > 0, height > 0", "orientation >= 1 && orientation <= 8"

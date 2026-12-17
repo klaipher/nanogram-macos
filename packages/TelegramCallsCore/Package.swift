@@ -46,6 +46,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "SystemPermissions", path: "../SystemPermissions"),
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
@@ -75,6 +76,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "rnoise", package: "rnoise"),
+                .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Tests/TelegramCallsCoreTests",
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],

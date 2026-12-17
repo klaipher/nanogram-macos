@@ -36,6 +36,18 @@ let package = Package(
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
+        .package(name: "ColorPalette", path: "../ColorPalette"),
+        .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "KeyboardKey", path: "../KeyboardKey"),
+        .package(name: "Strings", path: "../Strings"),
+        .package(name: "Colors", path: "../Colors"),
+        .package(name: "ColorEquality", path: "../ColorEquality"),
+        .package(name: "IdentifiedEquatable", path: "../IdentifiedEquatable"),
+        .package(name: "ObjcUtils", path: "../ObjcUtils"),
+        .package(name: "CaptureExclusion", path: "../CaptureExclusion"),
+        .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
     ],
     targets: [
         .target(
@@ -74,6 +86,21 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
             ]),
-        .testTarget(name: "AppLabsTests", dependencies: ["AppLabs"]),
+        .testTarget(name: "AppLabsTests", dependencies: [
+            "AppLabs",
+            // The Xcode test graph links only the declared products; ChatUI and the labs reach these through hooks and objects.
+            .product(name: "LoomAppKit", package: "LoomAppKit"),
+            .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
+            .product(name: "ColorPalette", package: "ColorPalette"),
+            .product(name: "ImageDecodeXPC", package: "ImageDecodeXPC"),
+            .product(name: "KeyboardKey", package: "KeyboardKey"),
+            .product(name: "Strings", package: "Strings"),
+            .product(name: "Colors", package: "Colors"),
+            .product(name: "ColorEquality", package: "ColorEquality"),
+            .product(name: "IdentifiedEquatable", package: "IdentifiedEquatable"),
+            .product(name: "ObjcUtils", package: "ObjcUtils"),
+            .product(name: "CaptureExclusion", package: "CaptureExclusion"),
+            .product(name: "rnoise", package: "rnoise"),
+        ]),
     ]
 )

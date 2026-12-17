@@ -15,7 +15,7 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         import document_phase_one_sources as sources
         subprocess.run(['git', 'rev-parse', '--git-dir'], check=True, capture_output=True)
         if any(subprocess.run(['git', 'cat-file', '-e', revision + '^{commit}'], capture_output=True).returncode != 0 for revision in (sources.BETA_REVISION, sources.DEFERRED_REVISION)):
-            sources.revision_source = lambda root, revision, relative: (Path(root) / relative).read_bytes() if (Path(root) / relative).exists() else None
+            sources.revision_source = lambda root, revision, relative: (Path(root) / sources.MOVED_SERVICE_ROUTES.get(relative, relative)).read_bytes() if (Path(root) / sources.MOVED_SERVICE_ROUTES.get(relative, relative)).exists() else None
         for path in json.loads(sys.argv[1]):
             url = Path(path)
             sources.verify_beta_route(Path.cwd(), path, url.read_bytes() if url.exists() else None)
@@ -128,9 +128,9 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
         ])
         try assertCalls("packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift", ["remoteImageSourceCreateWithData("])
         try assertCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift", ["StoriesHooks.shared.pasteboardAttributedText(pasteboard)"])
-        try assertCalls("Telegram-Mac/packages-integration/hooks/StoriesHooksInstall.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/StoriesHooksInstall.swift", ["hooks.pasteboardAttributedText = InputPasteboardParser.attributedText"])
         try assertCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift", ["PreviewSenderChatHooks.shared.pasteboardAttributedText(pasteboard)"])
-        try assertCalls("Telegram-Mac/packages-integration/hooks/PreviewSenderUIHooksInstall.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/PreviewSenderUIHooksInstall.swift", ["hooks.pasteboardAttributedText = InputPasteboardParser.attributedText"])
         try assertNoCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift", ["NSAttributedString(data:"])
         try assertNoCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift", ["NSAttributedString(data:"])
     }
@@ -212,13 +212,13 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
     func testSVGWallpaperAndFaviconImportsUseDocumentService() throws {
         try assertDeferredRoutes([
             "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift",
-            "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift",
+            "packages/WallpaperMedia/Sources/WallpaperMedia/WallpaperCache.swift",
             "packages/WallpaperUI/Sources/WallpaperUI/WallpaperPreviewController.swift",
             "packages/WebAppUI/Package.swift",
             "packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift"
         ])
-        try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["NSImage(isolatedData:", "MediaRenderHooks.shared.wallpaperSVGMetadata("])
-        try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/WallpaperCache.swift", ["isolatedSVGSlotsData(", "svgSlotsDataFromSVG("])
+        try assertCalls("packages/WallpaperMedia/Sources/WallpaperMedia/WallpaperCache.swift", ["NSImage(isolatedData:", "WallpaperMediaHooks.shared.wallpaperSVGMetadata("])
+        try assertNoCalls("packages/WallpaperMedia/Sources/WallpaperMedia/WallpaperCache.swift", ["isolatedSVGSlotsData(", "svgSlotsDataFromSVG("])
         try assertCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["MediaRenderHooks.shared.wallpaperSVGImage("])
         try assertCalls("Telegram-Mac/packages-integration/hooks/MediaRenderHooksInstall.swift", ["DocumentClient.fast.wallpaperSVG(data: data, size: size, pattern: preview", "DocumentClient.fast.wallpaperSVG(data: data, size: size, render: false)"])
         try assertNoCalls("packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift", ["isolatedDrawSvgImageNano("])

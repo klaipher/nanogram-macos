@@ -56,15 +56,4 @@ final class CAAnimationFrameRateTests: XCTestCase {
             XCTAssertEqual(animation.preferredFrameRateRange, self.decorative, "\(animation)")
         }
     }
-
-    func testSilhouetteShimmerLoopIsDecorative() {
-        let layer = SilhouetteShimmerLayer()
-        layer.frame = CGRect(x: 0, y: 0, width: 100, height: 20)
-        layer.update(foregroundColor: .gray, shimmeringColor: .white, data: nil, size: CGSize(width: 100, height: 20), imageSize: NSSize(width: 100, height: 20))
-        let animations = self.infiniteAnimations(in: layer)
-        XCTAssertFalse(animations.isEmpty)
-        for animation in animations {
-            XCTAssertEqual(animation.preferredFrameRateRange, self.decorative, "\(animation)")
-        }
-    }
 }

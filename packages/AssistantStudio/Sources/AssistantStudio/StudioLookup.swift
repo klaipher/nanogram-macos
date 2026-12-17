@@ -248,6 +248,12 @@ enum StudioLookup {
         return contextual(example.replacingOccurrences(of: "state data = ", with: "state \(leaf) = "))
     }
 
+    /// Everyday phrasings that find a tool in addon_capabilities (search only, never shown). Without them the 13.5 library
+    /// functions ("Puts every body back at ...") outrank the undo tool for "put it back the way it was".
+    static let toolAliases: [String: String] = [
+        "addon_rollback": "undo revert restore put it back the way it was previous version go back"
+    ]
+
     static func buildEntries() -> [Entry] {
         var list: [Entry] = []
         for area in TelegramAPICatalog.unavailableAreas {
@@ -302,7 +308,7 @@ enum StudioLookup {
         }
         for spec in AssistantStudio.specs where spec.name != "addon_capabilities" {
             let summary = firstSentences(spec.description, 2)
-            list.append(Entry(.other, id: "tool/\(spec.name)", kind: "tool", strong: spec.name + " " + spec.title, normal: spec.subtitle + " " + spec.description) {
+            list.append(Entry(.other, id: "tool/\(spec.name)", kind: "tool", strong: spec.name + " " + spec.title, normal: spec.subtitle + " " + spec.description + " " + (toolAliases[spec.name] ?? "")) {
                 ["kind": "tool", "name": spec.name, "summary": summary]
             })
         }

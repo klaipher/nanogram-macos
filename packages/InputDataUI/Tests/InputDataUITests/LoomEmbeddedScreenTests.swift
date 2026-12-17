@@ -19,7 +19,8 @@ func assertOwnLibraryOnly(_ document: Document, allowed: [String], file: StaticS
 final class LoomEmbeddedScreenTests: XCTestCase {
     private let frame = NSRect(x: 7, y: 9, width: 320, height: 180)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-embedded-\(UUID().uuidString)")
-    private let id = "test.embedded"
+    // The default export runs once per id and process, off the main thread (IO-05): every test gets its own id.
+    private let id = "test.embedded.\(UUID().uuidString.prefix(8).lowercased())"
     private let bundledSource = "Screen { Text(\"Embedded\") }"
     private let textNode = Node(kind: .text, props: [Prop(.text, .constant(.string("Embedded")))])
 
@@ -159,6 +160,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(screen?.trust, resolver.documentTrust)
             XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
             XCTAssertEqual(watcher.subscriberCount, 1)
+            LoomDefaultExportGate.shared.waitUntilIdle()
             let exported = try String(contentsOf: directory.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
             XCTAssertEqual(exported, bundledSource)
             screen?.view.runtime.set("selection", .int(42))

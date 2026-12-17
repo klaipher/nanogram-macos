@@ -23,9 +23,12 @@ if [[ -f "$webrtc" && -f "$opus" ]]; then
     headers=(-I"$package/include" -I"$package/shims" -I"$package/audio" -I"$owt" -I"$owt/third_party/abseil-cpp" -I"$root/core-xprojects/libopus/build/libopus/include/opus")
     define_list=$(python3 -I "$directory/webrtc_defines.py" "$root")
     read -r -a defines <<< "$define_list"
+    # The cached header root (core-xprojects/webrtc/build/src) keeps only headers; the source is the pinned webrtc submodule.
+    neteq_source="$owt/modules/audio_coding/neteq/neteq_impl.cc"
+    [[ -f "$neteq_source" ]] || neteq_source="$root/submodules/webrtc/modules/audio_coding/neteq/neteq_impl.cc"
     neteq_defines=(-DWEBRTC_POSIX=1 -DWEBRTC_MAC=1 -DNDEBUG=1)
     xcrun clang++ -std=c++20 -O2 -w "${neteq_defines[@]}" -DHAVE_SCTP -DABSL_ALLOCATOR_NOTHROW=1 -DWEBRTC_APM_DEBUG_DUMP=0 -DWEBRTC_LIBRARY_IMPL -DWEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS=1 \
-        -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$owt/modules/audio_coding/neteq/neteq_impl.cc" -o "$output/neteq_impl.o"
+        -I"$owt" -I"$owt/third_party/abseil-cpp" -c "$neteq_source" -o "$output/neteq_impl.o"
     xcrun clang++ -std=c++20 -O2 -fobjc-arc -Wno-deprecated-builtins "${defines[@]}" -DCALLS_REMOTE_AUDIO_LAB=1 "${headers[@]}" \
         "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" "$package/src/CallsHelperService.mm" \
         "$output/neteq_impl.o" "$webrtc" "$opus" \

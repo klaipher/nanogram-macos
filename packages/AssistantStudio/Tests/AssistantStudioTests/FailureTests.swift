@@ -151,7 +151,7 @@ final class FailureTests: StudioTestCase {
 
     func testF06DraftSizeBudget() throws {
         let id = "assistant.big"
-        let huge = "state context = [:]\n" + String(repeating: "Text(\"padding\")\n", count: 5000)
+        let huge = "state context = [:]\n" + String(repeating: "Text(\"padding\")\n", count: 10000)
         let refused = agent.perform("addon_write", ["id": id, "files": ["documents/main.loom": huge]])
         XCTAssertEqual(refused["kind"] as? String, "budget")
         ok(agent.perform("addon_new", ["kind": "panel", "name": "Big", "id": id]))

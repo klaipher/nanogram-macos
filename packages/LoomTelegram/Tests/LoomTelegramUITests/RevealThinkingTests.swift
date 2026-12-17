@@ -45,9 +45,9 @@ final class RevealThinkingTests: XCTestCase {
         let text = try XCTUnwrap(view.element(id: "t")?.renderObject as? TextLayer)
         let box = try XCTUnwrap(text.box)
         let origin = TextLayer.origin(box, bounds: text.bounds, inset: text.inset, align: text.align)
-        XCTAssertTrue(box.revealPath(0, origin: origin, bounds: text.bounds).isEmpty)
-        let three = box.revealPath(3, origin: origin, bounds: text.bounds).boundingBoxOfPath.width
-        let seven = box.revealPath(7, origin: origin, bounds: text.bounds).boundingBoxOfPath.width
+        XCTAssertTrue(box.revealPaths([0], origin: origin, bounds: text.bounds)[0].isEmpty)
+        let three = box.revealPaths([3], origin: origin, bounds: text.bounds)[0].boundingBoxOfPath.width
+        let seven = box.revealPaths([7], origin: origin, bounds: text.bounds)[0].boundingBoxOfPath.width
         XCTAssertGreaterThan(three, 0)
         XCTAssertGreaterThan(seven, three)
     }

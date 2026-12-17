@@ -63,6 +63,6 @@ final class WalletHomeBannerSubmoduleCompatibilityTests: WalletUITestCase {
         let document = try source(documentPath)
         let banners = normalized(try block(from: "if count(banners()) > 0", to: ".id(\"card\")", in: document))
         XCTAssertTrue(banners.contains("for banner, i in visibleBanners key banner.id"))
-        XCTAssertTrue(banners.contains("SectionGap().frame(height: 10) } VStack(spacing: 0) { Media(\"wallet.card\")"))
+        XCTAssertTrue(banners.contains("SectionGap().frame(height: 10) } PayoutBanner(payout: payout) VStack(spacing: 0) { Media(\"wallet.card\")"))
     }
 }

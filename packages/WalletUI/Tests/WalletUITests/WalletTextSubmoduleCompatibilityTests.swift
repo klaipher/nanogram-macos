@@ -269,9 +269,12 @@ final class WalletTextSubmoduleCompatibilityTests: WalletUITestCase {
     }
 
     func testEarningsBannerNeedsTenGramsLikeSubmodule() throws {
-        let home = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom")
+        // The home screen imports wallet.staking.format.loom (13.5): relative imports need the module files of its folder.
+        let file = repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom").resolvingSymlinksInPath()
+        let home = try String(contentsOf: file, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try LoomCompiler.compile(home, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(home, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()), sourceID: file.path)
         let runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
         for earnings: Int64? in [nil, 0, 1, 9_999_999_999, 10_000_000_000, 25_000_000_000] {
             runtime.set("home", .record(["ready": true, "earnings": earnings.map { .int(Int($0)) } ?? .null]))

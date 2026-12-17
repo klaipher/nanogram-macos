@@ -200,7 +200,8 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCas
             XCTAssertTrue(row.contains(collapsed(line)), line)
         }
         let document = collapsed(try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom"))
-        XCTAssertTrue(document.contains(collapsed("if count(tx.chip) > 0 {")))
+        XCTAssertTrue(document.contains(collapsed("let groups = tx.stakingAction == nil ? tx.chip : stakingAddressGroups(home.walletAddress ?? \"\")")))
+        XCTAssertTrue(document.contains(collapsed("if count(groups) > 0 {")))
     }
 
     func testAddressGroupsMatchSubmodule() {
@@ -249,9 +250,9 @@ final class WalletTransactionAddressSubmoduleCompatibilityTests: WalletUITestCas
         let documentSource = try source("packages/WalletUI/Sources/WalletUI/Loom/wallet.home.loom")
         let document = collapsed(documentSource)
         for line in [
-            "HStack(spacing: 4 * tx.chipScale) {",
-            ".frame(width: 48 * tx.chipScale, height: 22 * tx.chipScale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * tx.chipScale)",
-            "Text(g).font(size: 16 * tx.chipScale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? \"secondary\" : \"text\").lineLimit(1)"
+            "HStack(spacing: 4 * scale) {",
+            ".frame(width: 48 * scale, height: 22 * scale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * scale)",
+            "Text(g).font(size: 16 * scale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? \"secondary\" : \"text\").lineLimit(1)"
         ] {
             XCTAssertTrue(document.contains(collapsed(line)), line)
         }

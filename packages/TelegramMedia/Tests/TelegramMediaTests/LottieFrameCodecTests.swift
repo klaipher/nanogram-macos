@@ -4,6 +4,7 @@ import SwiftSignalKit
 import Compression
 import LoomNative
 @testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieFrameCodecTests: XCTestCase {
     private var directory: String!

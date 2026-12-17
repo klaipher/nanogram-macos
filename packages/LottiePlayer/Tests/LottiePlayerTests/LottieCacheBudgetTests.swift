@@ -1,5 +1,5 @@
 import XCTest
-@testable import TelegramMedia
+@testable import LottiePlayer
 
 final class LottieCacheBudgetTests: XCTestCase {
     private var directory: URL!

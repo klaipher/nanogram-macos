@@ -20,4 +20,9 @@ final class LoomDefaultExportGate: @unchecked Sendable {
         queue.async(execute: work)
         return true
     }
+
+    /// Returns once every export queued so far has run (tests read the exported file right after embedding a screen).
+    func waitUntilIdle() {
+        queue.sync {}
+    }
 }

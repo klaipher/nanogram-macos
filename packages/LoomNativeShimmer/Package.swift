@@ -13,5 +13,6 @@ let package = Package(
         .target(name: "LoomNativeShimmer", dependencies: [
             .product(name: "SharedCore", package: "SharedCore"),
         ]),
+        .testTarget(name: "LoomNativeShimmerTests", dependencies: ["LoomNativeShimmer"]),
     ]
 )
