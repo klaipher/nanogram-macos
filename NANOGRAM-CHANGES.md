@@ -11,6 +11,8 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- LottieFrameBufferPool keeps each buffer with its allocating pool and releases excess frames by size group when a
+  reservation ends. Recheck FrameBufferOwnershipTests when merging changes to playback and frame storage.
 - Star reactions and summary accessory sparkles use LoomNative’s SparkleFieldLayer in place of two more emitters.
   The circle and rectangle keep their respective drift and density. When merging changes to SceneEffects,
   ChatHistoryModel or PremiumStatusViews, run ChatUI’s StarsEmitterPauseTests and compare captured frames.

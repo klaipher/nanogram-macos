@@ -6,7 +6,7 @@ final class LottieFrameBufferPool {
     static let ceilingByteLimit = 48 * 1024 * 1024
     static let shared = LottieFrameBufferPool(byteLimit: LottieFrameBufferPool.baseByteLimit, ceilingByteLimit: LottieFrameBufferPool.ceilingByteLimit, idleTrim: 0.5)
 
-    private var lock = os_unfair_lock()
+    private let lock = NSLock()
     private var buffers: [Int: [UnsafeMutableRawPointer]] = [:]
     private var pooledBytes = 0
     private var lastReturn: CFAbsoluteTime = 0
@@ -22,13 +22,17 @@ final class LottieFrameBufferPool {
         self.idleTrim = idleTrim
     }
 
+    deinit {
+        self.trim()
+    }
+
     private var byteLimit: Int {
         return min(self.ceilingByteLimit, max(self.baseByteLimit, self.reservedBytes))
     }
 
     var currentByteLimit: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         return byteLimit
     }
 
@@ -36,26 +40,34 @@ final class LottieFrameBufferPool {
         guard bytes > 0 else {
             return
         }
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         reservedBytes += bytes
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
     }
 
     func releaseReservation(_ bytes: Int) {
         guard bytes > 0 else {
             return
         }
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         reservedBytes = max(0, reservedBytes - bytes)
-        var excess: [UnsafeMutableRawPointer] = []
-        while pooledBytes > byteLimit, let length = buffers.filter({ !$0.value.isEmpty }).keys.max(), var list = buffers[length], let buffer = list.popLast() {
-            buffers[length] = list.isEmpty ? nil : list
-            pooledBytes -= length
-            excess.append(buffer)
+        guard pooledBytes > byteLimit else {
+            lock.unlock()
+            return
         }
-        os_unfair_lock_unlock(&lock)
-        for buffer in excess {
-            free(buffer)
+        let released = buffers.keys.sorted(by: >).map { length in
+            let list = buffers[length] ?? []
+            let excess = max(0, pooledBytes - byteLimit)
+            let count = min(list.count, excess / length + (excess % length == 0 ? 0 : 1))
+            if count > 0 {
+                buffers[length] = count == list.count ? nil : Array(list.dropLast(count))
+                pooledBytes -= count * length
+            }
+            return list.suffix(count)
+        }
+        lock.unlock()
+        for list in released {
+            for buffer in list { free(buffer) }
         }
     }
 
@@ -68,28 +80,28 @@ final class LottieFrameBufferPool {
     }
 
     var pooled: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
+        lock.lock()
+        defer { lock.unlock() }
         return pooledBytes
     }
 
     func take(_ size: Int) -> UnsafeMutableRawPointer? {
         let length = Self.length(size)
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         if let buffer = buffers[length]?.popLast() {
             pooledBytes -= length
-            os_unfair_lock_unlock(&lock)
+            lock.unlock()
             return buffer
         }
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
         return malloc(length)
     }
 
     func give(_ buffer: UnsafeMutableRawPointer, size: Int) {
         let length = Self.length(size)
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         guard pooledBytes + length <= byteLimit else {
-            os_unfair_lock_unlock(&lock)
+            lock.unlock()
             free(buffer)
             return
         }
@@ -98,16 +110,16 @@ final class LottieFrameBufferPool {
         lastReturn = CFAbsoluteTimeGetCurrent()
         let schedule = !trimScheduled
         trimScheduled = true
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
         if schedule { scheduleTrim(after: idleTrim) }
     }
 
     func trim() {
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         let released = buffers
         buffers = [:]
         pooledBytes = 0
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
         for (_, list) in released {
             for buffer in list { free(buffer) }
         }
@@ -120,21 +132,21 @@ final class LottieFrameBufferPool {
     }
 
     private func trimIfIdle() {
-        os_unfair_lock_lock(&lock)
+        lock.lock()
         let idle = CFAbsoluteTimeGetCurrent() - lastReturn
         guard idle >= idleTrim else {
-            os_unfair_lock_unlock(&lock)
+            lock.unlock()
             scheduleTrim(after: idleTrim - idle)
             return
         }
         trimScheduled = false
-        os_unfair_lock_unlock(&lock)
+        lock.unlock()
         trim()
     }
 
     func data(wrapping buffer: UnsafeMutableRawPointer, count: Int) -> Data {
         return Data(bytesNoCopy: buffer, count: count, deallocator: .custom { pointer, count in
-            LottieFrameBufferPool.shared.give(pointer, size: count)
+            self.give(pointer, size: count)
         })
     }
 }

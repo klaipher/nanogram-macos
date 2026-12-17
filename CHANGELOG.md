@@ -4,7 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Star reactions and the summary accessory now use LoomNative’s SparkleFieldLayer alongside gift status (91eefe1d).
+- Lottie pooled frame data returns to its originating pool. FrameBufferOwnershipTests exercise concurrent claims,
+  release after wrapping in Data, and trimming 4,096 same-size frames. NSLock protects the pool, and dropping
+  a reservation evicts whole groups by size under the lock and frees the buffers after unlocking.
+
+- Star reactions and the summary accessory (47cd09a9) now use LoomNative’s SparkleFieldLayer alongside gift status (91eefe1d).
   The field loops 30, 64 or 9 seeded sparkles respectively at a requested maximum of 30 fps. Position keyframes end
   at 1.0. Tint changes preserve animation phase and the accessory reuses its particle image. StarsEmitterPauseTests
   cover timing, geometry, fade cancellation and resumption.
