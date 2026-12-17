@@ -183,7 +183,7 @@ public final class VoiceTranscriptionControl: Control {
                 play = .onceEnd
             }
             
-            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(animation.rawValue), size: size), playPolicy: play, colors: colors, runOnQueue: .mainQueue(), metalSupport: false)
+            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(animation.rawValue), size: size), playPolicy: play, colors: colors, runOnQueue: .mainQueue())
             animationView.set(animation)
         }
     }

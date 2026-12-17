@@ -445,3 +445,9 @@ not re-verified against the code; correct them on the next change in that area.
 - Where: `packages/LoomNative/Sources/LoomNative/Motion/{DisplayLinkAnimator,SharedDisplayLinkSource,PlaybackVisibility}.swift`, `Telegram-Mac/app/AppDelegate.swift` (`updateRenderingVisibility`), `packages/InlineStickerLayer`.
 - Upstream: no (upstream follows the key window on one link, uses `NSApp.occlusionState`, and casts the contents with `as!`).
 - Sync: on an upstream merge keep `RenderingVisibility`, the per-display entries in `SharedDisplayLinkDriver` and `LayerContentsImage` where upstream touches these files.
+
+## Lottie playback timeline, direct surface decode, no Metal path (macOS)
+- What: Lottie players keep their content speed under a link cap, dropped ticks and Low Power Mode (frames due at the tick are shown, cached frames that are skipped are not decoded, uncached or sequential sources re-anchor instead of bursting); Low Power Mode or a serious thermal state halves the tick rate of cached players; cached frames decode straight into the pooled IOSurface; the frame buffer pool follows the number of live players; the unused Metal renderer and `metalSupport:` are removed; per-frame main-queue hops are batched.
+- Where: `packages/LottiePlayer/Sources/LottiePlayer/{LottiePlayer,LottiePlaybackTimeline,LottieBufferCompressor,LottieFrameBufferPool,LottieFrameSurfacePool}.swift` and the `LottieAnimation(...)` call sites that passed `metalSupport:`.
+- Upstream: no (upstream advances one frame per tick, keeps a Metal path no caller enables, and copies every cached frame twice).
+- Sync: on an upstream merge keep `RendererState.takeDue/skipFrames/appendProduced/wrapProducer`, `supportsFrameSkipping` and the `surface:` read path where upstream touches these files.

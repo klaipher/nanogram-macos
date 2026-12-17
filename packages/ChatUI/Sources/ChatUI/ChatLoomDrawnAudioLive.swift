@@ -1187,7 +1187,7 @@ final class ChatLoomDrawnLottie: LoomNativeControl {
         player.isEventLess = true
         let colors: [LottieColor] = [.init(keyPath: "", color: color)]
         let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle(animation.rawValue), size: size),
-                                    playPolicy: .onceEnd, colors: colors, runOnQueue: .mainQueue(), metalSupport: false)
+                                    playPolicy: .onceEnd, colors: colors, runOnQueue: .mainQueue())
         lottie.onFinish = finished
         player.set(lottie)
     }

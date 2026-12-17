@@ -165,7 +165,7 @@ public final class WalletAccountEnvironment: WalletUIEnvironment {
             player.set(nil, animated: false)
             return
         }
-        let animation = LottieAnimation(compressed: contents, key: LottieAnimationEntryKey(key: .bundle(key), size: size), type: .lottie, cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60, colors: [], metalSupport: false)
+        let animation = LottieAnimation(compressed: contents, key: LottieAnimationEntryKey(key: .bundle(key), size: size), type: .lottie, cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60, colors: [])
         player.set(animation, reset: true, saveContext: false, animated: false)
     }
 

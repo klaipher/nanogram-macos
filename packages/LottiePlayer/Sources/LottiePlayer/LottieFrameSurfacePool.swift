@@ -37,6 +37,7 @@ public final class LottieFrameSurfacePool {
     private struct Size: Hashable {
         let width: Int
         let height: Int
+        let bytesPerRow: Int
     }
 
     static let reuseDelay: Double = 0.05
@@ -81,7 +82,7 @@ public final class LottieFrameSurfacePool {
     }
 
     func surface(copying source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int, colorSpace: CGColorSpace) -> LottieFrameSurface? {
-        guard let lease = self.take(width: width, height: height, colorSpace: colorSpace) else {
+        guard let lease = self.take(width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace) else {
             return nil
         }
         let surface = lease.surface
@@ -100,9 +101,13 @@ public final class LottieFrameSurfacePool {
         return lease
     }
 
-    private func take(width: Int, height: Int, colorSpace: CGColorSpace) -> LottieFrameSurface? {
+    func lease(width: Int, height: Int, bytesPerRow: Int, colorSpace: CGColorSpace) -> LottieFrameSurface? {
+        return self.take(width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace)
+    }
+
+    private func take(width: Int, height: Int, bytesPerRow: Int, colorSpace: CGColorSpace) -> LottieFrameSurface? {
         let now = self.now()
-        let size = Size(width: width, height: height)
+        let size = Size(width: width, height: height, bytesPerRow: bytesPerRow)
         self.lock.lock()
         defer {
             self.lock.unlock()
@@ -119,13 +124,22 @@ public final class LottieFrameSurfacePool {
             candidate = slot
         }
         if candidate == nil {
-            let properties: [IOSurfacePropertyKey: Any] = [
+            var properties: [IOSurfacePropertyKey: Any] = [
                 .width: width,
                 .height: height,
                 .bytesPerElement: 4,
                 .pixelFormat: kCVPixelFormatType_32BGRA
             ]
-            guard let surface = IOSurface(properties: properties) else {
+            var created: IOSurface?
+            if bytesPerRow >= width * 4 {
+                properties[.bytesPerRow] = bytesPerRow
+                created = IOSurface(properties: properties)
+                properties[.bytesPerRow] = nil
+            }
+            if created == nil {
+                created = IOSurface(properties: properties)
+            }
+            guard let surface = created else {
                 self.slots[size] = list
                 return nil
             }

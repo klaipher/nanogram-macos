@@ -4,7 +4,6 @@ import Cocoa
 import SwiftSignalKit
 import Postbox
 import LoomNative
-import Metal
 import TelegramCore
 import Accelerate
 import QuartzCore
@@ -309,6 +308,16 @@ private func makeDirectFrameImage(source: UnsafeRawPointer, width: Int, height: 
     return CGImage(width: width, height: height, bitsPerComponent: settings.bitsPerComponent, bitsPerPixel: settings.bitsPerPixel, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: settings.opaqueBitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
 
+private func lottieSurfaceTarget(for animation: LottieAnimation) -> LottieSurfaceTarget? {
+    let width = Int(animation.size.width) * animation.backingScale
+    let height = Int(animation.size.height) * animation.backingScale
+    guard presentation.contentFilter.isIdentity, canMakeDirectFrameImage(size: animation.size, backingScale: animation.backingScale, width: width, height: height) else {
+        return nil
+    }
+    let settings = DeviceGraphicsContextSettings.shared
+    return LottieSurfaceTarget(width: width, height: height, bytesPerRow: settings.bytesPerRow(forWidth: width), colorSpace: settings.colorSpace)
+}
+
 private func makeFrameSurface(source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int) -> LottieFrameSurface? {
     guard presentation.contentFilter.isIdentity else {
         return nil
@@ -548,6 +557,17 @@ final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
         }
     }
     
+    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, backingScale: Int, surface: LottieFrameSurface) {
+        self.key = key
+        self.backingScale = backingScale
+        self.size = size
+        self.frame = frame
+        self._data = nil
+        self.fps = fps
+        self.fromCache = true
+        self.storage = FrameImageStorage(image: nil, surface: surface)
+    }
+
     var bytesPerRow: Int {
         let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
         return DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: s.w)
@@ -640,6 +660,16 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
             }), surface: nil)
         })
     }
+    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, backingScale: Int, surface: LottieFrameSurface) {
+        self.key = key
+        self.frame = frame
+        self.size = size
+        self.data = nil
+        self.backingScale = backingScale
+        self.fps = fps
+        self.fromCache = true
+        self.storage = FrameImageStorage(image: nil, surface: surface)
+    }
     init(reusing previous: RenderedLottieFrame, frame: Int32) {
         self.key = previous.key
         self.frame = frame
@@ -690,9 +720,13 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
 }
 
 
-private final class RendererState  {
-    fileprivate let animation: LottieAnimation
+final class RendererState  {
+    let animation: LottieAnimation
     private(set) var frames: [RenderedFrame]
+    private(set) var advances: [Int] = []
+    private(set) var stride: Int = 1
+    private var carriedAdvance: Int = 0
+    private(set) var lastTakenAdvance: Int = 1
     private(set) var previousFrame:RenderedFrame?
     private(set) var cachedFrames:[Int32 : RenderedFrame]
     private(set) var currentFrame: Int32
@@ -719,18 +753,87 @@ private final class RendererState  {
     
     func withUpdatedFrames(_ frames: [RenderedFrame]) {
         self.frames = frames
+        self.advances = frames.map { _ in 1 }
     }
-    func addFrame(_ frame: RenderedFrame) {
+    func addFrame(_ frame: RenderedFrame, advance: Int = 1) {
         let prev = frame.frame == 0 ? nil : self.frames.last ?? previousFrame
         self.container?.cacheFrame(prev, frame)
         frame.releaseData()
         self.frames = self.frames + [frame]
+        self.advances.append(max(1, advance) + self.carriedAdvance)
+        self.carriedAdvance = 0
         self.drewFrameThisLoop = true
     }
     
-    func wrapToStart() {
-        self.currentFrame = self.startFrame
+    func wrapToStart(carry: Int32 = 0) {
+        self.currentFrame = self.startFrame + max(0, carry)
         self.drewFrameThisLoop = false
+    }
+
+    func setStride(_ stride: Int) {
+        self.stride = max(1, stride)
+    }
+
+    var headAdvance: Int {
+        return self.advances.first ?? 1
+    }
+
+    func takeDue(timeline line: inout LottiePlaybackTimeline, now: Double, canSkip: Bool, step: Int32) -> RenderedFrame? {
+        guard !self.frames.isEmpty else {
+            return nil
+        }
+        var skipped = 0
+        switch line.evaluate(now: now, headAdvance: self.headAdvance, canSkip: canSkip) {
+        case .hold:
+            return nil
+        case let .show(lag):
+            if lag > 0 {
+                skipped = self.skipFrames(lag: lag, limit: self.endFrame - 1, step: step)
+            }
+        }
+        let frame = self.takeFirst()
+        line.didShow(now: now, advance: self.lastTakenAdvance, skipped: skipped)
+        self.setStride(canSkip ? line.stride : 1)
+        return frame
+    }
+
+    func appendProduced(_ frame: RenderedFrame, currentFrame: Int32, step: Int32, canSkip: Bool) {
+        let stride = canSkip ? self.stride : 1
+        self.updateCurrentFrame(stride > 1 ? currentFrame + Int32(stride) * max(1, step) : currentFrame + 1)
+        self.addFrame(frame, advance: stride)
+    }
+
+    func wrapProducer(inputFrame: Int32, canSkip: Bool) {
+        let carriesOvershoot = canSkip && self.stride > 1
+        self.wrapToStart(carry: carriesOvershoot ? max(0, inputFrame - self.endFrame) : 0)
+        self.loopComplete()
+    }
+
+    func skipFrames(lag: Int, limit: Int32, step: Int32) -> Int {
+        guard lag > 0, self.frames.count == self.advances.count else {
+            return 0
+        }
+        var remaining = lag
+        var skipped = 0
+        while remaining > 0, self.frames.count > 1, self.advances[1] <= remaining, self.frames[0].frame < self.frames[1].frame, self.frames[1].frame <= limit {
+            let covered = self.advances[1]
+            self.frames.removeFirst()
+            self.advances.removeFirst()
+            remaining -= covered
+            skipped += covered
+        }
+        if remaining > 0, self.frames.count == 1 {
+            let room = Int(limit) - Int(self.currentFrame)
+            if room > 0 {
+                let frameStep = max(1, Int(step))
+                let units = min(remaining, room / frameStep)
+                if units > 0 {
+                    self.currentFrame = Int32(clamping: Int(self.currentFrame) + units * frameStep)
+                    self.carriedAdvance += units
+                }
+            }
+        }
+        return skipped
     }
     
     func loopComplete() {
@@ -751,6 +854,7 @@ private final class RendererState  {
         let prev = frames.removeFirst()
         self.renderIndex = prev.frame
         self.frames = frames
+        self.lastTakenAdvance = self.advances.isEmpty ? 1 : self.advances.removeFirst()
         return prev
     }
     
@@ -765,6 +869,7 @@ private final class RendererState  {
     func fail() {
         cancelled = true
         frames.removeAll()
+        advances.removeAll()
         cachedFrames.removeAll()
         previousFrame = nil
         container = nil
@@ -1024,6 +1129,18 @@ private final class PlayerRenderer {
         self.jumpTo(frame)
     }
     
+    fileprivate func canSkipFrames(_ container: RenderContainer?) -> Bool {
+        guard container?.supportsFrameSkipping == true, self.soundEffect == nil, self.animation.triggerOn == nil else {
+            return false
+        }
+        switch self.animation.playPolicy {
+        case .loop, .playCount:
+            return true
+        default:
+            return false
+        }
+    }
+
     private func play(_ player: RenderContainer) {
         
         self.onDispose?()
@@ -1091,7 +1208,14 @@ private final class PlayerRenderer {
         
         var add_frames_impl:(()->Void)? = nil
         
+        let reservedBytes = LottieFrameBufferPool.reservation(forFrameBytes: DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: Int(self.animation.size.width) * self.animation.backingScale) * Int(self.animation.size.height) * self.animation.backingScale)
+        LottieFrameBufferPool.shared.reserve(reservedBytes)
+        var reservationReleased = false
         self.onDispose = {
+            if !reservationReleased {
+                reservationReleased = true
+                LottieFrameBufferPool.shared.releaseReservation(reservedBytes)
+            }
             updateState {
                 $0?.cancel()
             }
@@ -1114,6 +1238,7 @@ private final class PlayerRenderer {
         var currentPlayerState: LottiePlayerState? = nil
         let starvation: Atomic<(attempts: Int, retryAt: CFAbsoluteTime)> = Atomic(value: (0, 0))
         let framesLock = NSLock()
+        var timeline: LottiePlaybackTimeline?
 
         let render:()->Void = { [weak self, weak stateValue] in
             var hungry: Bool = false
@@ -1129,7 +1254,13 @@ private final class PlayerRenderer {
                         hungry = starvation.with { CFAbsoluteTimeGetCurrent() >= $0.retryAt }
                         return state
                     }
-                    current = state.takeFirst()
+                    var line = timeline ?? LottiePlaybackTimeline(frameDuration: state.frames[0].duration)
+                    current = state.takeDue(timeline: &line, now: CACurrentMediaTime(), canSkip: renderer.canSkipFrames(state.container), step: frameStep)
+                    timeline = line
+                    guard current != nil else {
+                        cancelled = state.cancelled
+                        return state
+                    }
                     hungry = state.frames.count < maximum_renderer_frames - 1 && starvation.with { CFAbsoluteTimeGetCurrent() >= $0.retryAt }
                     cancelled = state.cancelled
                     return state
@@ -1234,7 +1365,10 @@ private final class PlayerRenderer {
                         
                     }
                     if !renderer.finished {
-                        let duration = current?.duration ?? (1.0 / TimeInterval(fps))
+                        var duration = current?.duration ?? (1.0 / TimeInterval(fps))
+                        if renderer.canSkipFrames(currentState(stateValue)?.container) {
+                            duration *= Double(LottiePowerRate.currentDivisor)
+                        }
                         if duration > 0, (renderer.totalFrames ?? 0) > 1 {
                             let loopToken = RenderFpsToken.LoopToken(duration: duration, queue: runOnQueue)
                             if renderer.renderToken?.value != loopToken {
@@ -1327,14 +1461,12 @@ private final class PlayerRenderer {
                     if case let .value(frame) = frame {
                         producedFrame = true
                         wrappedWithoutFrame = false
-                        value.updateCurrentFrame(currentFrame + 1)
-                        value.addFrame(frame)
+                        value.appendProduced(frame, currentFrame: currentFrame, step: frameStep, canSkip: input.container?.supportsFrameSkipping == true)
                         return true
                     } else if value.startFrame != currentFrame, !wrappedWithoutFrame,
                               input.frame > value.endFrame || (value.drewFrameThisLoop && input.frame == value.endFrame) {
                         wrappedWithoutFrame = true
-                        value.wrapToStart()
-                        value.loopComplete()
+                        value.wrapProducer(inputFrame: input.frame, canSkip: input.container?.supportsFrameSkipping == true)
                         return true
                     } else {
                         starved = !terminalFailure
@@ -1650,11 +1782,13 @@ public protocol RenderContainer : AnyObject {
     
     var fps: Int { get }
     var mainFps: Int { get }
+    var supportsFrameSkipping: Bool { get }
 
 }
 
 public extension RenderContainer {
     var hasTerminalFailure: Bool { return false }
+    var supportsFrameSkipping: Bool { return false }
     func renderResult(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderFrameResult {
         if let frame = render(at: frame, frames: frames, previousFrame: previousFrame) { return .value(frame) }
         return .end
@@ -2035,8 +2169,13 @@ private final class WebmRenderer : RenderContainer {
 
         if let fileSupplyment = fileSupplyment {
             let previous = frameIndex == startFrame ? nil : frames.last ?? previousFrame
-            if let data = fileSupplyment.readFrame(previous: previous?.data, frame: Int(frameIndex)) {
+            switch fileSupplyment.readFrame(previous: previous?.data, frame: Int(frameIndex), previousFrame: nil, surface: lottieSurfaceTarget(for: animation)) {
+            case let .decoded(data):
                 return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, data: data, backingScale: animation.backingScale, fromCache: true))
+            case let .decodedSurface(lease):
+                return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, backingScale: animation.backingScale, surface: lease))
+            case .sameAsPrevious, .none:
+                break
             }
             if fileSupplyment.isFinished {
                 self.reachedEnd(at: frameIndex)
@@ -2088,6 +2227,9 @@ private final class WebmRenderer : RenderContainer {
     var startFrame: Int32 {
         return 0
     }
+    var supportsFrameSkipping: Bool {
+        return self.fileSupplyment?.isFinished == true
+    }
     var fps: Int {
         return min(30, framerate.with { $0 })
     }
@@ -2127,6 +2269,9 @@ private final class LottieRenderer : RenderContainer {
     }
     var mainFps: Int {
         return Int(animationFps)
+    }
+    var supportsFrameSkipping: Bool {
+        return self.fileSupplyment?.isFinished == true
     }
     var endFrame: Int32 {
         return animationEndFrame
@@ -2190,6 +2335,7 @@ private final class LottieRenderer : RenderContainer {
         let s:(w: Int, h: Int) = (w: Int(animation.size.width) * animation.backingScale, h: Int(animation.size.height) * animation.backingScale)
         
         var data: Data?
+        var leasedSurface: LottieFrameSurface?
         var fromCache = false
         var reusable: RenderedLottieFrame?
 
@@ -2198,9 +2344,13 @@ private final class LottieRenderer : RenderContainer {
             if let previous = previous as? RenderedLottieFrame, previous.fromCache, previous.hasPicture {
                 reusable = previous
             }
-            switch fileSupplyment.readFrame(previous: previous?.data, frame: Int(frame), previousFrame: reusable.flatMap { Int($0.frame) }) {
+            switch fileSupplyment.readFrame(previous: previous?.data, frame: Int(frame), previousFrame: reusable.flatMap { Int($0.frame) }, surface: lottieSurfaceTarget(for: animation)) {
             case let .decoded(value):
                 data = value
+                fromCache = true
+                reusable = nil
+            case let .decodedSurface(lease):
+                leasedSurface = lease
                 fromCache = true
                 reusable = nil
             case .sameAsPrevious:
@@ -2214,6 +2364,9 @@ private final class LottieRenderer : RenderContainer {
         }
         if let reusable = reusable {
             return RenderedLottieFrame(reusing: reusable, frame: frame)
+        }
+        if let leasedSurface {
+            return RenderedLottieFrame(key: animation.key, fps: fps, frame: frame, size: animation.size, backingScale: self.animation.backingScale, surface: leasedSurface)
         }
         if data == nil {
             let bridge = self.bridge ?? (fileSupplyment != nil ? restoreBridge() : nil)
@@ -2281,17 +2434,6 @@ public final class LottieAnimation : ValueEquatable {
         }
     }
     
-    public var supportsMetal: Bool {
-        switch type {
-        case .lottie:
-            return self.metalSupport
-        case .webm:
-            return false
-        default:
-            return false
-        }
-    }
-    
     public let compressed: Data
     public let key: LottieAnimationEntryKey
     public let cache: ASCachePurpose
@@ -2299,7 +2441,6 @@ public final class LottieAnimation : ValueEquatable {
     public let playPolicy: LottiePlayPolicy
     public let colors:[LottieColor]
     public let soundEffect: LottieSoundEffect?
-    public let metalSupport: Bool
     public let postbox: Postbox?
     public let runOnQueue: Queue
     private let _onFinish = Atomic<(()->Void)?>(value: nil)
@@ -2323,7 +2464,7 @@ public final class LottieAnimation : ValueEquatable {
     }
 
     
-    public init(compressed: Data, key: LottieAnimationEntryKey, type: LottieAnimationType = .lottie, cachePurpose: ASCachePurpose = .temporaryLZ4(.thumb), playPolicy: LottiePlayPolicy = .loop, maximumFps: Int = 60, colors: [LottieColor] = [], soundEffect: LottieSoundEffect? = nil, postbox: Postbox? = nil, runOnQueue: Queue = lottieStateQueue, metalSupport: Bool = false) {
+    public init(compressed: Data, key: LottieAnimationEntryKey, type: LottieAnimationType = .lottie, cachePurpose: ASCachePurpose = .temporaryLZ4(.thumb), playPolicy: LottiePlayPolicy = .loop, maximumFps: Int = 60, colors: [LottieColor] = [], soundEffect: LottieSoundEffect? = nil, postbox: Postbox? = nil, runOnQueue: Queue = lottieStateQueue) {
         self.compressed = compressed
         self.key = key.withUpdatedColors(colors)
         self.cache = cachePurpose
@@ -2334,7 +2475,6 @@ public final class LottieAnimation : ValueEquatable {
         self.soundEffect = soundEffect
         self.runOnQueue = runOnQueue
         self.type = type
-        self.metalSupport = metalSupport
     }
     
     public var size: NSSize {
@@ -2349,19 +2489,19 @@ public final class LottieAnimation : ValueEquatable {
     }
     
     public func withUpdatedBackingScale(_ scale: Int) -> LottieAnimation {
-        let animation = LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedBackingScale(scale), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: self.colors, soundEffect: self.soundEffect, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
+        let animation = LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedBackingScale(scale), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: self.colors, soundEffect: self.soundEffect, postbox: self.postbox, runOnQueue: self.runOnQueue)
         animation.onFinish = self.onFinish
         animation.triggerOn = self.triggerOn
         return animation
     }
     public func withUpdatedColors(_ colors: [LottieColor]) -> LottieAnimation {
-        return LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
+        return LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue)
     }
     public func withUpdatedPolicy(_ playPolicy: LottiePlayPolicy) -> LottieAnimation {
-        return LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
+        return LottieAnimation(compressed: self.compressed, key: self.key, type: self.type, cachePurpose: self.cache, playPolicy: playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue)
     }
     public func withUpdatedSize(_ size: CGSize) -> LottieAnimation {
-        return LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedSize(size), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue, metalSupport: self.metalSupport)
+        return LottieAnimation(compressed: self.compressed, key: self.key.withUpdatedSize(size), type: self.type, cachePurpose: self.cache, playPolicy: self.playPolicy, maximumFps: self.maximumFps, colors: colors, postbox: self.postbox, runOnQueue: self.runOnQueue)
     }
     
     var cacheKey: String {
@@ -2464,325 +2604,11 @@ public final class LottieAnimation : ValueEquatable {
     }
 }
 
-private struct RenderLoopItem {
-    weak private(set) var view: MetalRenderer?
-    let frame: RenderedFrame
-    
-    func render(_ commandBuffer: MTLCommandBuffer) -> MTLDrawable? {
-        return view?.draw(frame: frame, commandBuffer: commandBuffer)
-    }
-}
-
-
-private class Loops {
-    
-    
-    var data: [LottieRunLoop : Loop] = [:]
-    
-    func add(_ view: MetalRenderer, frame: RenderedFrame, runLoop: LottieRunLoop, commandQueue: MTLCommandQueue) {
-        let loop = getLoop(runLoop, commandQueue: commandQueue)
-        loop.append(.init(view: view, frame: frame))
-    }
-    func clean() {
-        data.removeAll()
-    }
-    private func getLoop(_ runLoop: LottieRunLoop, commandQueue: MTLCommandQueue) -> Loop {
-        var loop: Loop
-        if let c = data[runLoop] {
-            loop = c
-        } else {
-            loop = Loop(runLoop, commandQueue: commandQueue)
-            data[runLoop] = loop
-        }
-        return loop
-    }
-}
-
-private final class Loop {
-    var list:[RenderLoopItem] = []
-    
-    private let commandQueue: MTLCommandQueue
-
-    private var timer: SwiftSignalKit.Timer?
-    init(_ runLoop: LottieRunLoop, commandQueue: MTLCommandQueue) {
-        self.commandQueue = commandQueue
-        self.timer = SwiftSignalKit.Timer(timeout: 1 / TimeInterval(runLoop.fps), repeat: true, completion: { [weak self] in
-            self?.renderItems()
-        }, queue: lottieStateQueue)
-        
-        self.timer?.start()
-    }
-    
-    private func renderItems() {
-        let commandBuffer = self.commandQueue.makeCommandBuffer()
-        if let commandBuffer = commandBuffer {
-            var drawables: [MTLDrawable] = []
-            while !self.list.isEmpty {
-                let item = self.list.removeLast()
-                let drawable = item.render(commandBuffer)
-                if let drawable = drawable {
-                    drawables.append(drawable)
-                }
-            }
-            
-            if drawables.isEmpty {
-                return
-            }
-
-            commandBuffer.addScheduledHandler { _ in
-                CATransaction.begin()
-                for drawable in drawables {
-                    drawable.present()
-                }
-                CATransaction.commit()
-            }
-            commandBuffer.commit()
-        } else {
-            self.list.removeAll()
-        }
-    }
-    
-    func append(_ item: RenderLoopItem) {
-        self.list.append(item)
-    }
-    
-}
-
-
-final class MetalContext {
-    
-  
-    
-    let device: MTLDevice
-    let pipelineState: MTLRenderPipelineState
-    let vertexBuffer: MTLBuffer
-    let sampler: MTLSamplerState
-    let commandQueue: MTLCommandQueue?
-    let displayId: CGDirectDisplayID
-    let refreshRate: Int
-    private var loops: QueueLocalObject<Loops>
-    
-    init?() {
-        self.loops = QueueLocalObject(queue: lottieStateQueue, generate: {
-            return Loops()
-        })
-        self.displayId = CGMainDisplayID()
-        self.refreshRate = 60
-        if let device = CGDirectDisplayCopyCurrentMetalDevice(displayId) {
-            self.device = device
-            self.commandQueue = device.makeCommandQueue()
-        } else {
-            return nil
-        }
-        do {
-            let library = device.makeDefaultLibrary()
-            
-            let fragmentProgram = library?.makeFunction(name: "basic_fragment")
-            let vertexProgram = library?.makeFunction(name: "basic_vertex")
-            
-            let pipelineStateDescriptor = MTLRenderPipelineDescriptor()
-            pipelineStateDescriptor.vertexFunction = vertexProgram
-            pipelineStateDescriptor.fragmentFunction = fragmentProgram
-            pipelineStateDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-            
-            self.pipelineState = try device.makeRenderPipelineState(descriptor: pipelineStateDescriptor)
-            
-            
-            let vertexData: [Float] = [
-                -1.0, -1.0, 0.0, 0.0, 1.0,
-                -1.0, 1.0, 0.0, 0.0, 0.0,
-                1.0, -1.0, 0.0, 1.0, 1.0,
-                1.0, -1.0, 0.0, 1.0, 1.0,
-                -1.0, 1.0, 0.0, 0.0, 0.0,
-                1.0, 1.0, 0.0, 1.0, 0.0
-            ]
-            
-            let dataSize = vertexData.count * MemoryLayout.size(ofValue: vertexData[0])
-            self.vertexBuffer = device.makeBuffer(bytes: vertexData, length: dataSize, options: [])!
-            
-            let sampler = MTLSamplerDescriptor()
-            sampler.minFilter             = MTLSamplerMinMagFilter.nearest
-            sampler.magFilter             = MTLSamplerMinMagFilter.nearest
-            sampler.mipFilter             = MTLSamplerMipFilter.nearest
-            sampler.maxAnisotropy         = 1
-            sampler.sAddressMode          = MTLSamplerAddressMode.clampToZero
-            sampler.tAddressMode          = MTLSamplerAddressMode.clampToZero
-            sampler.rAddressMode          = MTLSamplerAddressMode.clampToZero
-            sampler.normalizedCoordinates = true
-            sampler.lodMinClamp           = 0.0
-            sampler.lodMaxClamp           = .greatestFiniteMagnitude
-            self.sampler = device.makeSamplerState(descriptor: sampler)!
-            
-        } catch {
-            return nil
-        }
-    }
-    
-    func cleanLoops() {
-        self.loops.with { loops in
-            loops.clean()
-        }
-    }
-    
-    fileprivate func add(_ view: MetalRenderer, frame: RenderedFrame, runLoop: LottieRunLoop, commandQueue: MTLCommandQueue) {
-        self.loops.with { loops in
-            loops.add(view, frame: frame, runLoop: runLoop, commandQueue: commandQueue)
-        }
-    }
-}
-
-private var metalContext: MetalContext?
-
-
-private final class ContextHolder {
-    private var useCount: Int = 0
-    
-    let context: MetalContext
-    init?() {
-        
-        if metalContext == nil {
-            metalContext = MetalContext()
-        } else if metalContext?.displayId != CGMainDisplayID() {
-            metalContext = MetalContext()
-        }
-        
-        guard let context = metalContext else {
-            return nil
-        }
-        self.context = context
-    }
-    func incrementUseCount() {
-        assert(Queue.mainQueue().isCurrent())
-        useCount += 1
-    }
-    func decrementUseCount() {
-        assert(Queue.mainQueue().isCurrent())
-        useCount -= 1
-        assert(useCount >= 0)
-        
-        if shouldRelease() {
-            holder = nil
-            metalContext?.cleanLoops()
-        }
-    }
-    func shouldRelease() -> Bool {
-        return useCount == 0
-    }
-    
-    deinit {
-        assert(Queue.mainQueue().isCurrent())
-    }
-}
-
-private var holder: ContextHolder?
-
-
 public struct LottieRunLoop : Hashable {
     public let fps: Int
     
     public func hash(into hasher: inout Hasher) {
         hasher.combine(fps)
-    }
-}
-
-private final class MetalRenderer: View {
-    private let texture: MTLTexture
-    private let metalLayer: CAMetalLayer = CAMetalLayer()
-    private let context: MetalContext
-    init(animation: LottieAnimation, context: MetalContext) {
-        self.context = context
-        let textureDesc: MTLTextureDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(animation.size.width) * animation.backingScale, height: Int(animation.size.height) * animation.backingScale, mipmapped: false)
-        textureDesc.sampleCount = 1
-        textureDesc.textureType = .type2D
-        
-        self.texture = context.device.makeTexture(descriptor: textureDesc)!
-        
-        super.init(frame: NSMakeRect(0, 0, animation.viewSize.width, animation.viewSize.height))
-        
-        self.metalLayer.device = context.device
-        self.metalLayer.framebufferOnly = true
-        self.metalLayer.isOpaque = false
-        self.metalLayer.contentsScale = backingScaleFactor
-        self.wantsLayer = true
-        self.layer?.addSublayer(metalLayer)
-        metalLayer.frame = CGRect(origin: CGPoint(), size: animation.viewSize)
-        holder?.incrementUseCount()
-    }
-    
-    override func layout() {
-        super.layout()
-        metalLayer.frame = self.bounds
-    }
-    
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-    
-    deinit {
-        holder?.decrementUseCount()
-    }
-    
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        self.metalLayer.contentsScale = backingScaleFactor
-    }
-    
-    override func removeFromSuperview() {
-        super.removeFromSuperview()
-    }
-    
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    func draw(frame: RenderedFrame, commandBuffer: MTLCommandBuffer) -> MTLDrawable? {
-        
-        guard let drawable = metalLayer.nextDrawable(), let data = frame.data else {
-            return nil
-        }
-        return data.withUnsafeBytes { pointer in
-            let bytes = pointer.baseAddress!.assumingMemoryBound(to: UInt8.self)
-            let size: NSSize = frame.size
-            let backingScale: Int = frame.backingScale
-            
-            let region = MTLRegionMake2D(0, 0, Int(size.width) * backingScale, Int(size.height) * backingScale)
-            
-            self.texture.replace(region: region, mipmapLevel: 0, withBytes: bytes, bytesPerRow: Int(size.width) * backingScale * 4)
-            
-            let renderPassDescriptor = MTLRenderPassDescriptor()
-            renderPassDescriptor.colorAttachments[0].texture = drawable.texture
-            renderPassDescriptor.colorAttachments[0].loadAction = .clear
-            renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
-                   
-            let renderEncoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor)!
-            
-            renderEncoder.setRenderPipelineState(self.context.pipelineState)
-            renderEncoder.setVertexBuffer(self.context.vertexBuffer, offset: 0, index: 0)
-            renderEncoder.setFragmentTexture(self.texture, index: 0)
-            renderEncoder.setFragmentSamplerState(self.context.sampler, index: 0)
-            
-            var mirror = frame.mirror
-            
-            renderEncoder.setFragmentBytes(&mirror, length: MemoryLayout<Bool>.size, index: 0)
-            
-            renderEncoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: 1)
-            
-            renderEncoder.endEncoding()
-                    
-            return drawable
-        }
-    }
-
-    
-    func render(frame: RenderedFrame, runLoop: LottieRunLoop) {
-        guard let commandQueue = self.context.commandQueue else {
-            return
-        }
-        self.context.add(self, frame: frame, runLoop: runLoop, commandQueue: commandQueue)
     }
 }
 
@@ -2834,7 +2660,7 @@ open class LottiePlayerView : View {
     }
     
     public func releaseFinishedContext() {
-        guard let context = self.context, holder == nil, let current = self.currentFallback, self.currentState == .finished else {
+        guard let context = self.context, let current = self.currentFallback, self.currentState == .finished else {
             return
         }
         let generation = self.playRequestGeneration
@@ -3003,127 +2829,80 @@ open class LottiePlayerView : View {
                 let previousFallback = self.currentFallback
                 self.currentFallback = nil
                 self.stateValue.set(self._currentState.modify { _ in .initializing })
-                if !animation.runOnQueue.isCurrent() && animation.supportsMetal {
-                    if holder == nil {
-                        holder = ContextHolder()
-                    }
+                let fallback = SimpleLayer()
+                fallback.frame = CGRect(origin: CGPoint(), size: self.frame.size)
+                fallback.contentsGravity = .resize
+                self.layer?.addSublayer(fallback)
+                if animated {
+                    fallback.animateAlpha(from: 0, to: 1, duration: 0.2)
+                }
+                let layer = Unmanaged.passRetained(fallback)
+                let fallbackState = LottieFallbackLayerState()
+                self.currentFallback = (fallback, fallbackState)
+                var restartingFrozenLayer = self.restartingFrozenLayer
+                self.restartingFrozenLayer = nil
+                
+                var cachedContext: Unmanaged<AnimationPlayerContext>?
+                var savedFallback: (layer: SimpleLayer, state: LottieFallbackLayerState)?
+                if let context = self.context, saveContext {
+                    cachedContext = Unmanaged.passRetained(context)
+                    savedFallback = previousFallback
                 } else {
-                    holder = nil
+                    cachedContext = nil
+                    savedFallback = nil
+                }
+                let handOff: (Bool) -> Void = { removeFrozenLayer in
+                    if let saved = savedFallback {
+                        savedFallback = nil
+                        saved.state.silenced = true
+                        saved.layer.removeFromSuperlayer()
+                    }
+                    _ = cachedContext?.takeRetainedValue()
+                    cachedContext = nil
+                    if removeFrozenLayer {
+                        restartingFrozenLayer?.removeFromSuperlayer()
+                        restartingFrozenLayer = nil
+                    }
                 }
                 
-                if let holder = holder {
-                    self.restartingFrozenLayer?.removeFromSuperlayer()
-                    self.restartingFrozenLayer = nil
-                    let metal = MetalRenderer(animation: animation, context: holder.context)
-                    self.addSubview(metal)
-                    let layer = Unmanaged.passRetained(metal)
-                    
-                    
-                    var cachedContext:Unmanaged<AnimationPlayerContext>?
-                    if let context = self.context, saveContext {
-                        cachedContext = Unmanaged.passRetained(context)
-                    }  else  {
-                        cachedContext = nil
+                self.context = AnimationPlayerContext(animation, displayFrame: { frame, _ in
+                    lottieDispatchMain {
+                        layer.takeUnretainedValue().setLottieFrame(frame)
+                        handOff(true)
                     }
-                    
-                    self.context = AnimationPlayerContext(animation, maxRefreshRate: holder.context.refreshRate, displayFrame: { frame, runLoop in
-                        layer.takeUnretainedValue().render(frame: frame, runLoop: runLoop)
-                    }, release: {
-                        delay(0.032, closure: {
-                            layer.takeRetainedValue().removeFromSuperview()
-                            _ = cachedContext?.takeRetainedValue()
-                            cachedContext = nil
-                        })
-                        
-                    }, updateState: { [weak self] state in
-                        guard let `self` = self else {
+                }, release: {
+                    delay(0.032, closure: {
+                        handOff(true)
+                        if fallbackState.frozen {
+                            _ = layer.takeRetainedValue()
                             return
                         }
-                        switch state {
-                        case .playing, .failed, .stoped:
-                            _ = cachedContext?.takeRetainedValue()
-                            cachedContext = nil
-                        default:
-                            break
+                        let view = layer.takeRetainedValue()
+                        if animated {
+                            view.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
+                                view?.removeFromSuperlayer()
+                            })
+                        } else {
+                            view.removeFromSuperlayer()
                         }
-                        self.stateValue.set(self._currentState.modify { _ in state } )
                     })
-                } else {
-                    let fallback = SimpleLayer()
-                    fallback.frame = CGRect(origin: CGPoint(), size: self.frame.size)
-                    fallback.contentsGravity = .resize
-                    self.layer?.addSublayer(fallback)
-                    if animated {
-                        fallback.animateAlpha(from: 0, to: 1, duration: 0.2)
+                }, updateState: { [weak self] state in
+                    switch state {
+                    case .playing, .stoped, .finished:
+                        handOff(true)
+                    case .failed:
+                        handOff(false)
+                    default:
+                        break
                     }
-                    let layer = Unmanaged.passRetained(fallback)
-                    let fallbackState = LottieFallbackLayerState()
-                    self.currentFallback = (fallback, fallbackState)
-                    var restartingFrozenLayer = self.restartingFrozenLayer
-                    self.restartingFrozenLayer = nil
-                    
-                    var cachedContext: Unmanaged<AnimationPlayerContext>?
-                    var savedFallback: (layer: SimpleLayer, state: LottieFallbackLayerState)?
-                    if let context = self.context, saveContext {
-                        cachedContext = Unmanaged.passRetained(context)
-                        savedFallback = previousFallback
-                    } else {
-                        cachedContext = nil
-                        savedFallback = nil
+                    if fallbackState.frozen || fallbackState.silenced {
+                        return
                     }
-                    let handOff: (Bool) -> Void = { removeFrozenLayer in
-                        if let saved = savedFallback {
-                            savedFallback = nil
-                            saved.state.silenced = true
-                            saved.layer.removeFromSuperlayer()
-                        }
-                        _ = cachedContext?.takeRetainedValue()
-                        cachedContext = nil
-                        if removeFrozenLayer {
-                            restartingFrozenLayer?.removeFromSuperlayer()
-                            restartingFrozenLayer = nil
-                        }
+                    guard let `self` = self else {
+                        return
                     }
-                    
-                    self.context = AnimationPlayerContext(animation, displayFrame: { frame, _ in
-                        Queue.mainQueue().async {
-                            layer.takeUnretainedValue().setLottieFrame(frame)
-                            handOff(true)
-                        }
-                    }, release: {
-                        delay(0.032, closure: {
-                            handOff(true)
-                            if fallbackState.frozen {
-                                _ = layer.takeRetainedValue()
-                                return
-                            }
-                            let view = layer.takeRetainedValue()
-                            if animated {
-                                view.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
-                                    view?.removeFromSuperlayer()
-                                })
-                            } else {
-                                view.removeFromSuperlayer()
-                            }
-                        })
-                    }, updateState: { [weak self] state in
-                        switch state {
-                        case .playing, .stoped, .finished:
-                            handOff(true)
-                        case .failed:
-                            handOff(false)
-                        default:
-                            break
-                        }
-                        if fallbackState.frozen || fallbackState.silenced {
-                            return
-                        }
-                        guard let `self` = self else {
-                            return
-                        }
-                        self.stateValue.set(self._currentState.modify { _ in state } )
-                    })
-                }
+                    self.stateValue.set(self._currentState.modify { _ in state } )
+                })
             }
         } else {
             let wasFrozen = self.context == nil && self.frozen != nil

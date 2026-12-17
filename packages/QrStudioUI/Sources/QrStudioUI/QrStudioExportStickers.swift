@@ -39,7 +39,7 @@ func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> 
     guard pixelSide > 0, let data = NSDataAsset(name: "PlaneLogoPlain")?.data else {
         return nil
     }
-    let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_plane"), size: CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide)), backingScale: 1), type: .lottie, cachePurpose: .none, metalSupport: false)
+    let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_plane"), size: CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide)), backingScale: 1), type: .lottie, cachePurpose: .none)
     guard let renderer = animation.initialize() else {
         return nil
     }
@@ -138,7 +138,7 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
         data = value
     }
 
-    let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .media(file.fileId), size: renderSize, backingScale: 1), type: type, cachePurpose: .none, metalSupport: false)
+    let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .media(file.fileId), size: renderSize, backingScale: 1), type: type, cachePurpose: .none)
     guard let renderer = animation.initialize() else {
         return nil
     }

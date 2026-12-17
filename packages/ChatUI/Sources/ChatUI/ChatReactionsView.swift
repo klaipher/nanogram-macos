@@ -1160,7 +1160,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             }
             |> take(1)
             |> map { data in
-                return LottieAnimation(compressed: data, key: .init(key: .bundle("_effect_\(reaction.value.value)"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
+                return LottieAnimation(compressed: data, key: .init(key: .bundle("_effect_\(reaction.value.value)"), size: size), cachePurpose: .none, playPolicy: .once)
             } |> deliverOnMainQueue
 
             self.effectDisposable.set(signal.start(next: { [weak self] animation in
@@ -1577,7 +1577,7 @@ final class ChatReactionsView : ChatLayerSceneView {
             }
             |> take(1)
             |> map { data in
-                return LottieAnimation(compressed: data, key: .init(key: .bundle("_effect_\(reaction.value.value)"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
+                return LottieAnimation(compressed: data, key: .init(key: .bundle("_effect_\(reaction.value.value)"), size: size), cachePurpose: .none, playPolicy: .once)
             } |> deliverOnMainQueue
 
             self.effectDisposable.set(signal.start(next: { [weak self] animation in

@@ -326,8 +326,16 @@ final class LottieData {
 private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.default)
 
 
+struct LottieSurfaceTarget {
+    let width: Int
+    let height: Int
+    let bytesPerRow: Int
+    let colorSpace: CGColorSpace
+}
+
 enum LottieCachedFrame {
     case decoded(Data)
+    case decodedSurface(LottieFrameSurface)
     case sameAsPrevious
 }
 
@@ -452,12 +460,12 @@ final class LottieFileSupplyment {
         switch self.readFrame(previous: previous, frame: frame, previousFrame: nil) {
         case let .decoded(data):
             return data
-        case .sameAsPrevious, .none:
+        case .decodedSurface, .sameAsPrevious, .none:
             return nil
         }
     }
     
-    func readFrame(previous: Data?, frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
+    func readFrame(previous: Data?, frame: Int, previousFrame: Int?, surface target: LottieSurfaceTarget? = nil) -> LottieCachedFrame? {
         if !self.data.finishedFlag.with({ $0 }) {
             return nil
         }
@@ -481,7 +489,17 @@ final class LottieFileSupplyment {
                         return
                     }
                     let pool = LottieFrameBufferPool.shared
-                    guard let buffer = pool.take(bufferSize) else {
+                    var lease: LottieFrameSurface?
+                    var storage: UnsafeMutableRawPointer?
+                    if let target, target.bytesPerRow * target.height == bufferSize, let candidate = LottieFrameSurfacePool.shared.lease(width: target.width, height: target.height, bytesPerRow: target.bytesPerRow, colorSpace: target.colorSpace), candidate.surface.bytesPerRow == target.bytesPerRow, candidate.surface.allocationSize >= bufferSize {
+                        candidate.surface.lock(options: [], seed: nil)
+                        lease = candidate
+                        storage = candidate.surface.baseAddress
+                    }
+                    if storage == nil {
+                        storage = pool.take(bufferSize)
+                    }
+                    guard let buffer = storage else {
                         self.lastCompressedFrame = nil
                         return
                     }
@@ -492,7 +510,11 @@ final class LottieFileSupplyment {
                         pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
                     }
                     guard decoded else {
-                        pool.give(buffer, size: bufferSize)
+                        if let lease {
+                            lease.surface.unlock(options: [], seed: nil)
+                        } else {
+                            pool.give(buffer, size: bufferSize)
+                        }
                         self.lastCompressedFrame = nil
                         self.data.forgetFrame(frame)
                         return
@@ -512,7 +534,12 @@ final class LottieFileSupplyment {
                             }
                         }
                     }
-                    rendered = .decoded(pool.data(wrapping: buffer, count: bufferSize))
+                    if let lease {
+                        lease.surface.unlock(options: [], seed: nil)
+                        rendered = .decodedSurface(lease)
+                    } else {
+                        rendered = .decoded(pool.data(wrapping: buffer, count: bufferSize))
+                    }
                 } else {
                     self.lastCompressedFrame = nil
                 }

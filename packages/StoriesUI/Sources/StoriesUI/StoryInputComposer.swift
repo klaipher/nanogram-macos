@@ -840,7 +840,7 @@ final class StoryInputComposer {
         }
         |> take(1)
         |> map { data in
-            return LottieAnimation(compressed: data, key: .init(key: .bundle("_live_stream_effect"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
+            return LottieAnimation(compressed: data, key: .init(key: .bundle("_live_stream_effect"), size: size), cachePurpose: .none, playPolicy: .once)
         } |> deliverOnMainQueue
         effectDisposable.set(signal.start(next: { [weak self] animation in
             if let animation {

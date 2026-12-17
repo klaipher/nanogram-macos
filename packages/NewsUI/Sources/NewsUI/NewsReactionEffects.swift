@@ -81,7 +81,7 @@ public enum NewsReactionEffects {
                 landing.conceal(false)
                 return
             }
-            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("drawn-reaction-center-\(value)"), size: size), cachePurpose: .none, playPolicy: .once, metalSupport: false)
+            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("drawn-reaction-center-\(value)"), size: size), cachePurpose: .none, playPolicy: .once)
             let view = EmojiAnimationEffectView(animation: .builtin(animation), animationSize: size, animationPoint: .zero, frameRect: content.bounds)
             var finished = false
             let finish: () -> Void = { [weak view] in

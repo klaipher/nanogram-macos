@@ -449,7 +449,7 @@ public final class EmojiScreenEffect {
         }
         let frames = data |> map { data in
             data.map { LottieAnimation(compressed: $0, key: .init(key: .bundle("drawn-reaction-center-\(value)"), size: size),
-                                       cachePurpose: .none, playPolicy: .once, metalSupport: false) }
+                                       cachePurpose: .none, playPolicy: .once) }
         } |> deliverOnMainQueue
         largeReactionCenterDisposable.set(frames.start(next: { [weak self, weak parent] animation in
             guard let self, let parent, let animation else { return }
