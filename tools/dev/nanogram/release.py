@@ -194,7 +194,7 @@ def archived_app(archive_path: Path) -> Path:
 
 
 def check_archive(archive_path: Path, log: Path, edition: str) -> None:
-    """buildcheck (release flags on every compile, arm64, macOS 15.0) and the edition checks on the archived app."""
+    """buildcheck (release flags on every compile, arm64, the xcconfig's macOS minimum) and the edition checks on the archived app."""
     app = archived_app(archive_path)
     problems = buildcheck.check_log(log.read_text(errors="replace"), release=True)
     problems += buildcheck.check_binary(app)
@@ -670,6 +670,7 @@ def testflight(export_only: bool = False) -> Path:
 
 RELEASES_REPO = "https://github.com/klaipher/nanogram-releases"
 SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+# Sparkle never offers an item to a Mac below this, so older systems keep the last build that runs on them.
 MIN_MACOS = buildcheck.MIN_OS
 
 

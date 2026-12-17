@@ -2,7 +2,7 @@
 // tools/dev/tg passes it with -xcconfig (Xcode UI: XCODE_XCCONFIG_FILE, see `tg xcode`), which ranks above
 // project and target settings, so upstream's project files stay untouched.
 
-MACOSX_DEPLOYMENT_TARGET = 15.0
+MACOSX_DEPLOYMENT_TARGET = 26.0
 ARCHS = arm64
 ONLY_ACTIVE_ARCH = YES
 

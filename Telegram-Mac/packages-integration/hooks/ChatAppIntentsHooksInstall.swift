@@ -6,7 +6,6 @@ import ChatAppIntents
 #if canImport(AppIntents)
 import AppIntents
 
-@available(macOS 14.0, *)
 struct NanogramAppIntentsPackage: AppIntentsPackage {
     static var includedPackages: [any AppIntentsPackage.Type] {
         return [ChatAppIntentsPackage.self]

@@ -4,7 +4,7 @@ Nanogram is an unofficial Telegram client for macOS, forked from
 [Telegram for macOS](https://github.com/TelegramMessenger/telegram-macos) and kept in sync with its released code.
 It is the Mac sibling of Nanogram for iOS: the same app, tuned to build faster and run lighter.
 
-- Apple Silicon only, macOS 15 or newer, Xcode 27.
+- Apple Silicon only, macOS 26 or newer, Xcode 27.
 - Identity: `org.klaipher.Nanogram` (share extension `org.klaipher.Nanogram.MacShare`), team `YGTMYL879P`, one app
   group `YGTMYL879P.org.klaipher.Nanogram`. The app is `Nanogram.app`; Telegram's update, crash-bot and store
   endpoints are removed.

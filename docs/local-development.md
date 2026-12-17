@@ -20,7 +20,7 @@ and manifests change only by small, marked hook lines.
 
 ## Prerequisites
 
-- Apple Silicon Mac, macOS 15 or newer, **Xcode 27.x** selected (`xcode-select -p`) with the Metal toolchain
+- Apple Silicon Mac, macOS 26 or newer, **Xcode 27.x** selected (`xcode-select -p`) with the Metal toolchain
   (`xcodebuild -downloadComponent MetalToolchain`).
 - Homebrew: `cmake ninja meson pkg-config autoconf automake libtool rustup` (`scripts/setup_build_env.sh` installs
   them). No x86 assemblers (`nasm`, `yasm`) and no Rosetta: everything is built for arm64 only.
@@ -37,14 +37,14 @@ tools/dev/tg build    # debug app, direct edition
 
 ## Our settings layer
 
-Our build settings live in `nanogram/Nanogram.xcconfig` (deployment target 15.0, `arm64` only, release
+Our build settings live in `nanogram/Nanogram.xcconfig` (deployment target 26.0, `arm64` only, release
 optimization) and the edition files in `nanogram/editions/`. Upstream's project files and package manifests stay
 untouched: `tg build` passes the edition xcconfig with `-xcconfig`, which ranks above project and target settings,
 and passes the compilation conditions (`NANOGRAM`, `STABLE`, `NANOGRAM_MAS`) as command-line build settings.
 
 Every `tg build` ends with `buildcheck` (`tools/dev/nanogram/buildcheck.py`), which reads the build log and the built
-app and fails the build when any compile or link was not `arm64-apple-macos15.0`, any Mach-O in the bundle has
-a non-arm64 slice, or the main binary's `minos` is not 15.0. Release builds must also show `-O3` for every C
+app and fails the build when any compile or link was not `arm64-apple-macos26.0`, any Mach-O in the bundle has
+a non-arm64 slice, or the main binary's `minos` is not 26.0. Release builds must also show `-O3` for every C
 compile (read from Xcode's response files) with `-flto=thin` (Xcode 27 links ThinLTO bitcode without a link flag),
 and no Swift compile with runtime exclusivity checks (M17).
 
@@ -372,8 +372,8 @@ Xcode's automatic signing through the App Store Connect API key (`~/.config/tele
   (`security cms -D -i`), and no extension or XPC service signs the keys without a profile of its own. The Share
   extension and the decoder XPC service stay without the keys on the Mac: their App IDs have no confirmed capability
   and a restricted entitlement without a matching profile keeps the bundle from launching (iOS signs Share because its
-  App IDs have the capability). The check cannot prove the app launches on macOS 15 (the entitlements are documented
-  for macOS 26); the testers of the direct channel accepted that risk. The macOS App ID needs the Enhanced Security
+  App IDs have the capability). The check cannot prove the app launches on a Mac below 26 (the entitlements are documented
+  for macOS 26); since 2026-12-17 the minimum is 26 anyway, so the risk is gone. The macOS App ID needs the Enhanced Security
   capability first; until then the release stops at the check with a message saying so.
 
 ## Native libraries
@@ -420,15 +420,15 @@ What we changed in the build scripts:
 - arm64 only: the scripts that hard-coded `arm64 x86_64` (OpenH264, dav1d, tde2e, the three Rust libraries) build
   one slice; the others follow `ARCHS` from the xcconfig. The mozjpeg single-architecture path was
   broken upstream (outputs in the wrong place) and is fixed. OpenSSL is gone (BoringSSL replaced it, `core-xprojects/boringssl`).
-- The minimum macOS comes from `MACOSX_DEPLOYMENT_TARGET` (15.0 from the xcconfig) instead of hard-coded
+- The minimum macOS comes from `MACOSX_DEPLOYMENT_TARGET` (26.0 from the xcconfig) instead of hard-coded
   10.13 (dav1d).
 - Rust: every cargo call runs under `env -u MACOSX_DEPLOYMENT_TARGET`. With the variable at 12.0 or higher, host
   proc-macro crates fail to load ("can't find crate for `zeroize_derive`", Rust 1.91 and 1.96). The Rust objects
-  then default to macOS 11.0, which links fine into a 15.0 app.
+  then default to macOS 11.0, which links fine into a 26.0 app.
 - The framework stamp records `archs=` next to `deployment=`, so changing either rebuilds the libraries.
 - webrtc (`submodules/webrtc`, klaipher/webrtc) is compiled for macOS 14.0: its desktop capturer calls `CGDisplayStream*` and
-  `CGWindowListCreateImage*`, which are obsoleted (a hard error) at a 15.0 deployment target. Its objects link
-  into the 15.0 app and behave exactly as upstream's (which builds them for 10.13 against the same SDK). Moving
+  `CGWindowListCreateImage*`, which are obsoleted (a hard error) at a 15.0 or later deployment target. Its objects link
+  into the 26.0 app and behave exactly as upstream's (which builds them for 10.13 against the same SDK). Moving
   it to ScreenCaptureKit belongs upstream.
 
 ### Measured (2026-11-02, M-series 10 cores, Xcode 27.2, clean `core-xprojects/*/build`; dated: it still lists OpenSSL, which BoringSSL has since replaced)
@@ -712,7 +712,7 @@ UserDefaults as `nanogram.debug.<id>`; an unset key means the default. Reset all
 | `display.maxFrameRate` | Display | off | caps the shared display link that drives app animations at 60 or 30 Hz |
 | `media.jpegWideGamut` | Media | off | Display P3 photos are sent with their ICC profile instead of being flattened to sRGB |
 | `media.systemPictureInPicture` | Media | off | gallery videos use macOS picture-in-picture instead of Telegram's floating player (web and HLS videos keep Telegram's) |
-| `translation.onDevice` | On-device | off | translate on device with Apple's Translation models (macOS 15+, installed language pairs); off uses Telegram's server |
+| `translation.onDevice` | On-device | off | translate on device with Apple's Translation models (macOS 15+ in the API, installed language pairs); off uses Telegram's server |
 | `news.enabled` | News | **on** | News tab for every account; off hides it and the core sends no News request, event or background job (`NewsFeedConfiguration.swift`) |
 | `voice.transcribeOnServerButton` | Voice messages | **on** | "Transcribe on Telegram Server" line under an on-device voice transcription |
 | `chat.centeredHeader` | Chat | off | centered chat title capsule, pinned and translate bars as a capsule under it |

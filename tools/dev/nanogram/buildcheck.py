@@ -15,7 +15,20 @@ import sys
 from collections import OrderedDict
 from pathlib import Path
 
-MIN_OS = "15.0"
+XCCONFIG = Path(__file__).resolve().parents[3] / "nanogram" / "Nanogram.xcconfig"
+
+
+def _deployment_target(xcconfig: Path = XCCONFIG) -> str:
+    """The one place the minimum macOS lives is MACOSX_DEPLOYMENT_TARGET in nanogram/Nanogram.xcconfig; the build
+    check, the Sparkle appcast minimumSystemVersion and Info.plist's LSMinimumSystemVersion all follow it."""
+    for line in Path(xcconfig).read_text().splitlines():
+        match = re.match(r"^\s*MACOSX_DEPLOYMENT_TARGET\s*=\s*([0-9.]+)\s*(//.*)?$", line)
+        if match:
+            return match.group(1)
+    raise RuntimeError(f"no MACOSX_DEPLOYMENT_TARGET in {xcconfig}")
+
+
+MIN_OS = _deployment_target()
 ALLOWED_ARCHS = ("arm64", "air64")
 APPLE_BACK_DEPLOYMENT_PREFIX = "libswiftCompatibility"
 COMPILERS = {"clang", "clang++", "swiftc", "swift-frontend", "metal", "ld"}

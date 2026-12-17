@@ -21,7 +21,7 @@ def compile_line(target, extra=""):
 
 def link_line(extra=""):
     return (f"Ld /DD/X normal arm64 (in target 'X' from project 'P')\n    cd /src\n"
-            f"    {CLANG} -target arm64-apple-macos15.0 {extra} -o /DD/X\n")
+            f"    {CLANG} -target arm64-apple-macos26.0 {extra} -o /DD/X\n")
 
 
 class LogTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class LogTests(unittest.TestCase):
         self.assertTrue(any("x86_64" in p for p in problems), problems)
         self.assertTrue(any("'fileop'" in p for p in problems), problems)
 
-    def test_arm64_15_log_accepted(self):
+    def test_arm64_26_log_accepted(self):
         self.assertEqual(buildcheck.check_log((FIXTURES / "build-debug-arm64.log").read_text()), [])
 
     def test_old_min_version_rejected(self):
@@ -59,7 +59,7 @@ class LogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             resp = Path(tmp) / "common-args.resp"
             resp.write_text("-fmessage-length=0 -Os -fobjc-arc\n")
-            log = compile_line("arm64-apple-macos15.0", f"@{resp}") + link_line("-flto=thin")
+            log = compile_line("arm64-apple-macos26.0", f"@{resp}") + link_line("-flto=thin")
             problems = buildcheck.check_log(log, release=True)
             self.assertTrue(any("-Os" in p for p in problems), problems)
             resp.write_text("-fmessage-length=0 -O3 -flto=thin -fobjc-arc\n")
@@ -68,16 +68,16 @@ class LogTests(unittest.TestCase):
     def test_release_requires_thin_lto_compiles(self):
         # Xcode 27 passes no -flto=thin at the link (seen in the first real release archive): ThinLTO shows as
         # bitcode compiles, which the linker optimizes; relocatable package merges (ld -r) carry no LTO flag.
-        log = compile_line("arm64-apple-macos15.0", "-O3") + link_line()
+        log = compile_line("arm64-apple-macos26.0", "-O3") + link_line()
         problems = buildcheck.check_log(log, release=True)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("-flto=thin", problems[0])
         self.assertIn("C compile", problems[0])
-        good = compile_line("arm64-apple-macos15.0", "-O3 -flto=thin") + link_line() + link_line("-r")
+        good = compile_line("arm64-apple-macos26.0", "-O3 -flto=thin") + link_line() + link_line("-r")
         self.assertEqual(buildcheck.check_log(good, release=True), [])
 
     def test_debug_does_not_require_release_flags(self):
-        self.assertEqual(buildcheck.check_log(compile_line("arm64-apple-macos15.0", "-O0") + link_line()), [])
+        self.assertEqual(buildcheck.check_log(compile_line("arm64-apple-macos26.0", "-O0") + link_line()), [])
 
     def test_release_swift_without_unchecked_exclusivity_rejected(self):
         # M17: Release passes SWIFT_ENFORCE_EXCLUSIVE_ACCESS=off on the command line so it reaches the packages,
@@ -85,8 +85,8 @@ class LogTests(unittest.TestCase):
         def swift(target, extra):
             return (f"SwiftDriver {target} normal arm64 com.apple.xcode.tools.swift.compiler "
                     f"(in target '{target}' from project 'P')\n    cd /src\n    builtin-SwiftDriver -- "
-                    f"/usr/bin/swiftc -module-name {target} -O {extra} -target arm64-apple-macos15.0\n")
-        base = compile_line("arm64-apple-macos15.0", "-O3 -flto=thin") + link_line("-flto=thin")
+                    f"/usr/bin/swiftc -module-name {target} -O {extra} -target arm64-apple-macos26.0\n")
+        base = compile_line("arm64-apple-macos26.0", "-O3 -flto=thin") + link_line("-flto=thin")
         log = base + swift("Telegram", "-enforce-exclusivity\\=unchecked") + swift("Postbox", "")
         problems = buildcheck.check_log(log, release=True)
         self.assertEqual(len(problems), 1, problems)
@@ -102,12 +102,12 @@ class LogTests(unittest.TestCase):
     def test_debug_log_with_verify_module_rejected(self):
         log = ("VerifyModule /DD/Build/Products/Debug/Sparkle.framework (in target 'Sparkle' from project 'Sparkle')\n"
                "    cd /src\n    builtin-verifyModule /DD/Sparkle.framework\n\n"
-               + compile_line("arm64-apple-macos15.0") + "Build Timing Summary\n\nVerifyModule (1 task) | 2.201 seconds\n")
+               + compile_line("arm64-apple-macos26.0") + "Build Timing Summary\n\nVerifyModule (1 task) | 2.201 seconds\n")
         problems = buildcheck.check_log(log)
         self.assertEqual(problems, ["VerifyModule ran in a Debug build"])
 
     def test_debug_log_with_app_intents_extraction_rejected(self):
-        log = (compile_line("arm64-apple-macos15.0")
+        log = (compile_line("arm64-apple-macos26.0")
                + "ExtractAppIntentsMetadata (in target 'ChatUI' from project 'ChatUI')\n    cd /src\n\n"
                + "GenerateDSYMFile /DD/X.dSYM /DD/X (in target 'X' from project 'P')\n    cd /src\n")
         problems = buildcheck.check_log(log)
@@ -116,11 +116,11 @@ class LogTests(unittest.TestCase):
 
     def test_release_log_may_verify_modules(self):
         log = ("VerifyModule /DD/Sparkle.framework (in target 'Sparkle' from project 'Sparkle')\n    cd /src\n\n"
-               + compile_line("arm64-apple-macos15.0", "-O3 -flto=thin") + link_line("-flto=thin"))
+               + compile_line("arm64-apple-macos26.0", "-O3 -flto=thin") + link_line("-flto=thin"))
         self.assertEqual(buildcheck.check_log(log, release=True), [])
 
     def test_task_name_inside_a_path_is_not_a_task(self):
-        log = compile_line("arm64-apple-macos15.0", "-I/src/VerifyModule/include")
+        log = compile_line("arm64-apple-macos26.0", "-I/src/VerifyModule/include")
         self.assertEqual(buildcheck.check_log(log), [])
 
 
@@ -186,12 +186,12 @@ def fake_app(directory, binary):
 class BinaryTests(unittest.TestCase):
     def test_arm64_15_binary_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
-            app = fake_app(tmp, build_binary(tmp, ["arm64"], "15.0"))
+            app = fake_app(tmp, build_binary(tmp, ["arm64"], "26.0"))
             self.assertEqual(buildcheck.check_binary(app), [])
 
     def test_fat_binary_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            app = fake_app(tmp, build_binary(tmp, ["arm64", "x86_64"], "15.0"))
+            app = fake_app(tmp, build_binary(tmp, ["arm64", "x86_64"], "26.0"))
             problems = buildcheck.check_binary(app)
             self.assertTrue(any("x86_64" in p for p in problems), problems)
 
@@ -204,7 +204,7 @@ class BinaryTests(unittest.TestCase):
 
     def test_uncompiled_metal_shader_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            app = fake_app(tmp, build_binary(tmp, ["arm64"], "15.0"))
+            app = fake_app(tmp, build_binary(tmp, ["arm64"], "26.0"))
             resources = app / "Contents" / "Resources" / "MetalEngine_MetalEngine.bundle" / "Contents" / "Resources"
             resources.mkdir(parents=True)
             (resources / "MetalEngineShaders.metal").write_text("kernel void k() {}")

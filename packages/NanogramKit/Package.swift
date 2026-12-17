@@ -8,7 +8,7 @@ let nanogramSwiftSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "NanogramKit",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .library(name: "NanogramKit", targets: ["NanogramKit"]),
     ],

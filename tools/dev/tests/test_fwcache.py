@@ -277,7 +277,7 @@ class StampTests(unittest.TestCase):
             self.assertNotIn(str(config.ROOT), stamp, unit)
             self.assertNotIn(str(Path.home()), stamp, unit)
             self.assertIn("archs=arm64\n", stamp)
-            self.assertIn("deployment=15.0\n", stamp)
+            self.assertIn("deployment=26.0\n", stamp)
 
     def test_build_tool_versions_are_in_the_stamps_that_use_them(self):
         want = {"webrtc": ("cmake", "ninja"), "tde2e": ("cmake", "ninja"), "mozjpeg": ("cmake", "ninja"),

@@ -1,4 +1,4 @@
-"""`tg frameworks`: native libraries with our settings (arm64, macOS 15), through the shared cache.
+"""`tg frameworks`: native libraries with our settings (arm64, the macOS minimum from the xcconfig), through the shared cache.
 
 Each library is current, restored from ~/.cache/nanogram-macos/frameworks (fwcache.py) or built.
 Upstream's scripts/configure_frameworks.sh runs only when something must be built; it skips current and restored

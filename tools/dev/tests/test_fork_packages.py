@@ -1,6 +1,6 @@
 """Fork-owned Swift packages follow the NanogramKit convention (round-2 spec R2-17).
 
-Each one declares tools 6.2, Swift 6 language mode and warnings as errors. The floor is macOS 15 unless an upstream
+Each one declares tools 6.2, Swift 6 language mode and warnings as errors. The floor is macOS 26 unless an upstream
 package (still at 10.13) depends on it: SwiftPM refuses a dependency whose minimum is above its dependent's.
 """
 import re
@@ -53,14 +53,14 @@ class ForkPackageTests(unittest.TestCase):
                 self.assertIn("swiftLanguageModes: [.v6]", text)
                 self.assertIn(".treatAllWarnings(as: .error)", text)
 
-    def test_floor_is_15_unless_an_upstream_package_depends_on_it(self):
+    def test_floor_is_26_unless_an_upstream_package_depends_on_it(self):
         for name in FORK_PACKAGES + PENDING_SWIFT6:
             text = manifest(name)
             with self.subTest(package=name):
                 if name in UPSTREAM_DEPENDENTS_KEEP_FLOOR:
-                    self.assertTrue(upstream_dependents(name), f"{name} has no upstream dependent; raise it to .v15")
+                    self.assertTrue(upstream_dependents(name), f"{name} has no upstream dependent; raise it to .v26")
                 else:
-                    self.assertIn(".macOS(.v15)", text)
+                    self.assertIn(".macOS(.v26)", text)
 
     def test_nanogram_packages_are_all_listed(self):
         for path in PACKAGES.glob("Nanogram*/Package.swift"):

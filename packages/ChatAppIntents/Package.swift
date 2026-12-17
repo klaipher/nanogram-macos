@@ -8,7 +8,7 @@ let nanogramSwiftSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "ChatAppIntents",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .library(name: "ChatAppIntents", targets: ["ChatAppIntents"]),
     ],

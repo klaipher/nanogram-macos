@@ -61,7 +61,7 @@ class BuildEnvironmentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(config, "CACHE_DIR", Path(tmp)):
             env = frameworks.build_environment(Path("/tmp/timing.tsv"), base={})
         self.assertEqual(env["XCODE_XCCONFIG_FILE"], str(config.ROOT / "nanogram" / "Nanogram.xcconfig"))
-        self.assertEqual(env["MACOSX_DEPLOYMENT_TARGET"], "15.0")
+        self.assertEqual(env["MACOSX_DEPLOYMENT_TARGET"], "26.0")
         self.assertEqual(env["ARCHS"], "arm64")
         self.assertEqual(env["CMAKE_POLICY_VERSION_MINIMUM"], "3.5")
         self.assertEqual(env["BUILD_TIMING_LOG"], "/tmp/timing.tsv")
