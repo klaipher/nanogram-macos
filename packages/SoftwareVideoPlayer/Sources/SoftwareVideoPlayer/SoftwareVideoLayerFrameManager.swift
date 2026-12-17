@@ -24,14 +24,12 @@ public final class SoftwareVideoLayerFrameManager {
     private var path: String?
     private var openGeneration = 0
     private var reopenScheduled = false
-    private var hasRendered = false
     private var failureBackoff = MediaDecodeBackoff(initial: 0.25, maximum: 30)
     private var waitBackoff = MediaDecodeBackoff(initial: 1.0 / 60.0, maximum: 1.0 / 15.0)
     
-    private var baseTimestamp: Double?
-    private var frames: [MediaTrackFrame] = []
-    private var minPts: CMTime?
-    private var maxPts: CMTime?
+    private var timeline = GifLoopTimeline()
+    private let clock: GifPlaybackClock?
+    private var feeder: GifSampleFeeder?
     
     private let account: Account
     private let resource: MediaResource
@@ -66,14 +64,40 @@ public final class SoftwareVideoLayerFrameManager {
         self.secondaryResource = secondaryResource
         self.queue = ThreadPoolQueue(threadPool: workers)
         self.layerHolder = layerHolder
+        self.clock = GifPlaybackClock()
+        if let clock = self.clock {
+            layerHolder.layer.controlTimebase = clock.timebase
+            self.feeder = GifSampleFeeder(sink: layerHolder.layer, anchor: { time in
+                clock.anchor(at: time)
+            }, didEnqueueFirst: { [weak self] in
+                DispatchQueue.main.async {
+                    self?.onRender?()
+                }
+            })
+        }
     }
     
     deinit {
+        self.layerHolder.layer.stopRequestingMediaData()
         self.dataDisposable.dispose()
         _ = self.openCancelled.swap(true)
     }
     
+    public func setPlaying(_ playing: Bool) {
+        self.clock?.setPlaying(playing)
+    }
+    
     public func start() {
+        guard self.clock != nil else {
+            DispatchQueue.main.async { [weak self] in
+                self?.onFailure?()
+            }
+            return
+        }
+        self.layerHolder.layer.requestMediaDataWhenReady(on: applyQueue.queue) { [weak self] in
+            self?.feeder?.drain()
+            self?.poll()
+        }
         let secondarySignal: Signal<String?, NoError>
         if let secondaryResource = self.secondaryResource {
             secondarySignal = self.account.postbox.mediaBox.resourceData(secondaryResource, option: .complete(waitUntilFetchStatus: false))
@@ -121,6 +145,7 @@ public final class SoftwareVideoLayerFrameManager {
                     strongSelf.sourceFailed = false
                     strongSelf.resetTimeline()
                     let _ = strongSelf.source.swap(source)
+                    strongSelf.poll()
                 } else if strongSelf.source.with({ $0 == nil }) {
                     strongSelf.sourceDidFail()
                 }
@@ -129,19 +154,19 @@ public final class SoftwareVideoLayerFrameManager {
     }
     
     private func resetTimeline() {
-        self.frames.removeAll()
-        self.baseTimestamp = nil
-        self.minPts = nil
-        self.maxPts = nil
+        self.feeder?.reset()
+        self.timeline.reset()
         self.waitBackoff.reset()
     }
     
     private func sourceDidFail() {
         self.sourceFailed = true
         let _ = self.source.swap(nil)
-        self.resetTimeline()
-        if self.hasRendered {
-            self.hasRendered = false
+        self.timeline.reset()
+        self.waitBackoff.reset()
+        let hadRendered = self.feeder?.hasEnqueued ?? false
+        self.feeder?.reset()
+        if hadRendered {
             self.layerHolder.layer.flushAndRemoveImage()
             DispatchQueue.main.async { [weak self] in
                 self?.onFailure?()
@@ -166,117 +191,70 @@ public final class SoftwareVideoLayerFrameManager {
         })
     }
     
-    public func tick(timestamp: Double) {
-        applyQueue.async {
-            if self.baseTimestamp == nil && !self.frames.isEmpty {
-                self.baseTimestamp = timestamp
-            }
-            
-            if let baseTimestamp = self.baseTimestamp {
-                var index = 0
-                var latestFrameIndex: Int?
-                while index < self.frames.count {
-                    if baseTimestamp + self.frames[index].position.seconds + self.frames[index].duration.seconds <= timestamp {
-                        latestFrameIndex = index
-                        //print("latestFrameIndex = \(index)")
-                    }
-                    index += 1
-                }
-                if let latestFrameIndex = latestFrameIndex {
-                    let frame = self.frames[latestFrameIndex]
-                    for i in (0 ... latestFrameIndex).reversed() {
-                        self.frames.remove(at: i)
-                    }
-                    if self.layerHolder.layer.status == .failed {
-                        self.layerHolder.layer.flush()
-                    }
-                    self.layerHolder.layer.enqueue(frame.sampleBuffer)
-                    self.hasRendered = true
-                    DispatchQueue.main.async {
-                        self.onRender?()
-                    }
-                }
-            }
-            
-            self.poll()
-        }
-    }
-    
     private var polling = false
     
     private func poll() {
-        if self.frames.count < 2 && !self.polling, !self.sourceFailed, let source = self.source.with({ $0 }) {
-            self.polling = true
-            let minPts = self.minPts
-            let maxPts = self.maxPts
-            self.queue.addTask(ThreadPoolTask { [weak self] state in
-                if state.cancelled.with({ $0 }) {
-                    applyQueue.async {
-                        self?.polling = false
-                    }
+        guard let feeder = self.feeder, feeder.wantsFrames, !self.polling, !self.sourceFailed, let source = self.source.with({ $0 }) else {
+            return
+        }
+        self.polling = true
+        let offset = self.timeline.offset
+        self.queue.addTask(ThreadPoolTask { [weak self] state in
+            if state.cancelled.with({ $0 }) {
+                applyQueue.async {
+                    self?.polling = false
+                }
+                return
+            }
+            guard self != nil else {
+                return
+            }
+            let result = source.takeFrame()
+            var frame: MediaTrackFrame?
+            var rawFrame: (pts: CMTime, duration: CMTime)?
+            if case let .value(decoded) = result {
+                rawFrame = (decoded.pts, decoded.duration)
+                frame = isolatedMediaTrackFrame(decoded, offset: offset, filterFrames: source.filterFrames, formats: source.formats)
+            }
+            let rotationAngle = CGFloat(source.info.rotationRadians)
+            let aspect = CGFloat(source.info.sampleAspectRatio)
+            applyQueue.async {
+                guard let strongSelf = self else {
                     return
                 }
-                if self != nil {
-                    let result = source.readFrame(maxPts: maxPts)
-                    let frameAndLoop: (MediaTrackFrame?, CGFloat, CGFloat, Bool)? = (result.0, result.1, result.2, result.3)
-                    let failed = result.4
-                    let hadLoop = result.3
-                    
-                    applyQueue.async {
-                        if let strongSelf = self {
-                            strongSelf.polling = false
-                            guard strongSelf.source.with({ $0 === source }) else {
-                                strongSelf.poll()
-                                return
-                            }
-                            if let (_, rotationAngle, aspect, _) = frameAndLoop {
-                                strongSelf.rotationAngle = rotationAngle
-                                strongSelf.aspect = aspect
-                            }
-                            var noFrame = false
-                            if let frame = frameAndLoop?.0 {
-                                if strongSelf.minPts == nil || CMTimeCompare(strongSelf.minPts!, frame.position) < 0 {
-                                    var position = CMTimeAdd(frame.position, frame.duration)
-                                    for _ in 0 ..< 1 {
-                                        position = CMTimeAdd(position, frame.duration)
-                                    }
-                                    strongSelf.minPts = position
-                                }
-                                strongSelf.frames.append(frame)
-                                strongSelf.frames.sort(by: { lhs, rhs in
-                                    if CMTimeCompare(lhs.position, rhs.position) < 0 {
-                                        return true
-                                    } else {
-                                        return false
-                                    }
-                                })
-                                //print("add frame at \(CMTimeGetSeconds(frame.position))")
-                                //let positions = strongSelf.frames.map { CMTimeGetSeconds($0.position) }
-                                //print("frames: \(positions)")
-                            } else {
-                                noFrame = true
-                                //print("not adding frames")
-                            }
-                            if hadLoop {
-                                strongSelf.maxPts = strongSelf.minPts
-                                strongSelf.minPts = nil
-                                strongSelf.failureBackoff.reset()
-                                //print("loop at \(strongSelf.minPts)")
-                            }
-                            if failed {
-                                strongSelf.sourceDidFail()
-                            } else if noFrame && !hadLoop {
-                                delay(strongSelf.waitBackoff.next(), onQueue: applyQueue.queue, closure: { [weak strongSelf] in
-                                    strongSelf?.poll()
-                                })
-                            } else {
-                                strongSelf.waitBackoff.reset()
-                                strongSelf.poll()
-                            }
-                        }
-                    }
+                strongSelf.polling = false
+                guard strongSelf.source.with({ $0 === source }) else {
+                    strongSelf.poll()
+                    return
                 }
-            })
-        }
+                strongSelf.rotationAngle = rotationAngle
+                strongSelf.aspect = aspect
+                switch result {
+                case .value:
+                    strongSelf.waitBackoff.reset()
+                    if let frame, let rawFrame {
+                        strongSelf.timeline.note(pts: rawFrame.pts, duration: rawFrame.duration)
+                        strongSelf.feeder?.add(frame)
+                        strongSelf.feeder?.drain()
+                        strongSelf.poll()
+                    } else {
+                        strongSelf.sourceDidFail()
+                    }
+                case .end:
+                    if strongSelf.timeline.completeLoop() {
+                        strongSelf.failureBackoff.reset()
+                        strongSelf.poll()
+                    } else {
+                        strongSelf.sourceDidFail()
+                    }
+                case .failed:
+                    strongSelf.sourceDidFail()
+                case .waiting:
+                    delay(strongSelf.waitBackoff.next(), onQueue: applyQueue.queue, closure: { [weak strongSelf] in
+                        strongSelf?.poll()
+                    })
+                }
+            }
+        })
     }
 }

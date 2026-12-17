@@ -25,6 +25,7 @@ not re-verified against the code; correct them on the next change in that area.
 - Chat open (ours, ChatUI, InputDataUI): the last emoticon presentation is kept process-wide (`sharedEmoticonPresentation`, dropped by the 60 s unused release); `LoomDefaultExportGate` exports a Loom screen's default file once per id off the main thread.
 - Memory (ours): `ChatLoomDrawnReactions.starImage()` is cached per backing scale and content filter; `LoomEditorTools.install()` no longer scans the bundled Loom catalog at launch (first use of the Loom Developer screen list, which still scans on the main thread then).
 - Hidden-app memory (ours): `MemoryPressureMonitor.unusedReleaseDelay` is 60 s (was 3 min); the builtin wallpaper bitmap is rendered once, off the main thread (`BuiltinBackgroundStore`, `prewarmBuiltinBackground(isDark:)` where the saved theme is applied).
+- GIF tiles (ours, `GifPlayerBufferView`, `SoftwareVideoLayerFrameManager`, `GifPlaybackPipeline`): AVSampleBufferDisplayLayer with a host-clock `controlTimebase`, source pts looped by offset, frames fed by `requestMediaDataWhenReady` (replaces the per-tile 25 fps tick); `MediaPlayerSurface` waits for layer readiness by event instead of a repeating timer; `MediaDecodePixels.webm` reuses a bounded scratch buffer.
 - Records (decisions): the unused upstream `LinearPCM16Resampler` (MediaRecorder) stays as upstream's code (owner rule 2026-12-16); S-02's tooltip and hit-test cost lives in the upstream Loom submodule and is not patched here.
 
 ### Dictator agent (tools/agent-harness) is opt-in

@@ -12,19 +12,10 @@ import TelegramUtils
 import CoreMedia
 
 public final class GifPlayerBufferView : TransformImageView {
-    public var timebase: CMTimebase!
-
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
     public private(set) var imageHolder: CGImage?
     public override init() {
         super.init()
-        initialize()
-    }
-
-    private func initialize() {
-        let timebase = createTimebase()!.takeRetainedValue()
-        CMTimebaseSetRate(timebase, rate: 0.0)
-        self.timebase = timebase
     }
     
     private var fileReference: FileMediaReference?
@@ -87,6 +78,7 @@ public final class GifPlayerBufferView : TransformImageView {
             }
             self.restoreThumbnail()
         }
+        manager.setPlaying(self.ticking)
         manager.start()
         needsLayout = true
     }
@@ -170,10 +162,8 @@ public final class GifPlayerBufferView : TransformImageView {
     
     required public init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        initialize()
     }
     
-    private var displayLink: ConstantDisplayLinkAnimator?
     public var ticking: Bool = false {
         didSet {
             if self.ticking != oldValue {
@@ -182,31 +172,14 @@ public final class GifPlayerBufferView : TransformImageView {
                     if self.videoLayer == nil, self.window != nil {
                         self.setupVideoLayer()
                     }
-                    let displayLink = ConstantDisplayLinkAnimator(update: { [weak self] in
-                        self?.displayLinkEvent()
-                    }, fps: 25)
-                    self.displayLink = displayLink
-                    displayLink.isPaused = false
-                    CMTimebaseSetRate(self.timebase, rate: 1.0)
+                    self.videoLayer?.0.setPlaying(true)
                 } else {
-                    if let displayLink = self.displayLink {
-                        self.displayLink = nil
-                        displayLink.isPaused = true
-                        displayLink.invalidate()
-                        CMTimebaseSetRate(self.timebase, rate: 0.0)
-                    }
+                    self.videoLayer?.0.setPlaying(false)
                     self.scheduleIdleRelease()
                 }
             }
         }
     }
-    
-    
-    private func displayLinkEvent() {
-        let timestamp = CMTimebaseGetTime(self.timebase).seconds
-        self.videoLayer?.0.tick(timestamp: timestamp)
-    }
-    
 
     private let maskLayer = CAShapeLayer()
     

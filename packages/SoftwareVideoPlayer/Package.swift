@@ -24,5 +24,12 @@ let package = Package(
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
             ],
             path: "Sources/SoftwareVideoPlayer"),
+        .testTarget(
+            name: "SoftwareVideoPlayerTests",
+            dependencies: [
+                "SoftwareVideoPlayer",
+                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
+            ],
+            path: "Tests/SoftwareVideoPlayerTests"),
     ]
 )

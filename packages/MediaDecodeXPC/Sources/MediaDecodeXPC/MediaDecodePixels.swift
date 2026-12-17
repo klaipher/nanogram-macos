@@ -2,6 +2,42 @@ import Foundation
 import CoreVideo
 import Accelerate
 
+final class MediaDecodeScratchPool {
+    static let shared = MediaDecodeScratchPool(capacity: 2)
+
+    private let lock = NSLock()
+    private let capacity: Int
+    private var buffers: [Data] = []
+
+    init(capacity: Int) {
+        self.capacity = capacity
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffers.count
+    }
+
+    func take(count: Int) -> Data {
+        lock.lock()
+        if let index = buffers.firstIndex(where: { $0.count == count }) {
+            let buffer = buffers.remove(at: index)
+            lock.unlock()
+            return buffer
+        }
+        lock.unlock()
+        return Data(count: count)
+    }
+
+    func give(_ buffer: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard buffers.count < capacity else { return }
+        buffers.append(buffer)
+    }
+}
+
 public enum MediaDecodePixels {
     private static let warmed: Void = {
         var buffer: CVPixelBuffer?
@@ -23,18 +59,25 @@ public enum MediaDecodePixels {
     }()
 
     public static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool) -> Data? {
+        var result = Data()
+        return webm(buffer, width: width, height: height, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply, into: &result) ? result : nil
+    }
+
+    public static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool, into result: inout Data) -> Bool {
         let sourceWidth = CVPixelBufferGetWidth(buffer)
         let sourceHeight = CVPixelBufferGetHeight(buffer)
         guard width > 0, height > 0, width <= 8192, height <= 8192, width <= 4096 * 4096 / height,
               bytesPerRow >= width * 4, bytesPerRow <= 128 * 1024 * 1024 / height,
               sourceWidth > 0, sourceHeight > 0, sourceWidth <= 8192, sourceHeight <= 8192, sourceWidth <= 4096 * 4096 / sourceHeight,
-              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return false }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let format = CVPixelBufferGetPixelFormatType(buffer)
         let alpha = format == alphaPlanarFormat
         let packed = format == kCVPixelFormatType_32BGRA
-        guard packed || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || alpha else { return nil }
-        var result = Data(count: bytesPerRow * height)
+        guard packed || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || alpha else { return false }
+        if result.count != bytesPerRow * height {
+            result = Data(count: bytesPerRow * height)
+        }
         let success = result.withUnsafeMutableBytes { destination -> Bool in
             guard let output = destination.baseAddress else { return false }
             var target = vImage_Buffer(data: output, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
@@ -66,13 +109,14 @@ public enum MediaDecodePixels {
             if width == sourceWidth, height == sourceHeight {
                 return convert(&target)
             }
-            var intermediate = Data(count: sourceWidth * sourceHeight * 4)
+            var intermediate = MediaDecodeScratchPool.shared.take(count: sourceWidth * sourceHeight * 4)
+            defer { MediaDecodeScratchPool.shared.give(intermediate) }
             return intermediate.withUnsafeMutableBytes { bytes in
                 var converted = vImage_Buffer(data: bytes.baseAddress!, height: vImagePixelCount(sourceHeight), width: vImagePixelCount(sourceWidth), rowBytes: sourceWidth * 4)
                 guard convert(&converted) else { return false }
                 return vImageScale_ARGB8888(&converted, &target, nil, vImage_Flags(kvImageDoNotTile)) == kvImageNoError
             }
         }
-        return success ? result : nil
+        return success
     }
 }

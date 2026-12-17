@@ -12,13 +12,13 @@ private final class MediaPlayerViewLayer: AVSampleBufferDisplayLayer {
 }
 
 private enum PollStatus: CustomStringConvertible {
-    case delay(Double)
+    case waitForReadiness
     case finished
 
     var description: String {
         switch self {
-        case let .delay(value):
-            return "delay(\(value))"
+        case .waitForReadiness:
+            return "waitForReadiness"
         case .finished:
             return "finished"
         }
@@ -83,7 +83,7 @@ public final class MediaPlayerSurface {
     }
 
     var takeFrameAndQueue: (Queue, () -> MediaTrackFrameResult)?
-    var timer: SwiftSignalKit.Timer?
+    private var readinessLayer: AVSampleBufferDisplayLayer?
     var polling = false
     private var pollingGeneration = 0
 
@@ -151,7 +151,7 @@ public final class MediaPlayerSurface {
 
     deinit {
         assert(Queue.mainQueue().isCurrent())
-        self.timer?.invalidate()
+        self.cancelReadinessWait()
         self.videoLayer?.removeFromSuperlayer()
         self.videoLayer?.flushAndRemoveImage()
     }
@@ -218,8 +218,7 @@ public final class MediaPlayerSurface {
             if let videoLayer = self.videoLayer {
                 let timebaseChanged = videoLayer.controlTimebase !== timebase
                 if timebaseChanged {
-                    self.timer?.invalidate()
-                    self.timer = nil
+                    self.cancelReadinessWait()
                 }
                 if timebaseChanged || videoLayer.status == .failed {
                     videoLayer.flush()
@@ -245,8 +244,7 @@ public final class MediaPlayerSurface {
                 self?.polling = false
 
                 if let strongSelf = self, let (currentTimebase, requestFrames, _, _) = strongSelf.state, requestFrames {
-                    strongSelf.timer?.invalidate()
-                    strongSelf.timer = nil
+                    strongSelf.cancelReadinessWait()
                     if strongSelf.pollingGeneration != pollingGeneration || currentTimebase !== pollingTimebase {
                         if strongSelf.videoInHierarchy {
                             strongSelf.startPolling()
@@ -254,17 +252,8 @@ public final class MediaPlayerSurface {
                         return
                     }
                     switch status {
-                    case let .delay(delay):
-                        strongSelf.timer = SwiftSignalKit.Timer(timeout: delay, repeat: true, completion: {
-                            if let strongSelf = self, let videoLayer = strongSelf.videoLayer, let (currentTimebase, requestFrames, _, _) = strongSelf.state, currentTimebase === pollingTimebase, requestFrames, strongSelf.videoInHierarchy {
-                                if videoLayer.isReadyForMoreMediaData {
-                                    strongSelf.timer?.invalidate()
-                                    strongSelf.timer = nil
-                                    strongSelf.startPolling()
-                                }
-                            }
-                        }, queue: Queue.mainQueue(), leeway: .precise)
-                        strongSelf.timer?.start()
+                    case .waitForReadiness:
+                        strongSelf.waitForReadiness(pollingTimebase: pollingTimebase)
                     case .finished:
                         break
                     }
@@ -283,7 +272,7 @@ public final class MediaPlayerSurface {
             return
         }
         if !videoLayer.isReadyForMoreMediaData {
-            completion(.delay(max(1.0 / 30.0, state.maxTakenTime - layerTime)))
+            completion(.waitForReadiness)
             return
         }
 
@@ -442,8 +431,30 @@ public final class MediaPlayerSurface {
 
     private func invalidatePolling() {
         self.pollingGeneration += 1
-        self.timer?.invalidate()
-        self.timer = nil
+        self.cancelReadinessWait()
+    }
+
+    private func cancelReadinessWait() {
+        self.readinessLayer?.stopRequestingMediaData()
+        self.readinessLayer = nil
+    }
+
+    private func waitForReadiness(pollingTimebase: CMTimebase) {
+        guard let videoLayer = self.videoLayer else {
+            return
+        }
+        self.cancelReadinessWait()
+        self.readinessLayer = videoLayer
+        videoLayer.requestMediaDataWhenReady(on: DispatchQueue.main) { [weak self, weak videoLayer] in
+            guard let self, let videoLayer, self.readinessLayer === videoLayer else {
+                videoLayer?.stopRequestingMediaData()
+                return
+            }
+            self.cancelReadinessWait()
+            if let (currentTimebase, requestFrames, _, _) = self.state, currentTimebase === pollingTimebase, requestFrames, self.videoInHierarchy {
+                self.startPolling()
+            }
+        }
     }
 
     public func reset(removeImage: Bool = false) {
