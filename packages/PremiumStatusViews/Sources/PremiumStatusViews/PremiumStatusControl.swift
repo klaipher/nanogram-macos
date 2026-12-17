@@ -15,39 +15,25 @@ import InlineStickerLayer
 import Localization
 
 
-/// Sparkles of a collectible-gift emoji status. They used to be a `CAEmitterLayer`, which is simulated in WindowServer at
-/// the display's maximum rate (120 Hz on ProMotion) and forces a window update per tick (WindowServer ~44% CPU while the
-/// window was key). Now a fixed set of sublayers loops plain Core Animation keyframes, capped at 30 fps.
 public final class StarsEffectLayer: SimpleLayer {
     static let sparkleCount = 9
-    static let cycleDuration: CFTimeInterval = 1.5
-    static let positionsPerSparkle = 4
-    static let fadeOutDuration: CFTimeInterval = 0.3
-    static let frameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
-    static let animationKeys = ["sparkle.opacity", "sparkle.position"]
+    private static let sparkleStyle = SparkleFieldLayer.Style(count: sparkleCount, cycleDuration: 1.5, opacityCurve: [0.0, 0.58, 0.58, 0.0], positionsPerSparkle: 4, shape: .circle)
 
     private static let particleImage: CGImage? = {
         guard let path = Bundle.main.path(forResource: "particle", ofType: "png") else { return nil }
         return NSImage(contentsOfFile: path)?._cgImage
     }()
 
-    private let containerLayer = SimpleLayer()
-    private var sparkles: [SimpleLayer] = []
-    private var currentColor: CGColor?
-    private var currentSize: CGSize?
-    private var fadeGeneration: Int = 0
+    private let field = SparkleFieldLayer(style: StarsEffectLayer.sparkleStyle)
 
-    public var isPlaying: Bool = true {
-        didSet {
-            if self.isPlaying != oldValue {
-                self.updatePlayback()
-            }
-        }
+    public var isPlaying: Bool {
+        get { self.field.isPlaying }
+        set { self.field.isPlaying = newValue }
     }
 
     public override init() {
         super.init()
-        self.addSublayer(self.containerLayer)
+        self.addSublayer(self.field)
     }
 
     public override init(layer: Any) {
@@ -60,138 +46,14 @@ public final class StarsEffectLayer: SimpleLayer {
 
     /// Deterministic points inside the circle inscribed in `size`, for sparkle `index`.
     public static func positions(index: Int, size: CGSize) -> [CGPoint] {
-        var state = UInt64(truncatingIfNeeded: index &+ 1) &* 0x9E37_79B9_7F4A_7C15
-        func next() -> CGFloat {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return CGFloat((state >> 33) & 0xFFFFFF) / CGFloat(0xFFFFFF)
-        }
-        let radius = min(size.width, size.height) / 2.0
-        return (0 ..< positionsPerSparkle).map { _ in
-            let angle = next() * .pi * 2.0
-            let distance = radius * next().squareRoot()
-            return CGPoint(x: size.width / 2.0 + cos(angle) * distance, y: size.height / 2.0 + sin(angle) * distance)
-        }
-    }
-
-    private static func tinted(_ image: CGImage, color: CGColor) -> CGImage? {
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.draw(image, in: rect)
-        context.setBlendMode(.sourceIn)
-        context.setFillColor(color)
-        context.fill(rect)
-        return context.makeImage()
-    }
-
-    private func buildSparkles() {
-        guard self.sparkles.isEmpty else { return }
-        for _ in 0 ..< StarsEffectLayer.sparkleCount {
-            let sparkle = SimpleLayer()
-            sparkle.opacity = 0
-            self.containerLayer.addSublayer(sparkle)
-            self.sparkles.append(sparkle)
-        }
-    }
-
-    private func addAnimations() {
-        let now = self.containerLayer.convertTime(CACurrentMediaTime(), from: nil)
-        let stagger = StarsEffectLayer.cycleDuration / Double(StarsEffectLayer.sparkleCount)
-        let size = self.currentSize ?? .zero
-        for (index, sparkle) in self.sparkles.enumerated() {
-            // Negative begin times: every sparkle starts mid-cycle, so the effect is full at once.
-            let begin = now - stagger * Double(index)
-
-            let opacity = CAKeyframeAnimation(keyPath: "opacity")
-            opacity.values = [0.0, 0.58, 0.58, 0.0]
-            opacity.keyTimes = [0, 1.0 / 3.0, 2.0 / 3.0, 1.0] as [NSNumber]
-            opacity.duration = StarsEffectLayer.cycleDuration
-            opacity.repeatCount = .infinity
-            opacity.beginTime = begin
-            opacity.isRemovedOnCompletion = false
-            opacity.preferredFrameRateRange = StarsEffectLayer.frameRateRange
-            sparkle.add(opacity, forKey: StarsEffectLayer.animationKeys[0])
-
-            // Moves to a new point only while invisible (the opacity cycle is 0 at every multiple of 1.5 s).
-            let count = StarsEffectLayer.positionsPerSparkle
-            let position = CAKeyframeAnimation(keyPath: "position")
-            position.values = StarsEffectLayer.positions(index: index, size: size).map { NSValue(point: $0) }
-            position.keyTimes = (0 ..< count).map { NSNumber(value: Double($0) / Double(count)) }
-            position.calculationMode = .discrete
-            position.duration = StarsEffectLayer.cycleDuration * Double(count)
-            position.repeatCount = .infinity
-            position.beginTime = begin
-            position.isRemovedOnCompletion = false
-            position.preferredFrameRateRange = StarsEffectLayer.frameRateRange
-            sparkle.add(position, forKey: StarsEffectLayer.animationKeys[1])
-        }
-    }
-
-    private func removeAnimations() {
-        for sparkle in self.sparkles {
-            sparkle.removeAllAnimations()
-        }
-    }
-
-    private func updatePlayback() {
-        self.fadeGeneration += 1
-        let generation = self.fadeGeneration
-        if self.isPlaying {
-            guard !self.sparkles.isEmpty else { return }
-            self.removeAnimations()
-            self.containerLayer.removeAnimation(forKey: "fade")
-            self.containerLayer.opacity = 1
-            self.addAnimations()
-        } else {
-            guard !self.sparkles.isEmpty else { return }
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = self.containerLayer.presentation()?.opacity ?? 1
-            fade.toValue = 0
-            fade.duration = StarsEffectLayer.fadeOutDuration
-            fade.preferredFrameRateRange = StarsEffectLayer.frameRateRange
-            self.containerLayer.opacity = 0
-            self.containerLayer.add(fade, forKey: "fade")
-            DispatchQueue.main.asyncAfter(deadline: .now() + StarsEffectLayer.fadeOutDuration) { [weak self] in
-                guard let self, self.fadeGeneration == generation, !self.isPlaying else { return }
-                self.removeAnimations()
-            }
-        }
+        return SparkleFieldLayer.positions(index: index, count: sparkleStyle.positionsPerSparkle, shape: .circle, areaSize: size, center: CGPoint(x: size.width / 2.0, y: size.height / 2.0))
     }
 
     public func update(color: NSColor, size: CGSize) {
-        let resolvedColor = color.cgColor
-        let needsSetup = self.sparkles.isEmpty
-        let colorChanged = self.currentColor != resolvedColor
-        let sizeChanged = self.currentSize != size
-        guard needsSetup || colorChanged || sizeChanged else {
-            return
-        }
-        self.buildSparkles()
-        self.currentColor = resolvedColor
-        self.currentSize = size
-
-        if needsSetup || colorChanged {
-            let shown = theme.contentFilter.apply(color).withAlphaComponent(1.0).cgColor
-            let image = StarsEffectLayer.particleImage.flatMap { StarsEffectLayer.tinted($0, color: shown) }
-            for sparkle in self.sparkles {
-                sparkle.contents = image
-            }
-        }
-        if needsSetup || sizeChanged {
-            self.containerLayer.frame = CGRect(origin: .zero, size: size)
-            let scale = (size.width / 32.0) * 0.12
-            let side = CGFloat(StarsEffectLayer.particleImage?.width ?? 48) * scale
-            for (index, sparkle) in self.sparkles.enumerated() {
-                // Scale variation of +-0.02 like the emitter's scaleRange.
-                let variation = 1.0 + (CGFloat(index % 3) - 1.0) * 0.02 / scale
-                sparkle.bounds = CGRect(origin: .zero, size: CGSize(width: side * variation, height: side * variation))
-                sparkle.position = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-            }
-        }
-        if self.isPlaying {
-            self.containerLayer.opacity = 1
-            self.removeAnimations()
-            self.addAnimations()
-        }
+        let shown = theme.contentFilter.apply(color).withAlphaComponent(1.0).cgColor
+        self.field.frame = CGRect(origin: .zero, size: size)
+        let scale = (size.width / 32.0) * 0.12
+        self.field.update(image: StarsEffectLayer.particleImage, color: shown, scale: scale, scaleRange: 0.02, size: size, areaSize: size)
     }
 }
 

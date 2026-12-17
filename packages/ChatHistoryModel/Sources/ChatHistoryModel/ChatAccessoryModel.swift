@@ -1,6 +1,7 @@
 import Cocoa
 import LoomNativeShimmer
 import TGUIKit
+import LoomNative
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -135,95 +136,24 @@ final class ChatAccessoryIconLayer: SimpleLayer {
     }
 }
 
-private final class StarsView: View {
-    private let staticEmitterLayer = CAEmitterLayer()
-    
-    private var currentColor: NSColor?
-    
+public final class ChatAccessoryStarsView: View {
+    private static let whiteParticle = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(.white)
+    private static let sparkleStyle = SparkleFieldLayer.Style(count: 64, cycleDuration: 3.2, opacityCurve: [0, 1, 0, 0, 1, 0], drift: 57.6, positionsPerSparkle: 4, shape: .rectangle)
+
+    public let fieldLayer = SparkleFieldLayer(style: ChatAccessoryStarsView.sparkleStyle)
+
     public required init(frame: CGRect) {
         super.init(frame: frame)
-            
-        self.layer?.addSublayer(self.staticEmitterLayer)
+        self.layer?.addSublayer(self.fieldLayer)
     }
-    
+
     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-        
-    private func setupEmitter(size: CGSize) {
-        guard let currentColor = self.currentColor else {
-            return
-        }
-        let color = currentColor
-        
-        self.staticEmitterLayer.emitterShape = .rectangle
-        self.staticEmitterLayer.emitterSize = size
-        self.staticEmitterLayer.emitterMode = .surface
-        self.layer?.addSublayer(self.staticEmitterLayer)
-        
-        let staticEmitter = CAEmitterCell()
-        staticEmitter.name = "emitter"
-        staticEmitter.contents = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(color)
-        staticEmitter.birthRate = 20.0
-        staticEmitter.lifetime = 3.2
-        staticEmitter.velocity = 18.0
-        staticEmitter.velocityRange = 3
-        staticEmitter.scale = 0.1
-        staticEmitter.scaleRange = 0.08
-        staticEmitter.emissionRange = .pi * 2.0
-        staticEmitter.setValue(3.0, forKey: "mass")
-        staticEmitter.setValue(2.0, forKey: "massRange")
-        
-        let staticColors: [Any] = [
-            color.withAlphaComponent(0.0).cgColor,
-            color.cgColor,
-            color.withAlphaComponent(0.0).cgColor,
-            color.withAlphaComponent(0.0).cgColor,
-            color.cgColor,
-            color.withAlphaComponent(0.0).cgColor
-        ]
-        let staticColorBehavior = createEmitterBehavior(type: "colorOverLife")
-        staticColorBehavior.setValue(staticColors, forKey: "colors")
-        staticEmitter.setValue([staticColorBehavior], forKey: "emitterBehaviors")
-        
-        let attractor = createEmitterBehavior(type: "simpleAttractor")
-        attractor.setValue("attractor", forKey: "name")
-        attractor.setValue(20, forKey: "falloff")
-        attractor.setValue(35, forKey: "radius")
-        self.staticEmitterLayer.setValue([attractor], forKey: "emitterBehaviors")
-        self.staticEmitterLayer.setValue(4.0, forKeyPath: "emitterBehaviors.attractor.stiffness")
-        self.staticEmitterLayer.setValue(false, forKeyPath: "emitterBehaviors.attractor.enabled")
-        
-        self.staticEmitterLayer.emitterCells = [staticEmitter]
-    }
-    
+
     public func update(size: CGSize, color: NSColor) {
-        if self.staticEmitterLayer.emitterCells == nil {
-            self.currentColor = color
-            self.setupEmitter(size: size)
-        } else if self.currentColor != color {
-            self.currentColor = color
-            
-            let staticColors: [Any] = [
-                NSColor.white.withAlphaComponent(0.0).cgColor,
-                NSColor.white.withAlphaComponent(0.35).cgColor,
-                color.cgColor,
-                color.cgColor,
-                color.withAlphaComponent(0.0).cgColor
-            ]
-            let staticColorBehavior = createEmitterBehavior(type: "colorOverLife")
-            staticColorBehavior.setValue(staticColors, forKey: "colors")
-            
-            for cell in self.staticEmitterLayer.emitterCells ?? [] {
-                cell.setValue([staticColorBehavior], forKey: "emitterBehaviors")
-            }
-        }
-        
-        let emitterPosition = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        self.staticEmitterLayer.frame = CGRect(origin: .zero, size: size)
-        self.staticEmitterLayer.emitterPosition = emitterPosition
-        self.staticEmitterLayer.setValue(emitterPosition, forKeyPath: "emitterBehaviors.attractor.position")
+        self.fieldLayer.frame = CGRect(origin: .zero, size: size)
+        self.fieldLayer.update(image: ChatAccessoryStarsView.whiteParticle, color: color.withAlphaComponent(1.0).cgColor, scale: 0.1, scaleRange: 0.08, size: size, areaSize: size)
     }
 }
 
@@ -371,7 +301,7 @@ public class ChatAccessoryView : Button {
     private let backgroundView = SimpleLayer()
     
     private var quoteLayer: ChatAccessoryIconLayer?
-    private var starsView: StarsView?
+    private var starsView: ChatAccessoryStarsView?
     private var infoButton: ImageButton?
 
     private let borderLayer = DashLayer()
@@ -584,11 +514,11 @@ public class ChatAccessoryView : Button {
         }
 
         if model.isSummarize {
-            let starsView: StarsView
+            let starsView: ChatAccessoryStarsView
             if let current = self.starsView {
                 starsView = current
             } else {
-                starsView = StarsView(frame: .zero)
+                starsView = ChatAccessoryStarsView(frame: .zero)
                 self.starsView = starsView
                 self.addSubview(starsView, positioned: .below, relativeTo: self.headerView)
             }

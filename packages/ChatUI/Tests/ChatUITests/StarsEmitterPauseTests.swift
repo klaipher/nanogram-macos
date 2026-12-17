@@ -1,7 +1,9 @@
 import XCTest
 import QuartzCore
 import SceneEffects
+import LoomNative
 import PremiumStatusViews
+import ChatHistoryModel
 
 final class StarsEmitterPauseTests: XCTestCase {
     override func setUp() {
@@ -9,14 +11,87 @@ final class StarsEmitterPauseTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    func testStarReactionEmitterStopsWhenNotPlaying() {
+    private func assertCappedAndLooping(_ layer: CALayer, sparkles: Int, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(self.allLayers(layer).contains { $0 is CAEmitterLayer }, file: file, line: line)
+        let animations = self.sparkleAnimations(layer)
+        XCTAssertEqual(animations.count, sparkles * 2, file: file, line: line)
+        for animation in animations {
+            XCTAssertGreaterThan(animation.preferredFrameRateRange.maximum, 0, file: file, line: line)
+            XCTAssertLessThanOrEqual(animation.preferredFrameRateRange.maximum, 30, file: file, line: line)
+            XCTAssertEqual(animation.repeatCount, .infinity, file: file, line: line)
+        }
+    }
+
+    private func assertStopsAndResumes(_ layer: CALayer, field: SparkleFieldLayer, sparkles: Int, setPlaying: (Bool) -> Void, file: StaticString = #filePath, line: UInt = #line) {
+        let container = field.sublayers?.first
+        setPlaying(false)
+        XCTAssertEqual(container?.opacity, 0, file: file, line: line)
+        let removed = expectation(description: "animations removed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { removed.fulfill() }
+        wait(for: [removed], timeout: 3)
+        XCTAssertTrue(self.sparkleAnimations(layer).isEmpty, file: file, line: line)
+        setPlaying(true)
+        XCTAssertEqual(container?.opacity, 1, file: file, line: line)
+        XCTAssertEqual(self.sparkleAnimations(layer).count, sparkles * 2, file: file, line: line)
+    }
+
+    func testRecolorKeepsAnimationPhaseAndResumeCancelsFade() {
         let layer = StarsButtonEffectLayer()
         layer.update(size: CGSize(width: 40, height: 30))
-        XCTAssertEqual(layer.emitterLayer.birthRate, 1)
+        let before = self.sparkleAnimations(layer).map { $0.beginTime }
+        layer.color = .systemPurple
+        XCTAssertEqual(self.sparkleAnimations(layer).map { $0.beginTime }, before)
         layer.isPlaying = false
-        XCTAssertEqual(layer.emitterLayer.birthRate, 0)
         layer.isPlaying = true
-        XCTAssertEqual(layer.emitterLayer.birthRate, 1)
+        XCTAssertNil(layer.fieldLayer.sublayers?.first?.animation(forKey: "fade"))
+        self.assertCappedAndLooping(layer, sparkles: 30)
+    }
+
+    func testStarReactionButtonHasNoEmitterAndCapsFrameRate() {
+        let layer = StarsButtonEffectLayer()
+        layer.update(size: CGSize(width: 40, height: 30))
+        self.assertCappedAndLooping(layer, sparkles: 30)
+    }
+
+    func testStarReactionButtonStopsWhenNotPlayingAndResumes() {
+        let layer = StarsButtonEffectLayer()
+        layer.update(size: CGSize(width: 40, height: 30))
+        self.assertStopsAndResumes(layer, field: layer.fieldLayer, sparkles: 30, setPlaying: { layer.isPlaying = $0 })
+    }
+
+    func testStarReactionButtonSparklesStayInsideEmitterArea() {
+        let layer = StarsButtonEffectLayer()
+        layer.update(size: CGSize(width: 40, height: 30))
+        for sparkle in layer.fieldLayer.sublayers?.first?.sublayers ?? [] {
+            guard let position = sparkle.animation(forKey: SparkleFieldLayer.positionKey) as? CAKeyframeAnimation,
+                  let values = position.values as? [NSValue] else { return XCTFail() }
+            XCTAssertEqual(position.keyTimes?.last, NSNumber(value: 1.0))
+            for value in values.enumerated().filter({ $0.offset % 2 == 0 }).map({ $0.element }) {
+                XCTAssertLessThanOrEqual(hypot(value.pointValue.x - 20, value.pointValue.y - 15), 0.7 * 30 / 2 + 0.001)
+            }
+        }
+    }
+
+    func testSummarizeAccessoryStarsHaveNoEmitterAndCapFrameRate() {
+        let view = ChatAccessoryStarsView(frame: .zero)
+        view.update(size: CGSize(width: 200, height: 40), color: .systemPurple)
+        guard let layer = view.layer else { return XCTFail() }
+        self.assertCappedAndLooping(layer, sparkles: 64)
+    }
+
+    func testSummarizeAccessoryStarsStayInsideRectangleAndStopWhenNotPlaying() {
+        let view = ChatAccessoryStarsView(frame: .zero)
+        view.update(size: CGSize(width: 200, height: 40), color: .systemPurple)
+        guard let layer = view.layer else { return XCTFail() }
+        for sparkle in view.fieldLayer.sublayers?.first?.sublayers ?? [] {
+            guard let position = sparkle.animation(forKey: SparkleFieldLayer.positionKey) as? CAKeyframeAnimation,
+                  let values = position.values as? [NSValue] else { return XCTFail() }
+            for value in values.enumerated().filter({ $0.offset % 2 == 0 }).map({ $0.element }) {
+                XCTAssertLessThanOrEqual(abs(value.pointValue.x - 100), 100.001)
+                XCTAssertLessThanOrEqual(abs(value.pointValue.y - 20), 20.001)
+            }
+        }
+        self.assertStopsAndResumes(layer, field: view.fieldLayer, sparkles: 64, setPlaying: { view.fieldLayer.isPlaying = $0 })
     }
 
     private func allLayers(_ layer: CALayer) -> [CALayer] {
@@ -25,7 +100,7 @@ final class StarsEmitterPauseTests: XCTestCase {
 
     private func sparkleAnimations(_ layer: CALayer) -> [CAAnimation] {
         return self.allLayers(layer).flatMap { sub in
-            ["sparkle.opacity", "sparkle.position"].compactMap { sub.animation(forKey: $0) }
+            SparkleFieldLayer.animationKeys.compactMap { sub.animation(forKey: $0) }
         }
     }
 
@@ -62,7 +137,7 @@ final class StarsEmitterPauseTests: XCTestCase {
         let layer = StarsEffectLayer()
         layer.update(color: .systemYellow, size: CGSize(width: 25, height: 25))
         layer.isPlaying = false
-        let container = layer.sublayers?.first
+        let container = layer.sublayers?.first?.sublayers?.first
         XCTAssertEqual(container?.opacity, 0)
         let removed = expectation(description: "animations removed")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { removed.fulfill() }
