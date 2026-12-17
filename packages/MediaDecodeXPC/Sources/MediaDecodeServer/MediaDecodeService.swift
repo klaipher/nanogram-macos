@@ -330,9 +330,14 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
         }
     }
 
+    /// The core's `FFMpegSoftwareDecodeThreads` policy (macOS): software AV1 of 720p or more gets min(active cores, 8) dav1d threads.
+    static let softwareThreadsMinimumPixels: Int32 = 1280 * 720
+    static let softwareThreadsMaximum = 8
+
     private static func playback(_ options: Data) -> MDPlaybackOptions? {
         guard let options = MediaDecodeOpenOptions(wire: options) else { return nil }
-        return MDPlaybackOptions(opusComplexity: options.opusComplexity, opusBandwidthExtension: options.opusBandwidthExtension)
+        return MDPlaybackOptions(opusComplexity: options.opusComplexity, opusBandwidthExtension: options.opusBandwidthExtension, scrubPreview: options.scrubPreview,
+                                 softwareThreads: Int32(min(ProcessInfo.processInfo.activeProcessorCount, softwareThreadsMaximum)), softwareThreadsMinimumPixels: softwareThreadsMinimumPixels)
     }
 
     func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void) {

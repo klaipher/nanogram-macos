@@ -34,6 +34,8 @@ final class IsolatedMediaFramePreviewSource {
     }
 
     static let maximumSide: CGFloat = 1280
+    /// The decode service opens VideoToolbox for these previews only on H.264/HEVC of at least 1920 on the long side (the iOS rule).
+    static let openOptions = MediaDecodeOpenOptions(scrubPreview: true)
 
     private let queue: Queue
     private let open: (@escaping (Result<IsolatedMediaPreviewStream, MediaDecodeError>) -> Void) -> Disposable
@@ -103,14 +105,14 @@ final class IsolatedMediaFramePreviewSource {
             let reference = fileReference.resourceReference(fileReference.media.resource)
             if let size = fileReference.media.size ?? reference.resource.size, size > 0 {
                 let input = IsolatedMediaResourceInput(postbox: postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
-                MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: false) { result in
+                MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: true, options: IsolatedMediaFramePreviewSource.openOptions) { result in
                     completion(result.map { $0 as IsolatedMediaPreviewStream })
                 }
                 return ActionDisposable { input.cancel() }
             }
             let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: reference, statsCategory: .generic).start()
             let data = (postbox.mediaBox.resourceData(reference.resource) |> filter { $0.complete } |> take(1)).start(next: { value in
-                openIsolatedMedia(path: value.storagePath, audio: false, hardware: false) { result in
+                openIsolatedMedia(path: value.storagePath, audio: false, hardware: true, options: IsolatedMediaFramePreviewSource.openOptions) { result in
                     completion(result.map { $0 as IsolatedMediaPreviewStream })
                 }
             })

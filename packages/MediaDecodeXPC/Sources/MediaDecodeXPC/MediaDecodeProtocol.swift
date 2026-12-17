@@ -80,8 +80,13 @@ public struct MediaDecodeOpenOptions: Equatable, Sendable {
 
     public let opusComplexity: Int32
     public let opusBandwidthExtension: Bool
+    /// Scrub previews (one frame per seek, first-frame latency first): VideoToolbox only for H.264 and HEVC of at least 1920
+    /// on the long side, software otherwise, and software AV1 stays on one thread because multi-threaded dav1d holds back
+    /// the first output frame until a second one is decoded. Playback streams leave it off: hardware as asked, dav1d threads.
+    public let scrubPreview: Bool
 
-    public init(opusComplexity: Int32 = 0, opusBandwidthExtension: Bool = false) {
+    public init(opusComplexity: Int32 = 0, opusBandwidthExtension: Bool = false, scrubPreview: Bool = false) {
+        self.scrubPreview = scrubPreview
         let complexity = min(max(opusComplexity, 0), Self.maximumOpusComplexity)
         self.opusComplexity = complexity
         self.opusBandwidthExtension = complexity > 0 && opusBandwidthExtension
@@ -91,11 +96,13 @@ public struct MediaDecodeOpenOptions: Equatable, Sendable {
         guard !wire.isEmpty else { self.init(); return }
         guard let values = MediaDecodeWire.decode(wire, count: wire.count / 8), values.count >= 3, values[0] >= Self.version,
               (0 ... Int64(Self.maximumOpusComplexity)).contains(values[1]), (0 ... 1).contains(values[2]) else { return nil }
-        self.init(opusComplexity: Int32(values[1]), opusBandwidthExtension: values[2] == 1)
+        self.init(opusComplexity: Int32(values[1]), opusBandwidthExtension: values[2] == 1, scrubPreview: values.count >= 4 && values[3] == 1)
     }
 
     public var wire: Data {
-        self == .standard ? Data() : MediaDecodeWire.encode([Self.version, Int64(opusComplexity), opusBandwidthExtension ? 1 : 0])
+        if self == .standard { return Data() }
+        let values = [Self.version, Int64(opusComplexity), opusBandwidthExtension ? 1 : 0]
+        return MediaDecodeWire.encode(scrubPreview ? values + [1] : values)
     }
 }
 

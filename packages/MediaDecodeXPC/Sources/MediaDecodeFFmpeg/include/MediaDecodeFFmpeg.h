@@ -65,7 +65,21 @@ typedef struct {
 typedef struct {
     int32_t opusComplexity;
     bool opusBandwidthExtension;
+    // Scrub preview: hardware only for H.264/HEVC of at least 1920 on the long side, and libdav1d stays on one thread.
+    bool scrubPreview;
+    // libdav1d threads for software AV1 playback video: at most softwareThreads (and 8), only for streams of at least
+    // softwareThreadsMinimumPixels. 0 and 1 keep a single thread (tests, lab).
+    int32_t softwareThreads;
+    int32_t softwareThreadsMinimumPixels;
 } MDPlaybackOptions;
+
+// libdav1d threads for a playback video stream of this size: 1 unless libdav1d decodes at least minimumPixels, then min(maximum, 8).
+int32_t MDSoftwareVideoThreads(bool libdav1d, int32_t width, int32_t height, int32_t maximum, int32_t minimumPixels);
+// Scrub previews open VideoToolbox only for "h264" and "hevc" (FFmpeg codec names) with long side >= 1920: smaller clips and
+// single-frame decodes cost less in software than a hardware session, and AV1 first frames are faster in dav1d.
+bool MDScrubPreviewUsesHardware(const char *codecName, int32_t width, int32_t height);
+// Threads the decoder opened with (1 when not multi-threaded).
+int32_t MDDecoderThreadCount(const MDDecoder *decoder);
 
 typedef int32_t (*MDInputRead)(void *context, int64_t offset, uint8_t *destination, int32_t count);
 typedef bool (*MDThumbnailReserve)(void *context, int64_t bytes);

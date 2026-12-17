@@ -21,6 +21,17 @@ final class MediaDecodeOpenOptionsTests: XCTestCase {
         XCTAssertEqual(MediaDecodeOpenOptions(opusComplexity: 12).opusComplexity, MediaDecodeOpenOptions.maximumOpusComplexity)
     }
 
+    func testScrubPreviewRoundTripsAndOldWireMeansPlayback() {
+        let scrub = MediaDecodeOpenOptions(scrubPreview: true)
+        XCTAssertNotEqual(scrub, .standard)
+        XCTAssertEqual(scrub.wire, MediaDecodeWire.encode([1, 0, 0, 1]))
+        XCTAssertEqual(MediaDecodeOpenOptions(wire: scrub.wire), scrub)
+        let both = MediaDecodeOpenOptions(opusComplexity: 7, opusBandwidthExtension: true, scrubPreview: true)
+        XCTAssertEqual(MediaDecodeOpenOptions(wire: both.wire), both)
+        XCTAssertEqual(MediaDecodeOpenOptions(wire: MediaDecodeWire.encode([1, 7, 1])), MediaDecodeOpenOptions(opusComplexity: 7, opusBandwidthExtension: true))
+        XCTAssertFalse(MediaDecodeOpenOptions(wire: MediaDecodeWire.encode([1, 7, 1]))?.scrubPreview ?? true)
+    }
+
     func testLaterVersionsKeepTheFieldsThisVersionKnows() {
         XCTAssertEqual(MediaDecodeOpenOptions(wire: MediaDecodeWire.encode([2, 7, 1, 42])), MediaDecodeOpenOptions(opusComplexity: 7, opusBandwidthExtension: true))
     }
@@ -44,7 +55,7 @@ final class MediaDecodeOpenOptionsTests: XCTestCase {
     func testDecoderWithoutOptionsIsTheStockDecoder() throws {
         let path = try voiceFixture()
         let stock = try decode(path, playback: nil)
-        let standard = try decode(path, playback: MDPlaybackOptions(opusComplexity: 0, opusBandwidthExtension: false))
+        let standard = try decode(path, playback: MDPlaybackOptions(opusComplexity: 0, opusBandwidthExtension: false, scrubPreview: false, softwareThreads: 0, softwareThreadsMinimumPixels: 0))
         XCTAssertGreaterThan(stock.count, 100_000)
         XCTAssertEqual(stock, standard)
     }
@@ -52,7 +63,7 @@ final class MediaDecodeOpenOptionsTests: XCTestCase {
     func testPlaybackOptionsEnhanceOpusVoiceAndKeepTheLength() throws {
         let path = try voiceFixture()
         let stock = try decode(path, playback: nil)
-        let enhanced = try decode(path, playback: MDPlaybackOptions(opusComplexity: 7, opusBandwidthExtension: true))
+        let enhanced = try decode(path, playback: MDPlaybackOptions(opusComplexity: 7, opusBandwidthExtension: true, scrubPreview: false, softwareThreads: 0, softwareThreadsMinimumPixels: 0))
         XCTAssertGreaterThan(stock.count, 100_000)
         XCTAssertEqual(stock.count, enhanced.count)
         XCTAssertNotEqual(stock, enhanced)
@@ -65,7 +76,7 @@ final class MediaDecodeOpenOptionsTests: XCTestCase {
         let descriptor = Darwin.open(path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { throw XCTSkip("cannot open \(path)") }
         defer { Darwin.close(descriptor) }
-        let decoder = MDDecoderOpenPlaybackWithBudget(descriptor, true, false, false, MDPlaybackOptions(opusComplexity: 7, opusBandwidthExtension: true), Unmanaged.passUnretained(self).toOpaque(), { _, _ in true })
+        let decoder = MDDecoderOpenPlaybackWithBudget(descriptor, true, false, false, MDPlaybackOptions(opusComplexity: 7, opusBandwidthExtension: true, scrubPreview: false, softwareThreads: 0, softwareThreadsMinimumPixels: 0), Unmanaged.passUnretained(self).toOpaque(), { _, _ in true })
         XCTAssertNotNil(decoder)
         MDDecoderClose(decoder)
     }

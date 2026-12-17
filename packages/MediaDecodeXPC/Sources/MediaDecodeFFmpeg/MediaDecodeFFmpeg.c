@@ -74,6 +74,7 @@ struct MDDecoder {
     void *budgetContext;
     MDWorkingReserve reserveWorking;
     int64_t softwareWorkingBytes;
+    int64_t softwareThreadedBytes;
     int64_t outputHeadroomBytes;
     bool workingHardware;
     MDOutputReserve reserveOutput;
@@ -448,6 +449,32 @@ static MDWorkingEstimate working_estimate(const MDDecoder *decoder, const AVStre
     return (MDWorkingEstimate){ software, hardware < software ? hardware : software, MDOutputHeadroomSurfaces * output_surface_bytes(stream->codecpar) };
 }
 
+enum { MDMaximumSoftwareThreads = 8 };
+
+int32_t MDSoftwareVideoThreads(bool libdav1d, int32_t width, int32_t height, int32_t maximum, int32_t minimumPixels) {
+    if (!libdav1d || maximum <= 1 || width <= 0 || height <= 0 || (int64_t)width * height < minimumPixels) return 1;
+    return maximum < MDMaximumSoftwareThreads ? maximum : MDMaximumSoftwareThreads;
+}
+
+bool MDScrubPreviewUsesHardware(const char *codecName, int32_t width, int32_t height) {
+    if (!codecName || (strcmp(codecName, "h264") != 0 && strcmp(codecName, "hevc") != 0)) return false;
+    return (width > height ? width : height) >= 1920;
+}
+
+int32_t MDDecoderThreadCount(const MDDecoder *decoder) {
+    return decoder && decoder->codec && decoder->codec->thread_count > 0 ? decoder->codec->thread_count : 1;
+}
+
+// Memory libdav1d adds with frame threading: ceil(sqrt(threads)) frames in flight (16-bit 4:2:0 worst case, 3 bytes per pixel)
+// and about 1 MiB of tile and entropy scratch per thread, on top of the single-thread estimate.
+static int64_t threaded_working_extra(const AVCodecParameters *parameters, int32_t threads) {
+    int64_t alignedWidth = (parameters->width + 63) & ~63;
+    int64_t alignedHeight = (parameters->height + 63) & ~63;
+    int32_t frames = 1;
+    while (frames * frames < threads) frames++;
+    return alignedWidth * alignedHeight * 3 * frames + (int64_t)threads * 1024 * 1024;
+}
+
 static bool reserve_working(MDDecoder *decoder, int64_t bytes, int64_t outputBytes) {
     MDReservingOutputBytes = outputBytes;
     bool accepted = decoder->reserveWorking(decoder->budgetContext, bytes);
@@ -483,6 +510,14 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
             decoder->codec->max_samples = 65536 * 64;
             decoder->codec->thread_count = 1;
             decoder->codec->thread_type = 0;
+            decoder->softwareThreadedBytes = 0;
+            int32_t threads = decoder->video && !decoder->thumbnailInput ? MDSoftwareVideoThreads(!decoder->playback.scrubPreview && strcmp(codec->name, "libdav1d") == 0, stream->codecpar->width, stream->codecpar->height, decoder->playback.softwareThreads, decoder->playback.softwareThreadsMinimumPixels) : 1;
+            if (threads > 1 && decoder->reserveWorking) {
+                int64_t extra = threaded_working_extra(stream->codecpar, threads);
+                if (reserve_working(decoder, (professional ? estimate.hardware : estimate.software) + extra, estimate.output)) decoder->softwareThreadedBytes = extra;
+                else threads = 1;
+            }
+            decoder->codec->thread_count = threads;
             if (decoder->video) decoder->codec->pkt_timebase = stream->time_base;
             if (decoder->video && hardware && supports_videotoolbox(codec)) {
                 decoder->preparingHardware = true;
@@ -512,7 +547,7 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
             if (!opened) result = AVERROR(ENOSYS);
         }
         if (result >= 0) {
-            decoder->softwareWorkingBytes = professional ? estimate.hardware : estimate.software;
+            decoder->softwareWorkingBytes = (professional ? estimate.hardware : estimate.software) + decoder->softwareThreadedBytes;
             decoder->outputHeadroomBytes = estimate.output;
             const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
             bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
@@ -645,7 +680,8 @@ static MDDecoder *open_decoder(int fd, void *context, int64_t size, MDInputRead 
         if (stream->time_base.num <= 0 || stream->time_base.den <= 0 || stream->codecpar->extradata_size > 1048576) continue;
         if (video && !valid_dimensions(stream->codecpar->width, stream->codecpar->height) && !(thumbnail && stream->codecpar->width == 0 && stream->codecpar->height == 0)) continue;
         if (!video && (stream->codecpar->sample_rate < 8000 || stream->codecpar->sample_rate > 192000 || stream->codecpar->ch_layout.nb_channels < 1 || stream->codecpar->ch_layout.nb_channels > 64)) continue;
-        if (!open_stream_codec(decoder, stream, hardware, video && hardware && stream->codecpar->codec_id == AV_CODEC_ID_AV1 && supports_av1_hardware())) continue;
+        bool streamHardware = hardware && (!decoder->playback.scrubPreview || MDScrubPreviewUsesHardware(avcodec_get_name(stream->codecpar->codec_id), stream->codecpar->width, stream->codecpar->height));
+        if (!open_stream_codec(decoder, stream, streamHardware, video && streamHardware && stream->codecpar->codec_id == AV_CODEC_ID_AV1 && supports_av1_hardware())) continue;
         decoder->stream = (int)index;
         if (thumbnail) {
             for (unsigned int other = 0; other < decoder->format->nb_streams; other++) {
