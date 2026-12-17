@@ -4,7 +4,9 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Lottie checks the frame size without overflowing and only writes to a leased surface after a successful lock.
+- tgcalls 80c69b2 updates the fork record of the livestream cleanup. No executable change in that pin.
+
+- Lottie (89c00cd7) checks the frame size without overflowing and only writes to a leased surface after a successful lock.
   The existing buffer fallback handles a refused lock. Pixel tests now use Core Graphics or bounded Data slices.
 
 - GIF scheduling (01244e15) now arms the next waiting tile before waking the current batch. Loop duration is measured from the
