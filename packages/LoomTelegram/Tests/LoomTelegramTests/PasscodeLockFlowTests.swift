@@ -156,7 +156,7 @@ final class PasscodeLockFlowTests: XCTestCase {
         let lock = try source("packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift")
         XCTAssertTrue(lock.contains("addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main, using: { [weak self] notification in\n            guard let self, let window = self.window, notification.object as? NSWindow === window else { return }\n            self.windowDidBecomeKey()"))
         XCTAssertTrue(lock.contains("if NSApp.isActive, useTouchId, !touchIdCalled {\n            callTouchId()\n            touchIdCalled = true"))
-        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : .applicationPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
+        XCTAssertTrue(lock.contains("laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason)"))
         XCTAssertTrue(lock.contains("} else if evaluateError != nil, !tryAnotherWay {\n                self?.callTouchId(tryAnotherWay: true)"))
         XCTAssertTrue(lock.contains("self?.legacyCheckDisposable.set(nil)\n                    self?.unlock()"))
         XCTAssertTrue(lock.contains("lockModel.touchIdImpl = { [weak self] in\n            self?.callTouchId()"))

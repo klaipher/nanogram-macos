@@ -106,7 +106,7 @@ final class ScreenResponderPriorityTests: XCTestCase {
     func testScreensReplacingLegacyControllersKeepTheirResponderPriority() throws {
         var expected = Self.legacyMedium.mapValues { (controller: $0, priority: "medium") }
         expected["wallet.authorize"] = (controller: "WalletAuthorizeController", priority: "supreme")
-        expected["developer.workspace"] = (controller: "LoomDeveloperWorkspaceController", priority: "low")
+        // developer.workspace replaced LoomDeveloperWorkspaceController (.low): the default, so the screen carries no priority meta (13.5).
         expected["webapp.popup"] = (controller: "NSAlert", priority: "supreme")
         let screens = try bundledScreens()
         XCTAssertGreaterThan(screens.count, 300)

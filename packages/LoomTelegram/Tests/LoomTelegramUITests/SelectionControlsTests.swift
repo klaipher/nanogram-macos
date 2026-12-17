@@ -229,7 +229,8 @@ final class SelectionControlsTests: XCTestCase {
         XCTAssertEqual(spring.duration / Double(spring.speed), 0.3, accuracy: 1e-6)
         let from = try XCTUnwrap((spring.fromValue as? NSValue)?.caTransform3DValue)
         XCTAssertEqual(from.m11, 0.2, accuracy: 1e-9)
-        XCTAssertEqual(from.m41, layer.mark.bounds.width / 2 * 0.8, accuracy: 0.5)
+        // Loom 3f92b32: the mark scales about its own center, so the start transform carries no corner translation.
+        XCTAssertEqual(from.m41, 0, accuracy: 0.5)
         let fade = try XCTUnwrap(layer.mark.animation(forKey: "opacity") as? CABasicAnimation)
         XCTAssertEqual(fade.duration, 0.2, accuracy: 1e-9)
         XCTAssertEqual(fade.timingFunction, CAMediaTimingFunction(name: .easeOut))

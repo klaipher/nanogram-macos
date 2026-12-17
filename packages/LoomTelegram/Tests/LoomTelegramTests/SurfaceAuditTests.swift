@@ -28,6 +28,8 @@ final class SurfaceAuditTests: XCTestCase {
             "LoomUI/OverrideWatcher.swift": ["FileManager"],
             "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "contentsOfFile", "String(contentsOf"],
             "LoomTelegram/DesignGuide.swift": ["URL(fileURLWithPath", "String(contentsOf"],
+            // 13.5: the library catalog is a bundled JSON resource of the app, read once by the host, never by a document.
+            "LoomTelegram/TelegramLibraries.swift": ["Data(contentsOf"],
             "LoomUI/TextSelection.swift": ["NSPasteboard"],
             "LoomUI/Drop.swift": ["NSPasteboard"],
             "LoomUI/CodeField.swift": ["NSPasteboard"],

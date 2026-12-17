@@ -156,9 +156,8 @@ final class StarGift_ModelBuilderFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "selectedBackdrop"), .int(1))
         XCTAssertEqual(runtime.value(of: "mode"), .string("custom"))
 
-        let gridArea = try XCTUnwrap(ids["gridArea"])
-        runtime.perform(action: try XCTUnwrap(gridArea.style.onSwipe), on: gridArea, arguments: [.int(1)])
-        _ = runtime.flush()
+        // 13.5 dropped the swipe between the tabs; the tab row selects the next section.
+        try tap(runtime, try XCTUnwrap(ids["tab.2"]))
         XCTAssertEqual(runtime.value(of: "section"), .int(2))
         ids = elements(in: runtime)
         try tap(runtime, try XCTUnwrap(ids["attr.2.1"]))

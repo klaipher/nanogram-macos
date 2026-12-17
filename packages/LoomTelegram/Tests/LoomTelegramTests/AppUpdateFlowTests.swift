@@ -12,7 +12,7 @@ import LoomTelegram
 // - unarchiving: gray "Unarchiving..." plus the note and the changelog
 // - ready to install: accent "Update Telegram" (install and relaunch) plus the note and the changelog
 // - installing: no rows
-// - changelog: "**<version title>**\n<update text>", selectable
+// - changelog (13.5): the version title, then the update text split into headings, bullet items and plain lines, all selectable
 // - title AppUpdate.Title, analytics settings.app_update, pushed from settings or shown in a modal
 final class AppUpdateFlowTests: XCTestCase {
     private func source() throws -> String {
@@ -115,7 +115,7 @@ final class AppUpdateFlowTests: XCTestCase {
         let (runtime, push) = try make { calls.append($0) }
         push(state("available", version: "Version 12.1", text: "Fixes"))
         XCTAssertEqual(ids(runtime), ["download", "changelog"])
-        XCTAssertEqual(texts(runtime), ["Download Update", "Please update the app.", "**Version 12.1**\nFixes"])
+        XCTAssertEqual(texts(runtime), ["Download Update", "Please update the app.", "Version 12.1", "Fixes"])
         tap(runtime, "download")
         XCTAssertEqual(calls, ["download"])
     }
@@ -126,7 +126,11 @@ final class AppUpdateFlowTests: XCTestCase {
         LayoutEngine(measurer: FixedMeasurer()).layout(runtime.root, in: CGSize(width: 380, height: 100))
         let changelog = try XCTUnwrap(find(runtime) { $0.style.id == "changelog" }.first)
         let scroll = try XCTUnwrap(find(runtime) { $0.kind == .scroll }.first)
-        XCTAssertEqual(changelog.style.padding.bottom, 5)
+        // The card holds a VStack that carries the padding (14 above, 10 below), the card itself none.
+        var padded: [Element] = []
+        func visit(_ e: Element) { if e.style.padding.bottom == 10 && e.style.padding.top == 14 { padded.append(e) }; e.children.forEach(visit) }
+        visit(changelog)
+        XCTAssertEqual(padded.count, 1)
         XCTAssertEqual(scroll.contentSize.height - changelog.frame.maxY, 20)
     }
 

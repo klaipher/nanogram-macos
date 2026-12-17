@@ -88,7 +88,7 @@ final class PluginEditedCopyFlowTests: XCTestCase {
             "places": .string(""), "enabled": .bool(true), "notice": .string(""), "origin": .string(""), "undoable": .bool(false),
             "editable": .bool(editable), "modified": .bool(modified),
             "editedFrom": .string(modified ? "Edited copy of version 1.0.0 · Signed by Telegram · 1a2b" : ""),
-            "pendingUpdate": .string(update), "updateDismissed": .bool(dismissed),
+            "pendingUpdate": .string(update), "updateDismissed": .bool(dismissed), "availableUpdate": .string(""), "updateNeedsApp": .bool(false),
             "granted": .string("Granted permissions: Read messages"), "grants": .list([]), "requiredExplanation": .string(""),
             "pages": .list([]), "opens": .string("")
         ])

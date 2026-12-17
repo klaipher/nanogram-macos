@@ -10,7 +10,8 @@ final class DeveloperFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.developer.loom"), encoding: .utf8)
     }
 
-    private static let switches = ["logs", "nativeGraphicContext", "showPeerId", "newsSkipReadHistory", "animateInputEmoji", "network", "downloads", "debugWebApp", "remoteVideo", "remoteAudio", "compactMemory", "accessibilityTree"]
+    // remoteVideo and remoteAudio left this screen: the sandboxed call switches live under Calls in Nanogram Features (MS-6).
+    private static let switches = ["logs", "nativeGraphicContext", "showPeerId", "newsSkipReadHistory", "animateInputEmoji", "network", "downloads", "debugWebApp", "compactMemory", "accessibilityTree"]
 
     func testEveryRowCallsTheDeveloperLibrary() throws {
         let source = try source()

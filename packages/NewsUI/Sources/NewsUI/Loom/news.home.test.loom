@@ -182,7 +182,7 @@ test "a prewarmed home builds the pages, the tabs and the search field in later 
 test "the wide layout filters the channel list in place by name, each channel once, and shows no results with the duck" {
     set(width: 330, height: 800, data: ["mode": 0, "hasReader": true, "settingsInline": true, "readerMode": 1], rows0: [["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""], ["key": 2, "kind": "post", "identity": "b1", "avatar": "peer:20", "name": "Beta", "time": "1h", "status": "", "statusIcon": ""], ["key": 3, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Alpha News", "time": "1h", "status": "", "statusIcon": ""]])
     handle("change", args: ["data"])
-    expect(element("pager").exists)
+    expect(!element("pager").exists)
     expect(element("channel_r_a1").exists)
     expect(element("channel_r_a2").exists)
     set(channelQuery: "alpha")

@@ -64,7 +64,9 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
         }
 
         func tap(_ id: String) throws {
-            let element = try XCTUnwrap(find(runtime.root, id: id), id)
+            let found = try XCTUnwrap(find(runtime.root, id: id), id)
+            // A wrapper such as the close button's ZStack carries the id while its glass button child carries the tap.
+            let element = found.style.onTap == nil ? (tappable(found) ?? found) : found
             runtime.perform(action: try XCTUnwrap(element.style.onTap, id), on: element)
             _ = runtime.flush()
         }
@@ -86,6 +88,14 @@ final class StarGift_MarketplaceFlowTests: XCTestCase {
         func send(_ event: String, _ value: Value) {
             XCTAssertTrue(runtime.handle(event, [value]))
             _ = runtime.flush()
+        }
+
+        private func tappable(_ element: Element) -> Element? {
+            for child in element.children {
+                if child.style.onTap != nil { return child }
+                if let nested = tappable(child) { return nested }
+            }
+            return nil
         }
 
         private func find(_ element: Element, id: String) -> Element? {

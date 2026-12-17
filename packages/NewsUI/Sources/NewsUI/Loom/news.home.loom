@@ -770,7 +770,7 @@ ZStack(alignment: .topLeading) {
                     List(spacing: 0) {
                         for it in list key it.key {
                             if it.kind == "header" {
-                                NewsChannelHeader(it: it)
+                                NewsChannelHeader(it: it).sticky()
                             } else {
                                 NewsChannelRow(c: it, ordinal: it.first > readingOrdinal ? -1 : (it.last < readingOrdinal ? 1000000000 : readingOrdinal), unread: unreadCounts == nil || it.n == nil || it.n >= count(unreadCounts) ? -1 : unreadCounts[it.n])
                             }
