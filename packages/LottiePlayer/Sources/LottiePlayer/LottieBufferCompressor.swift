@@ -1,4 +1,5 @@
 import Cocoa
+import IOSurface
 import Compression
 import Accelerate
 import Postbox
@@ -331,6 +332,12 @@ struct LottieSurfaceTarget {
     let height: Int
     let bytesPerRow: Int
     let colorSpace: CGColorSpace
+
+    func fits(bufferSize: Int) -> Bool {
+        guard width > 0, height > 0, bytesPerRow > 0, width <= bytesPerRow / 4 else { return false }
+        let (bytes, overflow) = bytesPerRow.multipliedReportingOverflow(by: height)
+        return !overflow && bytes == bufferSize
+    }
 }
 
 enum LottieCachedFrame {
@@ -493,17 +500,16 @@ final class LottieFileSupplyment {
                     }
                     let pool = LottieFrameBufferPool.shared
                     var lease: LottieFrameSurface?
-                    var storage: UnsafeMutableRawPointer?
-                    if let target, target.bytesPerRow * target.height == bufferSize, let candidate = LottieFrameSurfacePool.shared.lease(width: target.width, height: target.height, bytesPerRow: target.bytesPerRow, colorSpace: target.colorSpace), candidate.surface.bytesPerRow == target.bytesPerRow, candidate.surface.allocationSize >= bufferSize {
-                        candidate.surface.lock(options: [], seed: nil)
+                    if let target, target.fits(bufferSize: bufferSize),
+                       let candidate = LottieFrameSurfacePool.shared.lease(width: target.width, height: target.height, bytesPerRow: target.bytesPerRow, colorSpace: target.colorSpace),
+                       candidate.surface.bytesPerRow == target.bytesPerRow, candidate.surface.allocationSize >= bufferSize,
+                       IOSurfaceLock(candidate.surface, [], nil) == kIOReturnSuccess {
                         lease = candidate
-                        storage = candidate.surface.baseAddress
                     }
-                    if storage == nil {
+                    if lease == nil {
                         self.claim.acquire()
-                        storage = pool.take(bufferSize)
                     }
-                    guard let buffer = storage else {
+                    guard let buffer = lease?.surface.baseAddress ?? pool.take(bufferSize) else {
                         self.lastCompressedFrame = nil
                         return
                     }

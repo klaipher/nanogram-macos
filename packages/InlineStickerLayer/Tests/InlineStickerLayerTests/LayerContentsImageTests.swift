@@ -13,28 +13,34 @@ final class LayerContentsImageTests: XCTestCase {
             .pixelFormat: 0x42475241
         ]
         let surface = try XCTUnwrap(IOSurface(properties: properties))
-        surface.lock(options: [], seed: nil)
-        let base = surface.baseAddress.assumingMemoryBound(to: UInt8.self)
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let value = pixel(x, y)
-                let offset = y * surface.bytesPerRow + x * 4
-                base[offset] = value.0
-                base[offset + 1] = value.1
-                base[offset + 2] = value.2
-                base[offset + 3] = value.3
+        try self.draw(surface) { context in
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let (b, g, r, a) = pixel(x, y)
+                    let divisor = max(1, CGFloat(a))
+                    context.setFillColor(red: CGFloat(r) / divisor, green: CGFloat(g) / divisor, blue: CGFloat(b) / divisor, alpha: CGFloat(a) / 255)
+                    context.fill(CGRect(x: x, y: height - 1 - y, width: 1, height: 1))
+                }
             }
         }
-        surface.unlock(options: [], seed: nil)
         return surface
     }
 
-    /// Reads one pixel back as sRGB RGBA by drawing the image into a known bitmap.
+    private func draw(_ surface: IOSurface, body: (CGContext) -> Void) throws {
+        guard IOSurfaceLock(surface, [], nil) == kIOReturnSuccess else { return XCTFail("Surface lock failed") }
+        defer { IOSurfaceUnlock(surface, [], nil) }
+        let format = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let context = try XCTUnwrap(CGContext(data: surface.baseAddress, width: surface.width, height: surface.height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: format))
+        context.setBlendMode(.copy)
+        body(context)
+        context.flush()
+    }
+
     private func rgba(_ image: CGImage, x: Int, y: Int) throws -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        let context = try XCTUnwrap(CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let offset = (y * image.width + x) * 4
+        let bytes = Data(bytes: try XCTUnwrap(context.data), count: image.width * image.height * 4)
         return Array(bytes[offset ..< offset + 4])
     }
 
@@ -68,9 +74,10 @@ final class LayerContentsImageTests: XCTestCase {
         let cache = LayerContentsImage.Cache()
         let first = try XCTUnwrap(cache.make(from: surface))
         XCTAssertTrue(try XCTUnwrap(cache.make(from: surface)) === first, "unchanged surface must not be copied again")
-        surface.lock(options: [], seed: nil)
-        surface.baseAddress.assumingMemoryBound(to: UInt8.self)[2] = 200
-        surface.unlock(options: [], seed: nil)
+        try self.draw(surface) { context in
+            context.setFillColor(red: 200.0 / 255, green: 1, blue: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 7, width: 1, height: 1))
+        }
         let second = try XCTUnwrap(cache.make(from: surface))
         XCTAssertFalse(second === first)
         XCTAssertEqual(try rgba(first, x: 0, y: 0), [0, 255, 0, 255], "an image taken earlier keeps its pixels")

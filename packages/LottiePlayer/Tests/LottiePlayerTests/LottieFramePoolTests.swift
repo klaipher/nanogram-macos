@@ -67,9 +67,7 @@ final class LottieFramePoolTests: XCTestCase {
             source[index] = UInt8(truncatingIfNeeded: index &* 7 &+ 3)
         }
         let colorSpace = try sRGB()
-        let lease = source.withUnsafeBytes { bytes in
-            bytes.baseAddress.flatMap { LottieFrameSurfacePool.shared.surface(copying: $0, width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace) }
-        }
+        let lease = LottieFrameSurfacePool.shared.surface(copying: source, width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace)
         guard let lease else {
             return XCTFail("no surface")
         }
@@ -107,7 +105,7 @@ final class LottieFramePoolTests: XCTestCase {
         supplyment.initialize(fps: 30, startFrame: 0, endFrame: 3)
         let frames = (0 ..< 3).map { index in Data((0 ..< bufferSize).map { UInt8(truncatingIfNeeded: ($0 / 5) &* (index + 3) &+ index) }) }
         for (index, frame) in frames.enumerated() {
-            supplyment.addFrame(nil, (frame, Int32(index)))
+            supplyment.addFrame(nil, (frame, Int32(clamping: index)))
         }
         supplyment.markFinished()
         _ = supplyment.fps
@@ -130,6 +128,11 @@ final class LottieFramePoolTests: XCTestCase {
             XCTAssertEqual(supplyment.readFrame(previous: nil, frame: index), frame, "frame \(index) through the buffer path")
         }
         XCTAssertEqual(Set(leases.map { ObjectIdentifier($0.surface) }).count, leases.count)
+    }
+
+    func testSurfaceSizeCheckDoesNotOverflow() throws {
+        let target = LottieSurfaceTarget(width: 40, height: 40, bytesPerRow: Int.max, colorSpace: try sRGB())
+        XCTAssertFalse(target.fits(bufferSize: 192 * 40))
     }
 
     func testMismatchedTargetFallsBackToTheBufferPath() throws {

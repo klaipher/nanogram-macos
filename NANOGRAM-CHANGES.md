@@ -11,6 +11,8 @@ First version, assembled from NANOGRAM.md, docs/local-development.md and the CHA
 not re-verified against the code; correct them on the next change in that area.
 
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
+- LottieBufferCompressor verifies the target size and IOSurface lock before writing a frame. Exercise the
+  fallback and overflow cases in LottieFramePoolTests when porting decoder changes.
 - GIF playback schedules the earliest pending tile across callbacks and loops by elapsed duration. WebP bypasses
   fixed-rate frame selection. Scaled video scratch has both a two-buffer limit and a 16 MiB limit. Keep
   GifLoopTimelineTests, LottiePlaybackTimelineTests and MediaDecodeScratchPoolTests with their players.

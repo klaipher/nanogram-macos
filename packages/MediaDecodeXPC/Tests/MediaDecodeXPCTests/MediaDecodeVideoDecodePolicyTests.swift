@@ -5,6 +5,8 @@ import MediaDecodeFFmpeg
 
 /// Scrub previews open VideoToolbox only for large H.264/HEVC, and software AV1 playback of 720p or more gets dav1d threads.
 final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
+    private let budgetContext = NSMutableData(length: 1)
+
     private struct Snapshot {
         let pts: Int64
         let hardware: Bool
@@ -112,11 +114,18 @@ final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
         XCTAssertEqual(frames.first?.hardware, true, "this Mac decodes AV1 in hardware")
         XCTAssertEqual(hardwareThreads, 1)
 
-        let reader = FileReader(path: path)
-        defer { reader.close() }
-        let thumbnail = try XCTUnwrap(MDDecoderOpenThumbnailInputWithBudget(Unmanaged.passUnretained(reader).toOpaque(), reader.size, { context, offset, destination, count in
-            guard let context, let destination else { return -1 }
-            return Unmanaged<FileReader>.fromOpaque(context).takeUnretainedValue().read(offset: offset, destination: destination, count: count)
+        let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+        defer { try? file.close() }
+        let size = try file.seekToEnd()
+        var descriptor = file.fileDescriptor
+        let storage = NSMutableData(bytes: &descriptor, length: MemoryLayout<Int32>.size)
+        defer { withExtendedLifetime(storage) {} }
+        let thumbnail = try XCTUnwrap(MDDecoderOpenThumbnailInputWithBudget(storage.mutableBytes, Int64(clamping: size), { context, offset, destination, count in
+            guard let context, let destination, offset >= 0, count > 0 else { return -1 }
+            var fd: Int32 = -1
+            let length = MemoryLayout<Int32>.size
+            NSData(bytes: context, length: length).getBytes(&fd, length: length)
+            return Int32(clamping: pread(fd, destination, Int(count), off_t(offset)))
         }, { _, _ in true }))
         defer { MDDecoderClose(thumbnail) }
         XCTAssertEqual(MDDecoderThreadCount(thumbnail), 1)
@@ -164,7 +173,7 @@ final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
         let descriptor = Darwin.open(path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { throw XCTSkip("cannot open \(path)") }
         defer { Darwin.close(descriptor) }
-        let decoder = try XCTUnwrap(MDDecoderOpenPlaybackWithBudget(descriptor, true, hardware, false, playback, Unmanaged.passUnretained(self).toOpaque(), { _, _ in true }))
+        let decoder = try XCTUnwrap(MDDecoderOpenPlaybackWithBudget(descriptor, true, hardware, false, playback, budgetContext?.mutableBytes, { _, _ in true }))
         return decoder
     }
 
@@ -206,9 +215,14 @@ final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
             let stride = planar ? CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) : CVPixelBufferGetBytesPerRow(buffer)
             let bytesPerPixel = planar ? (plane == 0 ? 1 : 2) : 4
             var bytes: [UInt8] = []
-            guard let base else { return bytes }
+            guard let base, stride > 0, columns <= stride / bytesPerPixel, rows <= Int.max / stride else {
+                XCTFail("Invalid pixel plane")
+                return bytes
+            }
+            let planeData = Data(bytes: base, count: rows * stride)
             for row in 0 ..< rows {
-                bytes.append(contentsOf: UnsafeBufferPointer(start: base.advanced(by: row * stride).assumingMemoryBound(to: UInt8.self), count: columns * bytesPerPixel))
+                let start = row * stride
+                bytes.append(contentsOf: planeData[start ..< start + columns * bytesPerPixel])
             }
             return bytes
         }
@@ -229,21 +243,4 @@ final class MediaDecodeVideoDecodePolicyTests: XCTestCase {
             XCTAssertTrue(pair.0.planes == pair.1.planes, "frame \(index) pixels differ", file: file, line: line)
         }
     }
-}
-
-private final class FileReader {
-    private let descriptor: Int32
-    let size: Int64
-
-    init(path: String) {
-        descriptor = Darwin.open(path, O_RDONLY | O_CLOEXEC)
-        var status = stat()
-        size = descriptor >= 0 && fstat(descriptor, &status) == 0 ? Int64(status.st_size) : 0
-    }
-
-    func read(offset: Int64, destination: UnsafeMutablePointer<UInt8>, count: Int32) -> Int32 {
-        Int32(clamping: pread(descriptor, destination, Int(count), off_t(offset)))
-    }
-
-    func close() { if descriptor >= 0 { Darwin.close(descriptor) } }
 }
