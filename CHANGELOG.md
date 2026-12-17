@@ -4,7 +4,9 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
-- Core c1eea2321 to 466287514, shared adb8ef4. Postbox keeps its lock on the shared WAL index, avoids unchanged
+- LocalAudioTranscription checks the two recognizer availability levels independently. The macOS 26 Release
+  build treats a redundant nested availability test as an error. Recognizer selection stays the same.
+- Core c1eea2321 to 466287514 (8781c2da), shared adb8ef4. Postbox keeps its lock on the shared WAL index, avoids unchanged
   state writes and checkpoints at 6,000 frames. Cloud deletions and whole-chat clears survive late history replies.
   Uploads share an adaptive in-flight budget. Feed reporting checks the News switch after peer lookup. The iOS
   picker’s early export threshold is specific to iOS. No new app configuration key or encryption format in this delta.

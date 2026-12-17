@@ -26,7 +26,8 @@ public final class LocalAudioTranscription: @unchecked Sendable {
     private static func systemRecognizer() -> LocalSpeechRecognizer? {
         if #available(macOS 26.0, *) {
             return ChainedSpeechRecognizer([SpeechAnalyzerRecognizer(), OnDeviceSpeechRecognizer()])
-        } else if #available(macOS 10.15, *) {
+        }
+        if #available(macOS 10.15, *) {
             return OnDeviceSpeechRecognizer()
         } else {
             return nil
