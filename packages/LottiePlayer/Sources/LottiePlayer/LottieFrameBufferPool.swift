@@ -138,3 +138,33 @@ final class LottieFrameBufferPool {
         })
     }
 }
+
+/// A player's claim on the pool's byte limit. Held only while the player can produce pooled frames: it is released
+/// exactly once, on finish, stop or deinit, whichever comes first. Players whose frames go straight into IOSurfaces
+/// never take one.
+final class LottieFrameReservation {
+    private let pool: LottieFrameBufferPool
+    private let bytes: Int
+    private let lock = NSLock()
+    private var held = true
+
+    init(pool: LottieFrameBufferPool, frameBytes: Int) {
+        self.pool = pool
+        self.bytes = LottieFrameBufferPool.reservation(forFrameBytes: frameBytes)
+        pool.reserve(self.bytes)
+    }
+
+    func release() {
+        self.lock.lock()
+        let wasHeld = self.held
+        self.held = false
+        self.lock.unlock()
+        if wasHeld {
+            self.pool.releaseReservation(self.bytes)
+        }
+    }
+
+    deinit {
+        self.release()
+    }
+}

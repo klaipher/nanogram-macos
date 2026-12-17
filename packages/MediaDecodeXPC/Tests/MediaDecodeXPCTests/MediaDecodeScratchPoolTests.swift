@@ -14,14 +14,55 @@ final class MediaDecodeScratchPoolTests: XCTestCase {
         XCTAssertEqual(pool.count, 0)
     }
 
-    func testPoolIsBoundedAndSkipsOtherSizes() {
-        let pool = MediaDecodeScratchPool(capacity: 2)
+    func testPoolIsBoundedAndEvictsTheLeastRecentlyGivenSize() {
+        let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 60)
         pool.give(Data(count: 8))
         pool.give(Data(count: 8))
-        pool.give(Data(count: 8))
+        pool.give(Data(count: 16))
         XCTAssertEqual(pool.count, 2)
+        XCTAssertEqual(pool.residentBytes, 24)
         XCTAssertEqual(pool.take(count: 16).count, 16)
-        XCTAssertEqual(pool.count, 2)
+        XCTAssertEqual(pool.count, 1, "the new size was kept: the stale 8-byte buffer made room for it")
+    }
+
+    func testStaleSizesDoNotBlockTheSizesInUse() {
+        let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 60)
+        pool.give(Data(count: 100))
+        pool.give(Data(count: 200))
+        for _ in 0 ..< 3 {
+            var buffer = pool.take(count: 300)
+            buffer[0] = 7
+            pool.give(buffer)
+        }
+        var reused = pool.take(count: 300)
+        XCTAssertEqual(reused[0], 7)
+        reused[0] = 0
+        XCTAssertLessThanOrEqual(pool.count, 1)
+    }
+
+    func testTrimReleasesEverything() {
+        let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 60)
+        pool.give(Data(count: 1024))
+        pool.give(Data(count: 2048))
+        pool.trim()
+        XCTAssertEqual(pool.count, 0)
+        XCTAssertEqual(pool.residentBytes, 0)
+    }
+
+    func testIdlePoolTrimsItselfAndBusyPoolDoesNot() throws {
+        let pool = MediaDecodeScratchPool(capacity: 2, idleTrimAfter: 0.2)
+        pool.give(Data(count: 64))
+        let busyUntil = Date().addingTimeInterval(0.5)
+        while Date() < busyUntil {
+            pool.give(pool.take(count: 64))
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(pool.count, 1, "used within the idle window: kept")
+        let deadline = Date().addingTimeInterval(3)
+        while pool.count > 0 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(pool.count, 0, "idle: released")
     }
 
     private func bgraBuffer(width: Int, height: Int, value: UInt8) throws -> CVPixelBuffer {

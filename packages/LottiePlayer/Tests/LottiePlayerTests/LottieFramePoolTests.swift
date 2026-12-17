@@ -3,8 +3,12 @@ import AppKit
 import SwiftSignalKit
 @testable import LottiePlayer
 
+private func sRGB() throws -> CGColorSpace {
+    return try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+}
+
 final class LottieFramePoolTests: XCTestCase {
-    private var directory: String!
+    private var directory = ""
 
     override func setUp() {
         super.setUp()
@@ -53,7 +57,7 @@ final class LottieFramePoolTests: XCTestCase {
         pool.trim()
     }
 
-    func testSurfaceKeepsTheRequestedRowStrideAndPixels() {
+    func testSurfaceKeepsTheRequestedRowStrideAndPixels() throws {
         let width = 50
         let height = 8
         let bytesPerRow = 256
@@ -61,8 +65,10 @@ final class LottieFramePoolTests: XCTestCase {
         for index in source.indices {
             source[index] = UInt8(truncatingIfNeeded: index &* 7 &+ 3)
         }
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-        let lease = source.withUnsafeBytes { LottieFrameSurfacePool.shared.surface(copying: $0.baseAddress!, width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace) }
+        let colorSpace = try sRGB()
+        let lease = source.withUnsafeBytes { bytes in
+            bytes.baseAddress.flatMap { LottieFrameSurfacePool.shared.surface(copying: $0, width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: colorSpace) }
+        }
         guard let lease else {
             return XCTFail("no surface")
         }
@@ -76,8 +82,8 @@ final class LottieFramePoolTests: XCTestCase {
         XCTAssertEqual(copied, Data(source))
     }
 
-    func testLeasedSurfaceIsNeverHandedOutTwice() {
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    func testLeasedSurfaceIsNeverHandedOutTwice() throws {
+        let colorSpace = try sRGB()
         let pool = LottieFrameSurfacePool.shared
         var leases: [LottieFrameSurface] = []
         for _ in 0 ..< 6 {
@@ -90,7 +96,7 @@ final class LottieFramePoolTests: XCTestCase {
         XCTAssertEqual(identifiers.count, leases.count)
     }
 
-    func testCachedFrameDecodesStraightIntoASurfaceWithIdenticalPixels() {
+    func testCachedFrameDecodesStraightIntoASurfaceWithIdenticalPixels() throws {
         let width = 40
         let height = 40
         let bytesPerRow = 192
@@ -105,7 +111,7 @@ final class LottieFramePoolTests: XCTestCase {
         supplyment.markFinished()
         _ = supplyment.fps
         XCTAssertTrue(supplyment.isFinished)
-        let target = LottieSurfaceTarget(width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        let target = LottieSurfaceTarget(width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: try sRGB())
         var leases: [LottieFrameSurface] = []
         for (index, frame) in frames.enumerated() {
             switch supplyment.readFrame(previous: nil, frame: index, previousFrame: nil, surface: target) {
@@ -125,7 +131,7 @@ final class LottieFramePoolTests: XCTestCase {
         XCTAssertEqual(Set(leases.map { ObjectIdentifier($0.surface) }).count, leases.count)
     }
 
-    func testMismatchedTargetFallsBackToTheBufferPath() {
+    func testMismatchedTargetFallsBackToTheBufferPath() throws {
         let bufferSize = 192 * 40
         let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle("fallback-decode"), size: CGSize(width: 20, height: 20), backingScale: 2), cachePurpose: .temporaryLZ4(.thumb))
         let supplyment = LottieFileSupplyment(animation, bufferSize: bufferSize, queue: Queue())
@@ -134,10 +140,34 @@ final class LottieFramePoolTests: XCTestCase {
         supplyment.addFrame(nil, (frame, 0))
         supplyment.markFinished()
         _ = supplyment.fps
-        let wrongTarget = LottieSurfaceTarget(width: 40, height: 40, bytesPerRow: 256, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        let wrongTarget = LottieSurfaceTarget(width: 40, height: 40, bytesPerRow: 256, colorSpace: try sRGB())
         guard case let .decoded(data)? = supplyment.readFrame(previous: nil, frame: 0, previousFrame: nil, surface: wrongTarget) else {
             return XCTFail("expected the buffer path")
         }
         XCTAssertEqual(data, frame)
+    }
+
+    func testReservationIsReleasedOnceAndOnlyForPooledFrames() {
+        let pool = LottieFrameBufferPool(byteLimit: 1024 * 1024, ceilingByteLimit: 8 * 1024 * 1024, idleTrim: 30)
+        let frame = 640 * 1024
+        let reservation = LottieFrameReservation(pool: pool, frameBytes: frame)
+        XCTAssertEqual(pool.currentByteLimit, LottieFrameBufferPool.reservation(forFrameBytes: frame))
+        reservation.release()
+        XCTAssertEqual(pool.currentByteLimit, 1024 * 1024, "finished players give their share back")
+        let other = LottieFrameReservation(pool: pool, frameBytes: frame)
+        reservation.release()
+        XCTAssertEqual(pool.currentByteLimit, LottieFrameBufferPool.reservation(forFrameBytes: frame), "a second release must not take the other player's share")
+        other.release()
+        XCTAssertEqual(pool.currentByteLimit, 1024 * 1024)
+        pool.trim()
+    }
+
+    func testReservationIsReleasedWhenTheHolderGoesAway() {
+        let pool = LottieFrameBufferPool(byteLimit: 1024 * 1024, ceilingByteLimit: 8 * 1024 * 1024, idleTrim: 30)
+        var reservation: LottieFrameReservation? = LottieFrameReservation(pool: pool, frameBytes: 900 * 1024)
+        XCTAssertGreaterThan(pool.currentByteLimit, 1024 * 1024)
+        reservation = nil
+        XCTAssertNil(reservation)
+        XCTAssertEqual(pool.currentByteLimit, 1024 * 1024)
     }
 }

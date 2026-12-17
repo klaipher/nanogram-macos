@@ -1,20 +1,23 @@
 import XCTest
+import AVFoundation
 import CoreMedia
 import CoreVideo
 import TelegramMediaPlayer
 @testable import SoftwareVideoPlayer
 
-private func makeFrame(pts: CMTime, duration: CMTime) -> MediaTrackFrame {
+private func makeFrame(pts: CMTime, duration: CMTime) throws -> MediaTrackFrame {
     var pixelBuffer: CVPixelBuffer?
     XCTAssertEqual(CVPixelBufferCreate(nil, 4, 4, kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)
+    let buffer = try XCTUnwrap(pixelBuffer)
     var format: CMVideoFormatDescription?
-    CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixelBuffer!, formatDescriptionOut: &format)
+    CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &format)
     var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: pts, decodeTimeStamp: .invalid)
     var sample: CMSampleBuffer?
-    CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pixelBuffer!, formatDescription: format!, sampleTiming: &timing, sampleBufferOut: &sample)
-    return MediaTrackFrame(type: .video, sampleBuffer: sample!, resetDecoder: false, decoded: true)
+    CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: buffer, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &sample)
+    return MediaTrackFrame(type: .video, sampleBuffer: try XCTUnwrap(sample), resetDecoder: false, decoded: true)
 }
 
+/// Fake sink: only for the paths a real layer cannot be driven into on demand (not ready, failed).
 private final class FakeSink: GifSampleSink {
     var ready = true
     var recovery = false
@@ -22,6 +25,9 @@ private final class FakeSink: GifSampleSink {
     var enqueueThreads: [Bool] = []
     var flushes = 0
     var readyAfterEnqueue = true
+    var armCalls = 0
+    var stopCalls = 0
+    var block: (() -> Void)?
 
     var isReadyForMoreMediaData: Bool { ready }
     var needsRecovery: Bool { recovery }
@@ -37,6 +43,25 @@ private final class FakeSink: GifSampleSink {
         recovery = false
         enqueued.removeAll()
     }
+
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void) {
+        armCalls += 1
+        self.block = block
+    }
+
+    func stopRequestingMediaData() {
+        stopCalls += 1
+        block = nil
+    }
+}
+
+private let testQueue = DispatchQueue(label: "gif.feeder.test")
+
+private func makeFeeder(sink: GifSampleSink, clock: GifPlaybackClock? = nil, anchor: @escaping (CMTime) -> Void = { _ in }, didEnqueueFirst: @escaping () -> Void = {}, didDrain: @escaping () -> Void = {}) -> GifSampleFeeder {
+    return GifSampleFeeder(sink: sink, queue: testQueue, now: { clock?.time ?? .zero }, isRunning: { clock?.isPlaying ?? false }, anchor: { time in
+        clock?.anchor(at: time)
+        anchor(time)
+    }, didEnqueueFirst: didEnqueueFirst, didDrain: didDrain)
 }
 
 final class GifLoopTimelineTests: XCTestCase {
@@ -153,28 +178,28 @@ final class GifPlaybackClockTests: XCTestCase {
 final class GifSampleFeederTests: XCTestCase {
     private let duration = CMTime(value: 1, timescale: 30)
 
-    private func frame(_ index: Int64) -> MediaTrackFrame {
-        makeFrame(pts: CMTime(value: index, timescale: 30), duration: duration)
+    private func frame(_ index: Int64) throws -> MediaTrackFrame {
+        try makeFrame(pts: CMTime(value: index, timescale: 30), duration: duration)
     }
 
-    func testFramesAreEnqueuedInPresentationOrderWithTheirOwnTimestamps() {
+    func testFramesAreEnqueuedInPresentationOrderWithTheirOwnTimestamps() throws {
         let sink = FakeSink()
-        let feeder = GifSampleFeeder(sink: sink, anchor: { _ in }, didEnqueueFirst: {})
-        feeder.add(frame(2))
-        feeder.add(frame(0))
-        feeder.add(frame(1))
+        let feeder = makeFeeder(sink: sink)
+        feeder.add(try frame(2))
+        feeder.add(try frame(0))
+        feeder.add(try frame(1))
         feeder.drain()
         XCTAssertEqual(sink.enqueued.map { $0.value }, [0, 1, 2])
         XCTAssertTrue(feeder.pending.isEmpty)
     }
 
-    func testFirstFrameAnchorsTheClockAndNotifiesOnce() {
+    func testFirstFrameAnchorsTheClockAndNotifiesOnce() throws {
         let sink = FakeSink()
         var anchors: [CMTime] = []
         var renders = 0
-        let feeder = GifSampleFeeder(sink: sink, anchor: { anchors.append($0) }, didEnqueueFirst: { renders += 1 })
-        for index in 5 ..< 12 {
-            feeder.add(frame(Int64(index)))
+        let feeder = makeFeeder(sink: sink, anchor: { anchors.append($0) }, didEnqueueFirst: { renders += 1 })
+        for index in 5 ..< 8 {
+            feeder.add(try frame(Int64(index)))
             feeder.drain()
         }
         XCTAssertEqual(anchors.count, 1)
@@ -182,13 +207,13 @@ final class GifSampleFeederTests: XCTestCase {
         XCTAssertEqual(renders, 1)
     }
 
-    func testNothingIsEnqueuedWhileTheSinkIsNotReadyAndPendingStaysBounded() {
+    func testNothingIsEnqueuedWhileTheSinkIsNotReadyAndPendingStaysBounded() throws {
         let sink = FakeSink()
         sink.ready = false
-        let feeder = GifSampleFeeder(sink: sink, anchor: { _ in }, didEnqueueFirst: {})
+        let feeder = makeFeeder(sink: sink)
         var added = 0
         while feeder.wantsFrames {
-            feeder.add(frame(Int64(added)))
+            feeder.add(try frame(Int64(added)))
             added += 1
             feeder.drain()
         }
@@ -200,12 +225,12 @@ final class GifSampleFeederTests: XCTestCase {
         XCTAssertTrue(feeder.wantsFrames)
     }
 
-    func testDrainStopsWhenTheSinkFillsUpAndResumesLater() {
+    func testDrainStopsWhenTheSinkFillsUpAndResumesLater() throws {
         let sink = FakeSink()
         sink.readyAfterEnqueue = false
-        let feeder = GifSampleFeeder(sink: sink, anchor: { _ in }, didEnqueueFirst: {})
-        feeder.add(frame(0))
-        feeder.add(frame(1))
+        let feeder = makeFeeder(sink: sink)
+        feeder.add(try frame(0))
+        feeder.add(try frame(1))
         feeder.drain()
         XCTAssertEqual(sink.enqueued.count, 1)
         sink.ready = true
@@ -213,53 +238,194 @@ final class GifSampleFeederTests: XCTestCase {
         XCTAssertEqual(sink.enqueued.count, 2)
     }
 
-    func testFailedSinkIsFlushedAndTheClockAnchoredAgain() {
+    func testFailedSinkIsFlushedAndTheClockAnchoredAgain() throws {
         let sink = FakeSink()
         var anchors: [Int64] = []
-        let feeder = GifSampleFeeder(sink: sink, anchor: { anchors.append($0.value) }, didEnqueueFirst: {})
-        feeder.add(frame(0))
+        let feeder = makeFeeder(sink: sink, anchor: { anchors.append($0.value) })
+        feeder.add(try frame(0))
         feeder.drain()
         sink.ready = true
         sink.recovery = true
-        feeder.add(frame(1))
+        feeder.add(try frame(1))
         feeder.drain()
         XCTAssertEqual(sink.flushes, 1)
         XCTAssertEqual(anchors, [0, 1])
         XCTAssertEqual(sink.enqueued.map { $0.value }, [1])
     }
 
-    func testResetForgetsPendingFramesAndRenderState() {
+    func testResetForgetsPendingFramesAndRenderState() throws {
         let sink = FakeSink()
         sink.ready = false
         var renders = 0
-        let feeder = GifSampleFeeder(sink: sink, anchor: { _ in }, didEnqueueFirst: { renders += 1 })
-        feeder.add(frame(0))
+        let feeder = makeFeeder(sink: sink, didEnqueueFirst: { renders += 1 })
+        feeder.add(try frame(0))
         feeder.drain()
         feeder.reset()
         XCTAssertTrue(feeder.pending.isEmpty)
         XCTAssertFalse(feeder.hasEnqueued)
+        XCTAssertFalse(feeder.isArmed)
         sink.ready = true
-        feeder.add(frame(0))
+        feeder.add(try frame(0))
         feeder.drain()
         XCTAssertEqual(renders, 1)
     }
 
-    func testBackgroundQueueFeedingNeverTouchesTheMainThread() {
+    func testReadyCallbackIsArmedOnlyWhileFramesWaitForANotReadyLayer() throws {
+        let sink = FakeSink()
+        sink.ready = false
+        let feeder = makeFeeder(sink: sink)
+        feeder.drain()
+        XCTAssertEqual(sink.armCalls, 0, "nothing pending: never armed")
+        feeder.add(try frame(0))
+        feeder.drain()
+        feeder.drain()
+        XCTAssertEqual(sink.armCalls, 1, "armed once while a frame waits")
+        XCTAssertTrue(feeder.isArmed)
+        sink.ready = true
+        let block = try XCTUnwrap(sink.block)
+        block()
+        XCTAssertEqual(sink.enqueued.count, 1)
+        XCTAssertFalse(feeder.isArmed, "the callback that finds nothing left disarms itself")
+        XCTAssertEqual(sink.stopCalls, 1)
+    }
+
+    func testBackgroundQueueFeedingNeverTouchesTheMainThread() throws {
         let sink = FakeSink()
         var renderCalls = 0
-        let feeder = GifSampleFeeder(sink: sink, anchor: { _ in }, didEnqueueFirst: { renderCalls += 1 })
-        let queue = DispatchQueue(label: "gif.feed.test")
+        let feeder = makeFeeder(sink: sink, didEnqueueFirst: { renderCalls += 1 })
+        let frames = try (0 ..< 3).map { try frame(Int64($0)) }
         let done = expectation(description: "fed")
-        queue.async {
-            for index in 0 ..< 120 {
-                feeder.add(self.frame(Int64(index)))
+        testQueue.async {
+            for frame in frames {
+                feeder.add(frame)
                 feeder.drain()
             }
             done.fulfill()
         }
         wait(for: [done], timeout: 5)
-        XCTAssertEqual(sink.enqueued.count, 120)
+        XCTAssertEqual(sink.enqueued.count, 3)
         XCTAssertFalse(sink.enqueueThreads.contains(true))
         XCTAssertEqual(renderCalls, 1)
+    }
+}
+
+/// Real AVSampleBufferDisplayLayer, real CMTimebase, real pixel buffers.
+final class GifSampleFeederLayerTests: XCTestCase {
+    private let duration = CMTime(value: 1, timescale: 30)
+
+    private func frame(_ index: Int64) throws -> MediaTrackFrame {
+        try makeFrame(pts: CMTime(value: index, timescale: 30), duration: duration)
+    }
+
+    func testIdleFeederDoesNotSpinTheReadyCallbackWhileANaiveCallbackDoes() throws {
+        let layer = AVSampleBufferDisplayLayer()
+        let clock = try XCTUnwrap(GifPlaybackClock())
+        layer.controlTimebase = clock.timebase
+
+        let naive = NSLock()
+        var naiveCount = 0
+        layer.requestMediaDataWhenReady(on: testQueue) {
+            naive.lock()
+            naiveCount += 1
+            naive.unlock()
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+        layer.stopRequestingMediaData()
+        naive.lock()
+        let naiveTotal = naiveCount
+        naive.unlock()
+        XCTAssertGreaterThan(naiveTotal, 20, "premise: a callback that enqueues nothing is re-invoked at once")
+
+        let drains = NSLock()
+        var drainCount = 0
+        let feeder = makeFeeder(sink: layer, clock: clock, didDrain: {
+            drains.lock()
+            drainCount += 1
+            drains.unlock()
+        })
+        testQueue.sync {
+            feeder.drain()
+            XCTAssertFalse(feeder.isArmed)
+        }
+        Thread.sleep(forTimeInterval: 1.0)
+        drains.lock()
+        XCTAssertEqual(drainCount, 0)
+        drains.unlock()
+        XCTAssertEqual(layer.status, .unknown)
+    }
+
+    func testQueuedFramesStayWithinTheLookaheadBoundAndAllReachTheLayerAsTimePasses() throws {
+        let layer = AVSampleBufferDisplayLayer()
+        let clock = try XCTUnwrap(GifPlaybackClock())
+        layer.controlTimebase = clock.timebase
+        clock.setPlaying(true)
+        let lock = NSLock()
+        var maxAhead = 0
+        var feeder: GifSampleFeeder?
+        let created = try (0 ..< 24).map { try frame(Int64($0)) }
+        let built = makeFeeder(sink: layer, clock: clock, didDrain: {
+            lock.lock()
+            maxAhead = max(maxAhead, feeder?.queuedAhead ?? 0)
+            lock.unlock()
+        })
+        feeder = built
+        testQueue.sync {
+            for item in created {
+                built.add(item)
+            }
+            built.drain()
+            XCTAssertLessThanOrEqual(built.queuedAhead, GifSampleFeeder.lookaheadCapacity)
+            XCTAssertGreaterThan(built.pending.count, 0, "later frames wait instead of piling up in the layer")
+        }
+        let deadline = Date().addingTimeInterval(5)
+        var remaining = Int.max
+        while Date() < deadline && remaining > 0 {
+            Thread.sleep(forTimeInterval: 0.05)
+            testQueue.sync {
+                remaining = built.pending.count
+                XCTAssertLessThanOrEqual(built.queuedAhead, GifSampleFeeder.lookaheadCapacity)
+            }
+        }
+        XCTAssertEqual(remaining, 0)
+        XCTAssertNotEqual(layer.status, .failed)
+        XCTAssertGreaterThan(clock.time.seconds, 0.4, "the timebase kept running while the frames were fed")
+    }
+
+    func testRestartFlushesQueuedFutureFramesAndAnchorsTheTimebaseAgain() throws {
+        let layer = AVSampleBufferDisplayLayer()
+        let clock = try XCTUnwrap(GifPlaybackClock())
+        layer.controlTimebase = clock.timebase
+        let feeder = makeFeeder(sink: layer, clock: clock)
+        try testQueue.sync {
+            for index in 0 ..< 3 {
+                feeder.add(try makeFrame(pts: CMTime(value: 1000 + Int64(index), timescale: 30), duration: duration))
+            }
+            feeder.drain()
+            XCTAssertTrue(feeder.hasEnqueued)
+            XCTAssertEqual(clock.time.seconds, 1000.0 / 30.0, accuracy: 0.001)
+
+            feeder.restart()
+            XCTAssertFalse(feeder.hasEnqueued)
+            XCTAssertEqual(feeder.queuedAhead, 0)
+            XCTAssertNotEqual(layer.status, .failed)
+            XCTAssertFalse(layer.requiresFlushToResumeDecoding)
+
+            feeder.add(try frame(0))
+            feeder.drain()
+        }
+        // A real layer is not ready for a moment after a flush: the new frame waits on the armed ready callback.
+        let deadline = Date().addingTimeInterval(3)
+        var anchored = false
+        while !anchored && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+            testQueue.sync {
+                anchored = feeder.pending.isEmpty
+            }
+        }
+        XCTAssertTrue(anchored, "the frame of the new timeline reached the layer")
+        XCTAssertEqual(clock.time.seconds, 0, accuracy: 0.001, "re-anchored to the new timeline")
+        testQueue.sync {
+            XCTAssertFalse(feeder.isArmed)
+        }
     }
 }

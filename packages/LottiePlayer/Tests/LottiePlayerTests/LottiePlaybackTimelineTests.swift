@@ -211,12 +211,27 @@ final class LottiePlaybackTimelineTests: XCTestCase {
         XCTAssertEqual(state.frames.count, 1)
     }
 
-    func testPowerSavingHalvesTheRate() {
-        XCTAssertEqual(LottiePowerRate.divisor(lowPowerMode: false, thermalState: .nominal), 1)
-        XCTAssertEqual(LottiePowerRate.divisor(lowPowerMode: false, thermalState: .fair), 1)
-        XCTAssertEqual(LottiePowerRate.divisor(lowPowerMode: false, thermalState: .serious), 2)
-        XCTAssertEqual(LottiePowerRate.divisor(lowPowerMode: false, thermalState: .critical), 2)
-        XCTAssertEqual(LottiePowerRate.divisor(lowPowerMode: true, thermalState: .nominal), 2)
+    func testPowerSavingHalvesOnlySkippablePlayersAndNeverStacks() {
+        for (content, expected) in [(60.0, 30.0), (30.0, 15.0)] {
+            let tick = LottiePowerRate.tickDuration(frameDuration: 1 / content, canSkip: true, systemReducesRate: true)
+            XCTAssertEqual(1 / tick, expected, accuracy: 0.0001, "\(content) -> \(expected)")
+            XCTAssertEqual(LottiePowerRate.tickDuration(frameDuration: 1 / content, canSkip: true, systemReducesRate: false), 1 / content)
+        }
+        for content in [60.0, 30.0] {
+            XCTAssertEqual(LottiePowerRate.tickDuration(frameDuration: 1 / content, canSkip: false, systemReducesRate: true), 1 / content, "non-skippable players are never slowed")
+        }
+    }
+
+    func testNonSkippableSoundPlayerShowsEveryFrameOnTimeUnderPowerSaving() {
+        let player = SimulatedPlayer(contentFps: 30, skippable: false)
+        let tick = LottiePowerRate.tickDuration(frameDuration: 1.0 / 30.0, canSkip: false, systemReducesRate: true)
+        for time in tickTimes(hz: 1 / tick, seconds: 2) {
+            player.tick(at: time)
+        }
+        XCTAssertEqual(player.positions.count, 60, accuracy: 1)
+        for (index, entry) in player.positions.enumerated() {
+            XCTAssertEqual(Double(entry.position), entry.time * 30, accuracy: 1.0, "frame \(index) is on time")
+        }
     }
 
     func testHalfRateKeepsContentSpeed() {
@@ -228,5 +243,36 @@ final class LottiePlaybackTimelineTests: XCTestCase {
             return XCTFail("nothing displayed")
         }
         XCTAssertEqual(Double(last.position), last.time * 60, accuracy: 1.0)
+    }
+
+    func testFrameSteppingAlignsToMultiplesOfTheStep() {
+        XCTAssertEqual(LottieFrameStepping.aligned(0, step: 3), 0)
+        XCTAssertEqual(LottieFrameStepping.aligned(1, step: 3), 3)
+        XCTAssertEqual(LottieFrameStepping.aligned(2, step: 3), 3)
+        XCTAssertEqual(LottieFrameStepping.aligned(3, step: 3), 3)
+        XCTAssertEqual(LottieFrameStepping.aligned(5, step: 2), 6)
+        XCTAssertEqual(LottieFrameStepping.aligned(7, step: 1), 7)
+        XCTAssertEqual(LottieFrameStepping.aligned(7, step: 0), 7)
+    }
+
+    func testProducerContentStepsAreEvenWithAFrameStepAboveOne() {
+        for step in [Int32(2), 3, 4] {
+            for stride in 1 ... 4 {
+                let frameCount = Int32(400)
+                let container = SimulatedContainer(frameCount: frameCount, contentFps: 60, skippable: true)
+                let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle("stepping"), size: CGSize(width: 8, height: 8), backingScale: 1), cachePurpose: .none)
+                let state = RendererState(cancelled: false, animation: animation, container: container, frames: [], cachedFrames: [:], currentFrame: 0, startFrame: 0, endFrame: frameCount)
+                state.setStride(stride)
+                var produced: [Int32] = []
+                for _ in 0 ..< 12 {
+                    let input = state.currentFrame
+                    let aligned = LottieFrameStepping.aligned(input, step: step)
+                    produced.append(aligned)
+                    state.appendProduced(container.decode(aligned), currentFrame: aligned, step: step, canSkip: true)
+                }
+                let steps = Set(zip(produced.dropFirst(), produced).map { $0 - $1 })
+                XCTAssertEqual(steps, [step * Int32(stride)], "step \(step) stride \(stride): \(produced)")
+            }
+        }
     }
 }

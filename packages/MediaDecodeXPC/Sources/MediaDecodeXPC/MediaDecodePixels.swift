@@ -2,15 +2,26 @@ import Foundation
 import CoreVideo
 import Accelerate
 
+/// Intermediate-frame scratch for scaled WebM conversion. Bounded to `capacity` buffers; when full the least recently
+/// given buffer is evicted, so a size that is no longer in use cannot block the sizes that are. Everything is
+/// released after `idleTrimAfter` seconds without use (one-shot, re-armed by the next `give`) and on memory pressure.
 final class MediaDecodeScratchPool {
-    static let shared = MediaDecodeScratchPool(capacity: 2)
+    static let shared: MediaDecodeScratchPool = {
+        let pool = MediaDecodeScratchPool(capacity: 2)
+        pool.observeMemoryPressure()
+        return pool
+    }()
 
     private let lock = NSLock()
     private let capacity: Int
+    private let idleTrimAfter: TimeInterval
     private var buffers: [Data] = []
+    private var generation = 0
+    private var pressureSource: DispatchSourceMemoryPressure?
 
-    init(capacity: Int) {
+    init(capacity: Int, idleTrimAfter: TimeInterval = 5) {
         self.capacity = capacity
+        self.idleTrimAfter = idleTrimAfter
     }
 
     var count: Int {
@@ -19,8 +30,15 @@ final class MediaDecodeScratchPool {
         return buffers.count
     }
 
+    var residentBytes: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return buffers.reduce(0) { $0 + $1.count }
+    }
+
     func take(count: Int) -> Data {
         lock.lock()
+        generation += 1
         if let index = buffers.firstIndex(where: { $0.count == count }) {
             let buffer = buffers.remove(at: index)
             lock.unlock()
@@ -31,10 +49,42 @@ final class MediaDecodeScratchPool {
     }
 
     func give(_ buffer: Data) {
+        guard capacity > 0 else { return }
         lock.lock()
-        defer { lock.unlock() }
-        guard buffers.count < capacity else { return }
+        generation += 1
+        let token = generation
         buffers.append(buffer)
+        if buffers.count > capacity {
+            buffers.removeFirst(buffers.count - capacity)
+        }
+        lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + idleTrimAfter) { [weak self] in
+            self?.trim(ifUnusedSince: token)
+        }
+    }
+
+    func trim() {
+        lock.lock()
+        generation += 1
+        buffers.removeAll()
+        lock.unlock()
+    }
+
+    private func trim(ifUnusedSince token: Int) {
+        lock.lock()
+        if generation == token {
+            buffers.removeAll()
+        }
+        lock.unlock()
+    }
+
+    fileprivate func observeMemoryPressure() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
+        source.setEventHandler { [weak self] in
+            self?.trim()
+        }
+        source.resume()
+        pressureSource = source
     }
 }
 
@@ -54,7 +104,7 @@ public enum MediaDecodePixels {
     private static let webmConversion: vImage_YpCbCrToARGB? = {
         var range = vImage_YpCbCrPixelRange(Yp_bias: 16, CbCr_bias: 128, YpRangeMax: 235, CbCrRangeMax: 240, YpMax: 255, YpMin: 0, CbCrMax: 255, CbCrMin: 0)
         var conversion = vImage_YpCbCrToARGB()
-        guard vImageConvert_YpCbCrToARGB_GenerateConversion(kvImage_YpCbCrToARGBMatrix_ITU_R_601_4!, &range, &conversion, kvImage420Yp8_CbCr8, kvImageARGB8888, 0) == kvImageNoError else { return nil }
+        guard let matrix = kvImage_YpCbCrToARGBMatrix_ITU_R_601_4, vImageConvert_YpCbCrToARGB_GenerateConversion(matrix, &range, &conversion, kvImage420Yp8_CbCr8, kvImageARGB8888, 0) == kvImageNoError else { return nil }
         return conversion
     }()
 
@@ -63,7 +113,7 @@ public enum MediaDecodePixels {
         return webm(buffer, width: width, height: height, bytesPerRow: bytesPerRow, unpremultiply: unpremultiply, into: &result) ? result : nil
     }
 
-    public static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool, into result: inout Data) -> Bool {
+    static func webm(_ buffer: CVPixelBuffer, width: Int, height: Int, bytesPerRow: Int, unpremultiply: Bool, into result: inout Data) -> Bool {
         let sourceWidth = CVPixelBufferGetWidth(buffer)
         let sourceHeight = CVPixelBufferGetHeight(buffer)
         guard width > 0, height > 0, width <= 8192, height <= 8192, width <= 4096 * 4096 / height,
@@ -112,7 +162,8 @@ public enum MediaDecodePixels {
             var intermediate = MediaDecodeScratchPool.shared.take(count: sourceWidth * sourceHeight * 4)
             defer { MediaDecodeScratchPool.shared.give(intermediate) }
             return intermediate.withUnsafeMutableBytes { bytes in
-                var converted = vImage_Buffer(data: bytes.baseAddress!, height: vImagePixelCount(sourceHeight), width: vImagePixelCount(sourceWidth), rowBytes: sourceWidth * 4)
+                guard let scratch = bytes.baseAddress else { return false }
+                var converted = vImage_Buffer(data: scratch, height: vImagePixelCount(sourceHeight), width: vImagePixelCount(sourceWidth), rowBytes: sourceWidth * 4)
                 guard convert(&converted) else { return false }
                 return vImageScale_ARGB8888(&converted, &target, nil, vImage_Flags(kvImageDoNotTile)) == kvImageNoError
             }

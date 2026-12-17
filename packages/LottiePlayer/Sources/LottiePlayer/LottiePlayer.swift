@@ -1208,14 +1208,11 @@ private final class PlayerRenderer {
         
         var add_frames_impl:(()->Void)? = nil
         
-        let reservedBytes = LottieFrameBufferPool.reservation(forFrameBytes: DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: Int(self.animation.size.width) * self.animation.backingScale) * Int(self.animation.size.height) * self.animation.backingScale)
-        LottieFrameBufferPool.shared.reserve(reservedBytes)
-        var reservationReleased = false
+        let reservation: LottieFrameReservation? = lottieSurfaceTarget(for: self.animation) == nil
+            ? LottieFrameReservation(pool: LottieFrameBufferPool.shared, frameBytes: DeviceGraphicsContextSettings.shared.bytesPerRow(forWidth: Int(self.animation.size.width) * self.animation.backingScale) * Int(self.animation.size.height) * self.animation.backingScale)
+            : nil
         self.onDispose = {
-            if !reservationReleased {
-                reservationReleased = true
-                LottieFrameBufferPool.shared.releaseReservation(reservedBytes)
-            }
+            reservation?.release()
             updateState {
                 $0?.cancel()
             }
@@ -1319,6 +1316,7 @@ private final class PlayerRenderer {
                         let finish:()->Void = {
                             renderer.finished = true
                             cancelled = true
+                            reservation?.release()
                             if currentPlayerState != .finished {
                                 updateState(.finished)
                                 currentPlayerState = .finished
@@ -1365,10 +1363,8 @@ private final class PlayerRenderer {
                         
                     }
                     if !renderer.finished {
-                        var duration = current?.duration ?? (1.0 / TimeInterval(fps))
-                        if renderer.canSkipFrames(currentState(stateValue)?.container) {
-                            duration *= Double(LottiePowerRate.currentDivisor)
-                        }
+                        let frameDuration = current?.duration ?? (1.0 / TimeInterval(fps))
+                        let duration = LottiePowerRate.tickDuration(frameDuration: frameDuration, canSkip: renderer.canSkipFrames(currentState(stateValue)?.container), systemReducesRate: LottiePowerRate.systemReducesRate)
                         if duration > 0, (renderer.totalFrames ?? 0) > 1 {
                             let loopToken = RenderFpsToken.LoopToken(duration: duration, queue: runOnQueue)
                             if renderer.renderToken?.value != loopToken {
@@ -1429,9 +1425,7 @@ private final class PlayerRenderer {
 
                 var currentFrame = input.frame
                 if mainFps >= fps {
-                    if currentFrame % Int32(round(Float(mainFps) / Float(fps))) != 0 {
-                        currentFrame += 1
-                    }
+                    currentFrame = LottieFrameStepping.aligned(currentFrame, step: frameStep)
                 }
 
                 let proceed = atomic.with { value -> Bool in

@@ -1,6 +1,14 @@
 // swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+// The tests link TelegramMediaPlayer's FFmpeg binding directly, so the FFmpeg static libraries must be on the link line.
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+let libraryDirectories = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]
+let libraryNames = ["avformat", "avcodec", "avutil", "swresample", "vpx", "opus", "dav1d", "z", "bz2", "iconv"]
+var testLinkerSettings: [LinkerSetting] = [LinkerSetting.unsafeFlags(libraryDirectories.map { "-L" + root.appendingPathComponent("core-xprojects/" + $0).path })]
+testLinkerSettings += libraryNames.map { LinkerSetting.linkedLibrary($0) }
 
 let package = Package(
     name: "SoftwareVideoPlayer",
@@ -30,6 +38,7 @@ let package = Package(
                 "SoftwareVideoPlayer",
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
             ],
-            path: "Tests/SoftwareVideoPlayerTests"),
+            path: "Tests/SoftwareVideoPlayerTests",
+            linkerSettings: testLinkerSettings),
     ]
 )

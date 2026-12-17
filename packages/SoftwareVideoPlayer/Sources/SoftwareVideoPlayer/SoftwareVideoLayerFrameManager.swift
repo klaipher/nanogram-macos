@@ -67,12 +67,18 @@ public final class SoftwareVideoLayerFrameManager {
         self.clock = GifPlaybackClock()
         if let clock = self.clock {
             layerHolder.layer.controlTimebase = clock.timebase
-            self.feeder = GifSampleFeeder(sink: layerHolder.layer, anchor: { time in
+            self.feeder = GifSampleFeeder(sink: layerHolder.layer, queue: applyQueue.queue, now: {
+                clock.time
+            }, isRunning: {
+                clock.isPlaying
+            }, anchor: { time in
                 clock.anchor(at: time)
             }, didEnqueueFirst: { [weak self] in
                 DispatchQueue.main.async {
                     self?.onRender?()
                 }
+            }, didDrain: { [weak self] in
+                self?.poll()
             })
         }
     }
@@ -85,6 +91,10 @@ public final class SoftwareVideoLayerFrameManager {
     
     public func setPlaying(_ playing: Bool) {
         self.clock?.setPlaying(playing)
+        applyQueue.async { [weak self] in
+            self?.feeder?.drain()
+            self?.poll()
+        }
     }
     
     public func start() {
@@ -93,10 +103,6 @@ public final class SoftwareVideoLayerFrameManager {
                 self?.onFailure?()
             }
             return
-        }
-        self.layerHolder.layer.requestMediaDataWhenReady(on: applyQueue.queue) { [weak self] in
-            self?.feeder?.drain()
-            self?.poll()
         }
         let secondarySignal: Signal<String?, NoError>
         if let secondaryResource = self.secondaryResource {
@@ -154,7 +160,7 @@ public final class SoftwareVideoLayerFrameManager {
     }
     
     private func resetTimeline() {
-        self.feeder?.reset()
+        self.feeder?.restart()
         self.timeline.reset()
         self.waitBackoff.reset()
     }

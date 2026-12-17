@@ -26,6 +26,7 @@ not re-verified against the code; correct them on the next change in that area.
 - Memory (ours): `ChatLoomDrawnReactions.starImage()` is cached per backing scale and content filter; `LoomEditorTools.install()` no longer scans the bundled Loom catalog at launch (first use of the Loom Developer screen list, which still scans on the main thread then).
 - Hidden-app memory (ours): `MemoryPressureMonitor.unusedReleaseDelay` is 60 s (was 3 min); the builtin wallpaper bitmap is rendered once, off the main thread (`BuiltinBackgroundStore`, `prewarmBuiltinBackground(isDark:)` where the saved theme is applied).
 - GIF tiles (ours, `GifPlayerBufferView`, `SoftwareVideoLayerFrameManager`, `GifPlaybackPipeline`): AVSampleBufferDisplayLayer with a host-clock `controlTimebase`, source pts looped by offset, frames fed by `requestMediaDataWhenReady` (replaces the per-tile 25 fps tick); `MediaPlayerSurface` waits for layer readiness by event instead of a repeating timer; `MediaDecodePixels.webm` reuses a bounded scratch buffer.
+- GIF tiles, second pass (ours, `GifSampleFeeder`): the ready callback is armed only while decoded frames wait for a not-ready layer, queued frames are bounded (3, within 150 ms of the timebase), a re-open flushes the layer before re-anchoring. Lottie power: one policy (`DisplayLinkPowerPolicy`), Lottie halves only skippable players' ticks. `MediaDecodeScratchPool` evicts by recency and trims on idle and memory pressure.
 - Records (decisions): the unused upstream `LinearPCM16Resampler` (MediaRecorder) stays as upstream's code (owner rule 2026-12-16); S-02's tooltip and hit-test cost lives in the upstream Loom submodule and is not patched here.
 
 ### Dictator agent (tools/agent-harness) is opt-in
@@ -451,3 +452,7 @@ not re-verified against the code; correct them on the next change in that area.
 - Where: `packages/LottiePlayer/Sources/LottiePlayer/{LottiePlayer,LottiePlaybackTimeline,LottieBufferCompressor,LottieFrameBufferPool,LottieFrameSurfacePool}.swift` and the `LottieAnimation(...)` call sites that passed `metalSupport:`.
 - Upstream: no (upstream advances one frame per tick, keeps a Metal path no caller enables, and copies every cached frame twice).
 - Sync: on an upstream merge keep `RendererState.takeDue/skipFrames/appendProduced/wrapProducer`, `supportsFrameSkipping` and the `surface:` read path where upstream touches these files.
+
+## Rendering pauses and rate (macOS)
+
+Upstream Telegram-Mac has no shared display link. Ours is one link per display (`SharedDisplayLinkDriver`), paused when no window of the app can show animation (any level except the menu-bar icon window), and `DisplayLinkPowerPolicy` halves only the UI-animation ceiling under Low Power Mode or thermal pressure; content clocks (stickers, video) keep their rate. Sticker contents callbacks hand out a CPU copy of the surface (cached by its seed), or just a signal.

@@ -1,4 +1,5 @@
 import Foundation
+import LoomNative
 
 struct LottiePlaybackTimeline {
     enum Decision: Equatable {
@@ -81,32 +82,28 @@ struct LottiePlaybackTimeline {
     }
 }
 
+/// Lottie's side of the power policy. `DisplayLinkPowerPolicy` (LoomNative) is the single place that decides the system
+/// asks for less work; the shared display link no longer slows `.fps(n)` clients, so the only halving of a Lottie tick
+/// happens here, and only for players that can skip frames (they keep exact speed by showing every other content
+/// frame). Players with sound, triggers, once/onceEnd/loopAt policies or no cached frames tick at full rate.
 enum LottiePowerRate {
-    static func divisor(lowPowerMode: Bool, thermalState: ProcessInfo.ThermalState) -> Int {
-        if lowPowerMode {
-            return 2
-        }
-        switch thermalState {
-        case .serious, .critical:
-            return 2
-        default:
-            return 1
-        }
+    static func tickDuration(frameDuration: Double, canSkip: Bool, systemReducesRate: Bool) -> Double {
+        return canSkip && systemReducesRate ? frameDuration * 2 : frameDuration
     }
 
-    static var currentDivisor: Int {
-        return LottiePowerRateMonitor.shared.divisor
+    static var systemReducesRate: Bool {
+        return LottiePowerState.shared.reducesRate
     }
 }
 
-private final class LottiePowerRateMonitor: @unchecked Sendable {
-    static let shared = LottiePowerRateMonitor()
+private final class LottiePowerState: @unchecked Sendable {
+    static let shared = LottiePowerState()
 
     private let lock = NSLock()
-    private var value: Int
-    private var observers: [NSObjectProtocol] = []
+    private var value: Bool
+    private var observation: DisplayLinkPowerObservation?
 
-    var divisor: Int {
+    var reducesRate: Bool {
         self.lock.lock()
         defer {
             self.lock.unlock()
@@ -115,31 +112,24 @@ private final class LottiePowerRateMonitor: @unchecked Sendable {
     }
 
     private init() {
-        self.value = LottiePowerRateMonitor.read()
-        let refresh: (Notification) -> Void = { [weak self] _ in
-            self?.refresh()
-        }
-        var names: [Notification.Name] = [ProcessInfo.thermalStateDidChangeNotification]
-        if #available(macOS 12.0, *) {
-            names.append(Notification.Name.NSProcessInfoPowerStateDidChange)
-        }
-        self.observers = names.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: refresh)
+        self.value = DisplayLinkPowerPolicy.systemReducesRate
+        self.observation = DisplayLinkPowerPolicy.observe { [weak self] reduced in
+            guard let self else {
+                return
+            }
+            self.lock.lock()
+            self.value = reduced
+            self.lock.unlock()
         }
     }
+}
 
-    private static func read() -> Int {
-        var lowPower = false
-        if #available(macOS 12.0, *) {
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
-        return LottiePowerRate.divisor(lowPowerMode: lowPower, thermalState: ProcessInfo.processInfo.thermalState)
-    }
-
-    private func refresh() {
-        let updated = LottiePowerRateMonitor.read()
-        self.lock.lock()
-        self.value = updated
-        self.lock.unlock()
+enum LottieFrameStepping {
+    /// The producer works on every `step`-th content frame (content faster than the render rate). The next input is
+    /// rounded up to a multiple of `step`, so content steps stay `step` (times the skip stride) instead of drifting.
+    static func aligned(_ frame: Int32, step: Int32) -> Int32 {
+        let step = max(1, step)
+        let remainder = frame % step
+        return remainder == 0 ? frame : frame + (step - remainder)
     }
 }

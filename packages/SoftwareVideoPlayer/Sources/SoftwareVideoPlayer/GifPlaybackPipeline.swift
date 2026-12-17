@@ -45,11 +45,17 @@ protocol GifSampleSink: AnyObject {
     var needsRecovery: Bool { get }
     func enqueue(_ sampleBuffer: CMSampleBuffer)
     func flush()
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void)
+    func stopRequestingMediaData()
 }
 
 extension AVSampleBufferDisplayLayer: GifSampleSink {
     var needsRecovery: Bool {
         return self.status == .failed
+    }
+
+    func startRequestingMediaData(on queue: DispatchQueue, _ block: @escaping () -> Void) {
+        self.requestMediaDataWhenReady(on: queue, using: block)
     }
 }
 
@@ -84,24 +90,48 @@ final class GifPlaybackClock {
     }
 }
 
+/// Feeds decoded frames to a display layer. Every method runs on `queue`.
+///
+/// - The layer's ready callback is armed only while decoded frames wait for a layer that is not ready.
+///   AVFoundation re-invokes the callback at once while the layer stays ready, so a callback that finds nothing to
+///   enqueue must disarm itself (otherwise every tile spins the shared queue).
+/// - Frames reach the layer only while fewer than `lookaheadCapacity` frames are queued ahead of the timebase and
+///   the next one is at most `lookahead` seconds ahead, which bounds the decoded frames a tile keeps resident.
 final class GifSampleFeeder {
     static let pendingCapacity = 3
+    static let lookaheadCapacity = 3
+    static let lookahead: Double = 0.150
 
     private let sink: GifSampleSink
+    private let queue: DispatchQueue
+    private let now: () -> CMTime
+    private let isRunning: () -> Bool
     private let anchor: (CMTime) -> Void
     private let didEnqueueFirst: () -> Void
+    private let didDrain: () -> Void
     private(set) var pending: [MediaTrackFrame] = []
+    private var queuedPositions: [CMTime] = []
     private var anchored = false
     private(set) var hasEnqueued = false
+    private(set) var isArmed = false
+    private var wakeScheduled = false
 
-    init(sink: GifSampleSink, anchor: @escaping (CMTime) -> Void, didEnqueueFirst: @escaping () -> Void) {
+    init(sink: GifSampleSink, queue: DispatchQueue, now: @escaping () -> CMTime, isRunning: @escaping () -> Bool, anchor: @escaping (CMTime) -> Void, didEnqueueFirst: @escaping () -> Void, didDrain: @escaping () -> Void = {}) {
         self.sink = sink
+        self.queue = queue
+        self.now = now
+        self.isRunning = isRunning
         self.anchor = anchor
         self.didEnqueueFirst = didEnqueueFirst
+        self.didDrain = didDrain
     }
 
     var wantsFrames: Bool {
         return self.pending.count < GifSampleFeeder.pendingCapacity
+    }
+
+    var queuedAhead: Int {
+        return self.queuedPositions.count
     }
 
     func add(_ frame: MediaTrackFrame) {
@@ -110,30 +140,98 @@ final class GifSampleFeeder {
     }
 
     func drain() {
-        while !self.pending.isEmpty {
+        var waitForLookahead: Double?
+        while let head = self.pending.first {
             if self.sink.needsRecovery {
                 self.sink.flush()
                 self.anchored = false
+                self.queuedPositions.removeAll()
             }
             guard self.sink.isReadyForMoreMediaData else {
+                self.setArmed(true)
                 return
             }
-            let frame = self.pending.removeFirst()
+            if self.anchored {
+                let current = self.now()
+                self.queuedPositions.removeAll(where: { CMTimeCompare($0, current) <= 0 })
+                let ahead = CMTimeGetSeconds(CMTimeSubtract(head.position, current))
+                if self.queuedPositions.count >= GifSampleFeeder.lookaheadCapacity, let oldest = self.queuedPositions.first {
+                    waitForLookahead = CMTimeGetSeconds(CMTimeSubtract(oldest, current))
+                    break
+                } else if ahead > GifSampleFeeder.lookahead {
+                    waitForLookahead = ahead - GifSampleFeeder.lookahead
+                    break
+                }
+            }
+            self.pending.removeFirst()
             if !self.anchored {
                 self.anchored = true
-                self.anchor(frame.position)
+                self.anchor(head.position)
             }
-            self.sink.enqueue(frame.sampleBuffer)
+            self.queuedPositions.append(head.position)
+            self.sink.enqueue(head.sampleBuffer)
             if !self.hasEnqueued {
                 self.hasEnqueued = true
                 self.didEnqueueFirst()
             }
         }
+        self.setArmed(false)
+        if let wait = waitForLookahead {
+            self.scheduleWake(after: wait)
+        }
+    }
+
+    /// Drops everything queued: the next frame anchors the timebase again. The layer keeps the image it shows.
+    func restart() {
+        if self.hasEnqueued {
+            self.sink.flush()
+        }
+        self.reset()
     }
 
     func reset() {
         self.pending.removeAll()
+        self.queuedPositions.removeAll()
         self.anchored = false
         self.hasEnqueued = false
+        self.setArmed(false)
+    }
+
+    func stop() {
+        self.setArmed(false)
+    }
+
+    private func handleReady() {
+        self.drain()
+        self.didDrain()
+    }
+
+    private func setArmed(_ armed: Bool) {
+        guard armed != self.isArmed else {
+            return
+        }
+        self.isArmed = armed
+        if armed {
+            self.sink.startRequestingMediaData(on: self.queue) { [weak self] in
+                self?.handleReady()
+            }
+        } else {
+            self.sink.stopRequestingMediaData()
+        }
+    }
+
+    /// Wake-up for frames held back by the look-ahead bound; a paused timebase wakes through the next `drain()`.
+    private func scheduleWake(after seconds: Double) {
+        guard !self.wakeScheduled, self.isRunning() else {
+            return
+        }
+        self.wakeScheduled = true
+        self.queue.asyncAfter(deadline: .now() + max(seconds, 0.001)) { [weak self] in
+            guard let self else {
+                return
+            }
+            self.wakeScheduled = false
+            self.handleReady()
+        }
     }
 }
