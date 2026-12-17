@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import SwiftSignalKit
+import LoomNative
 @testable import LottiePlayer
 
 private func sRGB() throws -> CGColorSpace {
@@ -198,7 +199,7 @@ final class LottieFramePoolTests: XCTestCase {
         let lease = try XCTUnwrap(LottieFrameSurfacePool.shared.lease(width: side, height: side, bytesPerRow: settings.bytesPerRow(forWidth: side), colorSpace: settings.colorSpace))
         let limitBefore = LottieFrameBufferPool.shared.currentByteLimit
         let frame = RenderedWebmFrame(key: animation.key, frame: 0, fps: 30, size: animation.size, backingScale: 1, surface: lease, claim: animation.poolClaim)
-        XCTAssertTrue(frame.hasPicture)
+        XCTAssertNotNil(frame.surface)
         XCTAssertFalse(animation.poolClaim.isHeld, "a surface frame alone uses no pooled buffer")
         XCTAssertEqual(LottieFrameBufferPool.shared.currentByteLimit, limitBefore)
         XCTAssertNotNil(frame.image)
