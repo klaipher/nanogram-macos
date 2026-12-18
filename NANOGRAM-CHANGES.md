@@ -10,6 +10,17 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Asynchronous thumbnails and Developer controls
+- What: request local first frames asynchronously on supported Macs. Keep untrusted decoding in XPC.
+  Retire Async video thumbnails, Native Graphic Context and Animate Input Emoji. Register one completion
+  per call frame for both blur and direct rendering.
+- Why: avoid waiting on the shared preview thread and keep Developer actions tied to actual behavior.
+- Where: TelegramMediaUtils and AppDelegate (25206694), SettingsUI and FastSettings (37615140),
+  CallVideoLayer (d8acba1d).
+- Upstream: partly. The Developer menu, protected resources and XPC routes differ.
+- Sync: run VideoFirstFrameGeneratorTests, VideoFirstFrameCacheTests, CallFrameSlotTests,
+  test_developer_switches.py and the settings.developer Loom tests.
+
 ### Value identity and short-circuiting (bc07a4f7)
 
 - AccountContext matches wallpapers by requested slug and settings. InputView checks both

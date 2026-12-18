@@ -4,6 +4,14 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Developer controls (37615140). Remove the empty graphics action and the emoji preference with
+  no reader. Remove the unused rows, resource keys and callbacks and keep the mock in sync.
+- Local video previews (25206694). Use cancellable AVFoundation requests by default. Keep the
+  isolated thumbnail service for external files. Remove the experiment switch and the unused
+  synchronous overload. Complete empty scaled requests and clean up failed JPEG writes.
+- Call frame lifetime (d8acba1d). Keep one completion per submission across blur and all three
+  pixel layouts. The completion holds the underlying Metal texture wrappers through GPU execution.
+
 - Lint review (bc07a4f7). Compare the actual wallpaper slug and the requested animated emoji's
   entire range. Distinguish date options that share a label. Group call and shared folder checks
   stop at the first match. Request the first video thumbnail at zero without reading the full
