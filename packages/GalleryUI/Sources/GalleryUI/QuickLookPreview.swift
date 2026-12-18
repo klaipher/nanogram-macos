@@ -278,7 +278,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
         }
         let item = QuickLookPreviewItem(with: self.media, path:path, ext:ext)
         if ext == "pkpass" || !FastSettings.openInQuickLook(ext) {
-            NSWorkspace.shared.openFile(item.path)
+            NSWorkspace.shared.open(URL(fileURLWithPath: item.path))
             return
         }
         self.item = item

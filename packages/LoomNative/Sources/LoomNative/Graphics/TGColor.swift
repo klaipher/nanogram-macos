@@ -242,7 +242,7 @@ public extension NSColor {
         var brightness  : CGFloat = 0
         var alpha       : CGFloat = 0
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        guard let color = self.usingColorSpace(.deviceRGB) else { return self }
         color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
         return NSColor( hue: hue,
                         saturation: saturation,
@@ -339,7 +339,7 @@ public extension NSColor {
     
     var argb: UInt32 {
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        guard let color = self.usingColorSpace(.deviceRGB) else { return 0 }
         var red: CGFloat = 0.0
         var green: CGFloat = 0.0
         var blue: CGFloat = 0.0
@@ -351,7 +351,7 @@ public extension NSColor {
     
     var rgb: UInt32 {
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)
+        let color = self.usingColorSpace(.deviceRGB)
         if let color = color {
             let red: CGFloat = color.redComponent
             let green: CGFloat = color.greenComponent

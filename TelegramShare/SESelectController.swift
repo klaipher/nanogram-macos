@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import ImageDecodeXPC
 import Cocoa
 import TGUIKit
@@ -90,7 +91,7 @@ class ShareObject {
                     } else if let attachments = item.attachments {
 
                         for i in 0 ..< attachments.count {
-                            attachments[i].loadItem(forTypeIdentifier: kUTTypeURL as String, options: nil, completionHandler: { (coding, error) in
+                            attachments[i].loadItem(forTypeIdentifier: UTType.url.identifier, options: nil, completionHandler: { (coding, error) in
                                 if let url = coding as? URL {
                                     if !url.isFileURL {
                                         signals.append(self.sendText(url.absoluteString, to: peerId, threadId: threadId))
@@ -109,7 +110,7 @@ class ShareObject {
                                 requestIfNeeded()
                             })
                             if k != total {
-                                attachments[i].loadDataRepresentation(forTypeIdentifier: kUTTypeImage as String, completionHandler: { (data, error) in
+                                attachments[i].loadDataRepresentation(forTypeIdentifier: UTType.image.identifier, completionHandler: { (data, error) in
                                     if let data = data {
                                         signals.append(self.sendMedia(nil, data, to: peerId, threadId: threadId))
                                         k += 1

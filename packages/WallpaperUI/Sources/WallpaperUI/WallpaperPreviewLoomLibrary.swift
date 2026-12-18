@@ -1015,7 +1015,7 @@ enum WallpaperPreviewLoomLibrary {
                             options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
                             let mutableData: CFMutableData = NSMutableData() as CFMutableData
 
-                            if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
+                            if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, nil) {
                                 CGImageDestinationAddImage(colorDestination, fittedImage, options as CFDictionary)
                                 if CGImageDestinationFinalize(colorDestination) {
                                     let thumbResource = LocalFileMediaResource(fileId: arc4random64())
@@ -1119,7 +1119,7 @@ enum WallpaperPreviewLoomLibrary {
                         options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
                         let mutableData: CFMutableData = NSMutableData() as CFMutableData
 
-                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, nil) {
+                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, nil) {
                             CGImageDestinationAddImage(colorDestination, fittedImage, options as CFDictionary)
                             if CGImageDestinationFinalize(colorDestination) {
                                 let thumbResource = LocalFileMediaResource(fileId: arc4random64())

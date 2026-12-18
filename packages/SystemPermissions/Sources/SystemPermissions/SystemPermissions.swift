@@ -81,10 +81,12 @@ public enum SystemSettingsCategory : String {
 public func openSystemSettings(_ category: SystemSettingsCategory) {
     switch category {
     case .storage:
-        //if let url = URL(string: "/System/Applications/Utilities/System%20Information.app") {
-            NSWorkspace.shared.launchApplication("/System/Applications/Utilities/System Information.app")
-           // [[NSWorkspace sharedWorkspace] launchApplication:@"/Applications/Safari.app"];
-       // }
+        let url = URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app")
+        if #available(macOS 10.15, *) {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init(), completionHandler: nil)
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     case .microphone, .camera, .sharing, .speechRecognition:
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(category.rawValue)") {
             NSWorkspace.shared.open(url)

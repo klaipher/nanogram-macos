@@ -32,9 +32,9 @@ public extension AppAction where Input == (String, String, Set<PeerId>, ([PeerId
 
 public enum ComposeLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("compose.channel_intro", bundle: .module) { _, arguments in
+        LoomScreenRegistry.register("compose.channel_intro", bundle: .module, makeLibraries: { _, arguments in
             let onNext = arguments.native("onNext", as: (() -> Void).self) ?? {}
             return ChannelIntroLoomLibrary.make(onNext: onNext)
-        }
+        })
     }
 }

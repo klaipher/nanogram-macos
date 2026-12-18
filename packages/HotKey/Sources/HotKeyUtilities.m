@@ -69,16 +69,16 @@ NSString *StringFromKeyCode(unsigned short keyCode, NSUInteger modifiers) {
     NSMutableString *final = [NSMutableString stringWithString:@""];
     NSDictionary *characterMap = _KeyCodeToCharacterMap();
     
-    if (modifiers & NSControlKeyMask) {
+    if (modifiers & NSEventModifierFlagControl) {
         [final appendString:[characterMap objectForKey:@(kVK_Control)]];
     }
-    if (modifiers & NSAlternateKeyMask) {
+    if (modifiers & NSEventModifierFlagOption) {
         [final appendString:[characterMap objectForKey:@(kVK_Option)]];
     }
-    if (modifiers & NSShiftKeyMask) {
+    if (modifiers & NSEventModifierFlagShift) {
         [final appendString:[characterMap objectForKey:@(kVK_Shift)]];
     }
-    if (modifiers & NSCommandKeyMask) {
+    if (modifiers & NSEventModifierFlagCommand) {
         [final appendString:[characterMap objectForKey:@(kVK_Command)]];
     }
     

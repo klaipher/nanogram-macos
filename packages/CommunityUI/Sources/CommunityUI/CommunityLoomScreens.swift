@@ -52,35 +52,35 @@ public func generateCommunityHiddenIcon(backgroundColor: NSColor, iconColor: NSC
 
 public enum CommunityLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("community.intro", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("community.intro", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = arguments.native("peerId", as: PeerId.self)
                 ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
                 return nil
             }
             return CommunityPickerLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("community.add", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("community.add", bundle: .module, makeLibraries: { context, _ in
             CommunityAddLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("community.admins", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("community.admins", bundle: .module, makeLibraries: { context, _ in
             communityAdminsLoomLibrary(context: context)
-        }
-        LoomScreenRegistry.register("community.create", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("community.create", bundle: .module, makeLibraries: { context, _ in
             CommunityCreateLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("community.edit", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("community.edit", bundle: .module, makeLibraries: { context, arguments in
             guard let communityId = Self.peerId(from: arguments, key: "communityId") else {
                 return nil
             }
             return CommunityEditLoomLibrary.make(context: context, communityId: communityId)
-        }
-        LoomScreenRegistry.register("community.requests", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("community.requests", bundle: .module, makeLibraries: { context, arguments in
             guard let communityId = Self.peerId(from: arguments, key: "communityId") else {
                 return nil
             }
             return CommunityRequestsLoomLibrary.make(context: context, communityId: communityId)
-        }
+        })
         AppActions.register(.featureShowCommunityView) { context, communityId in
             showCommunityView(context, communityId: communityId)
         }

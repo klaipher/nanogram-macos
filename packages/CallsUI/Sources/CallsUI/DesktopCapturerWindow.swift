@@ -35,7 +35,11 @@ public final class DesktopCapturerWindow: Window {
         isOpaque = true
         level = .normal
         toolbar = NSToolbar(identifier: "window")
-        toolbar?.showsBaselineSeparator = false
+        if #available(macOS 11.0, *) {
+            titlebarSeparatorStyle = .none
+        } else {
+            toolbar?.showsBaselineSeparator = false
+        }
         initSaver()
     }
 

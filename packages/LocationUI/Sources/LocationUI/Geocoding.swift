@@ -1,37 +1,35 @@
 import Foundation
 import CoreLocation
 import SwiftSignalKit
+import MapKit
 
 public func geocodeLocation(address: String) -> Signal<(Double, Double)?, NoError> {
+    let query = address.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return .single(nil) }
     return Signal { subscriber in
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressString(address, completionHandler: { placemarks, _ in
-            if let location = placemarks?.first?.location {
+        let finish: (CLLocation?) -> Void = { location in
+            if let location, CLLocationCoordinate2DIsValid(location.coordinate) {
                 subscriber.putNext((location.coordinate.latitude, location.coordinate.longitude))
             } else {
                 subscriber.putNext(nil)
             }
             subscriber.putCompletion()
-        })
-        return ActionDisposable {
-            geocoder.cancelGeocode()
         }
-    }
-}
-
-public func geocodeLocation(dictionary: [String: String]) -> Signal<(Double, Double)?, NoError> {
-    return Signal { subscriber in
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressDictionary(dictionary, completionHandler: { placemarks, _ in
-            if let location = placemarks?.first?.location {
-                subscriber.putNext((location.coordinate.latitude, location.coordinate.longitude))
-            } else {
-                subscriber.putNext(nil)
+        if #available(macOS 26.0, *) {
+            guard let request = MKGeocodingRequest(addressString: query) else {
+                finish(nil)
+                return EmptyDisposable
             }
-            subscriber.putCompletion()
-        })
-        return ActionDisposable {
-            geocoder.cancelGeocode()
+            request.getMapItems { items, _ in
+                finish(items?.first?.location)
+            }
+            return ActionDisposable { request.cancel() }
+        } else {
+            let geocoder = CLGeocoder()
+            geocoder.geocodeAddressString(query) { placemarks, _ in
+                finish(placemarks?.first?.location)
+            }
+            return ActionDisposable { geocoder.cancelGeocode() }
         }
     }
 }

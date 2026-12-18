@@ -89,7 +89,7 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
                 if let scaledImage = generateScaledImage(image: image, size: representations[i].dimensions.size, scale: 1.0) {
                     
                     let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, options) {
                         CGImageDestinationSetProperties(colorDestination, nil)
                         
                         CGImageDestinationAddImage(colorDestination, scaledImage, options as CFDictionary)

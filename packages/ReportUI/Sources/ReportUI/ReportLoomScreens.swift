@@ -45,7 +45,7 @@ public enum ReportLoomScreens {
                 }
             )
         }
-        LoomScreenRegistry.register("report.complicated", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("report.complicated", bundle: .module, makeLibraries: { context, arguments in
             if let libraries = arguments.native("libraries", as: LoomLibraries.self) {
                 return libraries
             }
@@ -53,6 +53,6 @@ public enum ReportLoomScreens {
                 return nil
             }
             return ReportLoomLibrary.make(context: context, report: report)
-        }
+        })
     }
 }

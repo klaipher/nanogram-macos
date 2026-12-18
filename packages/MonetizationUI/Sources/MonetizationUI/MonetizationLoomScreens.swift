@@ -58,14 +58,14 @@ public extension AppAction where Input == StarsContext.State.Transaction, Output
 
 public enum MonetizationLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("monetization.withdraw", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("monetization.withdraw", bundle: .module, makeLibraries: { context, arguments in
             guard let balance = arguments.native("balance", as: StarsAmount.self),
                   let updates = arguments.native("updates", as: Signal<StarsRevenueStatsContextState, NoError>.self) else {
                 return nil
             }
             let withdraw = arguments.native("withdraw", as: ((Int64) -> Void).self) ?? { _ in }
             return StarWithdrawLoomLibrary.make(context: context, balance: balance, updates: updates, withdraw: withdraw)
-        }
+        })
         LoomScreenRegistry.registerScreen("monetization.revenue", bundle: .module, requiresAccount: true) { _, arguments in
             if arguments.state["amountEntry"]?.isTruthy == true {
                 return LoomScreenConfiguration(

@@ -199,7 +199,7 @@ class SharedAccountContext {
             icon = NSImage(resource: .statusIcon)
             icon.isTemplate = true
         }
-        statusItem?.image = icon
+        statusItem?.button?.image = icon
     }
     
     func updateStatusBarLock(_ isLocked: Bool) {

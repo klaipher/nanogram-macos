@@ -1,3 +1,4 @@
+import TelegramMediaImages
 import Cocoa
 import ImageDecodeXPC
 import TelegramCore
@@ -28,7 +29,7 @@ public func importWallpaperImage(postbox: Postbox, data: Data) -> Signal<[Telegr
         options.setValue(90 as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
         options.setObject(0.1 as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
         let thumbnail: CFMutableData = NSMutableData() as CFMutableData
-        if let destination = CGImageDestinationCreateWithData(thumbnail, kUTTypeJPEG, 1, nil) {
+        if let destination = CGImageDestinationCreateWithData(thumbnail, MediaImageTypeID.jpeg, 1, nil) {
             CGImageDestinationAddImage(destination, image, options as CFDictionary)
             if CGImageDestinationFinalize(destination) {
                 let resource = LocalFileMediaResource(fileId: arc4random64())

@@ -86,7 +86,7 @@ public class Sender: NSObject {
             if let image = fullSizeImage {
                 
                 let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, options) {
                     CGImageDestinationSetProperties(colorDestination, nil)
                     
                     CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
@@ -129,7 +129,7 @@ public class Sender: NSObject {
                 if let imageSource = remoteImageSourceCreateWithData(thumbData as CFData, sourceOptions) {
                     if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, sourceOptions) {
                         let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                        if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, options) {
                             CGImageDestinationSetProperties(colorDestination, nil)
                             CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
                             if CGImageDestinationFinalize(colorDestination) {
@@ -161,7 +161,7 @@ public class Sender: NSObject {
                     
                    let mutableData: CFMutableData = NSMutableData() as CFMutableData
                     
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, MediaImageTypeID.jpeg, 1, options) {
                         CGImageDestinationSetProperties(colorDestination, nil)
                         CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
                         if CGImageDestinationFinalize(colorDestination) {

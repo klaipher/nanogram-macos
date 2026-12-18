@@ -145,7 +145,7 @@ final class CustomAccentColorSession {
             "revision": .int(revision),
             "backdrop": .int(Int(backdrop)),
             "colors": .list(mode.colors.map { color in
-                let rgb = color.usingColorSpaceName(.deviceRGB)!
+                let rgb = color.usingColorSpace(.deviceRGB) ?? NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0)
                 return .list([.double(Double(rgb.redComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.blueComponent))])
             }),
             "index": .int(mode.index),

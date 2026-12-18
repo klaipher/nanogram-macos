@@ -252,8 +252,8 @@ final class SupportAccountContext {
                     toolbar.allowsUserCustomization = false
                     toolbar.allowsDisplayModeCustomization = false
                     window.toolbar = toolbar
+                    window.titlebarSeparatorStyle = .none
                 }
-                window.toolbar?.showsBaselineSeparator = false
                 window.titlebarAppearsTransparent = true
                 
                 window.titleVisibility = .hidden

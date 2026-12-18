@@ -62,6 +62,11 @@ public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<N
     } |> ignoreValues
 }
 
+func updateTextHeadingRange(_ text: String) -> Range<Int>? {
+    guard let index = text.firstIndex(of: "\n") else { return nil }
+    return 0 ..< index.utf16Offset(in: text)
+}
+
 public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError> {
     return postbox.transaction { transaction -> Void in
         var applyText: String?
@@ -74,13 +79,12 @@ public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError
         if let applyText = applyText {
             var attributes: [MessageAttribute] = []
             
-            let index = applyText.firstIndex(of: "\n")
-            if let index = index {
-                let boldLine = MessageTextEntity(range: 0 ..< index.encodedOffset, type: .Bold)
+            if let range = updateTextHeadingRange(applyText) {
+                let boldLine = MessageTextEntity(range: range, type: .Bold)
                 attributes.append(TextEntitiesMessageAttribute(entities: [boldLine]))
                 
                  if let previousText = previousText, let prevIndex = previousText.firstIndex(of: "\n") {
-                    let apply = String(applyText[index...])
+                    let apply = String(applyText[String.Index(utf16Offset: range.upperBound, in: applyText)...])
                     let previous = String(previousText[prevIndex...])
                     if apply == previous {
                         return

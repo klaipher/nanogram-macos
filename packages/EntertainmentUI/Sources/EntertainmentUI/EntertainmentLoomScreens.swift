@@ -3,7 +3,7 @@ import TelegramCore
 
 public enum EntertainmentLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("premium.status", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("premium.status", bundle: .module, makeLibraries: { context, arguments in
             let mode: PremiumStatusLoomLibrary.Mode
             if let peer = arguments.native("peer", as: TelegramUser.self) {
                 mode = .status(peer)
@@ -21,6 +21,6 @@ public enum EntertainmentLoomScreens {
                 return nil
             }
             return PremiumStatusLoomLibrary.make(context: context, mode: mode, onPick: onPick)
-        }
+        })
     }
 }

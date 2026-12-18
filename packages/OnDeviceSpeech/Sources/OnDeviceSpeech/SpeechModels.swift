@@ -891,7 +891,11 @@ public final class SpeechModels: @unchecked Sendable {
               let country = util.getRegionCode(for: number) else { return [] }
         return Locale.availableIdentifiers.compactMap { identifier in
             let locale = Locale(identifier: identifier)
-            return locale.regionCode == country ? locale.languageCode : nil
+            if #available(macOS 13.0, *) {
+                return locale.region?.identifier == country ? locale.language.languageCode?.identifier : nil
+            } else {
+                return locale.regionCode == country ? locale.languageCode : nil
+            }
         }
     }
 

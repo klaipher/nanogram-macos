@@ -28,19 +28,12 @@ private func parseWallpaperLinkColor(_ value: String) -> UInt32? {
         return nil
     }
 
-    let scanner = Scanner(string: String(hex.prefix(7)))
-    scanner.scanLocation = 1
-    var rgb: UInt32 = 0
-    guard scanner.scanHexInt32(&rgb) else {
-        return nil
-    }
-
-    var alpha: UInt32 = 255
+    guard let rgb = UInt32(value.prefix(6).prefix(while: { $0 != "#" }), radix: 16) else { return nil }
+    let alpha: UInt32
     if length == 9 {
-        let scanner = Scanner(string: hex)
-        scanner.scanLocation = 7
-        alpha = 0
-        scanner.scanHexInt32(&alpha)
+        alpha = UInt32(value.dropFirst(6).prefix(while: { $0 != "#" }), radix: 16) ?? 0
+    } else {
+        alpha = 255
     }
     return (alpha << 24) | rgb
 }

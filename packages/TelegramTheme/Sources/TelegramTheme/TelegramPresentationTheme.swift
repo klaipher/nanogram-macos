@@ -143,7 +143,7 @@ public func getAverageColor(_ color: NSColor) -> NSColor {
     var saturation: CGFloat = 0.0
     var brightness: CGFloat = 0.0
     var alpha: CGFloat = 0.0
-    let color = color.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+    guard let color = color.usingColorSpace(.deviceRGB) else { return color }
     color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
     saturation = min(1.0, saturation + 0.1 + 0.1 * (1.0 - saturation))
     brightness = max(0.0, brightness * 0.65)

@@ -143,11 +143,11 @@ struct SendTelegramMessageIntent: AppIntent {
     }
 }
 
-@available(macOS 13.0, *)
+@available(macOS 14.0, *)
 struct TelegramAgentShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: AskTelegramAgentIntent(), phrases: ["Ask \(.applicationName) agent"])
-        AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"])
+        AppShortcut(intent: AskTelegramAgentIntent(), phrases: ["Ask \(.applicationName) agent"], shortTitle: "Ask Telegram Agent", systemImageName: "bubble.left")
+        AppShortcut(intent: TelegramUnreadCountIntent(), phrases: ["How many unread messages in \(.applicationName)"], shortTitle: "Telegram Unread Count", systemImageName: "envelope.badge")
         AppShortcut(intent: OpenChatIntent(), phrases: ["Open a chat in \(.applicationName)"], shortTitle: "Open Chat", systemImageName: "bubble.left.and.bubble.right")
         AppShortcut(intent: SendMessageIntent(), phrases: ["Send a message with \(.applicationName)"], shortTitle: "Send Message", systemImageName: "paperplane")
     }

@@ -1294,7 +1294,13 @@ public final class AuthSession: NSObject {
                 self.publishPrompt("connectionError", value: phoneNumber)
             }
         }))
-        _ = self.engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: Locale.current.languageCode ?? "en").start()
+        let suggestedLanguage: String?
+        if #available(macOS 13.0, *) {
+            suggestedLanguage = Locale.current.language.languageCode?.identifier
+        } else {
+            suggestedLanguage = Locale.current.languageCode
+        }
+        _ = self.engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: suggestedLanguage ?? "en").start()
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {

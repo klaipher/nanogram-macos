@@ -53,7 +53,7 @@ private func passportMRZ(_ image: NSImage) -> String? {
 
 private func passportLoadCountries() -> [(code: String, name: String)] {
     guard let path = Bundle.main.path(forResource: "countries", ofType: nil),
-          let filedata = try? String(contentsOfFile: path) else {
+          let filedata = try? String(contentsOfFile: path, encoding: .utf8) else {
         return []
     }
     return filedata.components(separatedBy: "\n").compactMap { line in
@@ -1573,7 +1573,7 @@ private final class PassportSession {
         guard var active = activeIdentity else { return }
         var citizenship = active.mrzDraft?.citizenship ?? active.loadedDraft.citizenship
         var residence = active.residenceOverride ?? active.mrzDraft?.residence ?? active.loadedDraft.residence
-        if front, let path = Bundle.main.path(forResource: "countries", ofType: nil), let filedata = try? String(contentsOfFile: path) {
+        if front, let path = Bundle.main.path(forResource: "countries", ofType: nil), let filedata = try? String(contentsOfFile: path, encoding: .utf8) {
             for line in filedata.components(separatedBy: "\n") {
                 let parts = line.components(separatedBy: ";")
                 if parts.count >= 2, let symbols = parts.last?.components(separatedBy: ",") {

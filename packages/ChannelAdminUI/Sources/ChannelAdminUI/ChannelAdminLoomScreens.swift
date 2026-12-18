@@ -6,15 +6,15 @@ import TelegramCore
 
 public enum ChannelAdminLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("channel.admins", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("channel.admins", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = arguments.native("peerId", as: PeerId.self)
                 ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
                 return nil
             }
             return ChannelAdminsLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("channel.admin", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("channel.admin", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = arguments.native("peerId", as: PeerId.self)
                 ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }),
@@ -39,6 +39,6 @@ public enum ChannelAdminLoomScreens {
                 updated: updated,
                 upgradedToSupergroup: upgradedToSupergroup
             )
-        }
+        })
     }
 }

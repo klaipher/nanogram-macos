@@ -19,7 +19,7 @@ public extension AppAction where Input == (Message, TelegramMediaFile), Output =
 
 public enum ChatExportLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("chat.export", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("chat.export", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = arguments.native("peerId", as: PeerId.self)
                 ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
@@ -29,9 +29,9 @@ public enum ChatExportLoomScreens {
                 ?? arguments.state["peerTitle"]?.asString
                 ?? ""
             return ChatExportLoomLibrary.make(context: context, peerId: peerId, peerTitle: peerTitle)
-        }
-        LoomScreenRegistry.register("export.account", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("export.account", bundle: .module, makeLibraries: { context, _ in
             FullExportLoomLibrary.make(context: context)
-        }
+        })
     }
 }

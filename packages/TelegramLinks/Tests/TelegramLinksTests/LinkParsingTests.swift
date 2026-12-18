@@ -447,6 +447,12 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertNil(invalidSettings.rotation)
     }
 
+    func testWallpaperHexKeepsAlphaAndLegacySeventhDigit() {
+        XCTAssertEqual(wallpaperLinkColors("00ff11~AaCc0010~abcdef0"), [0xff00ff11, 0x10aacc00, 0xffabcdef])
+        XCTAssertEqual(wallpaperLinkColors("12345~123456789~12345Z"), [])
+        XCTAssertEqual(wallpaperLinkColors("ffffff00"), [0x00ffffff])
+    }
+
     func testWallpaperGradientColorsAndSettings() {
         let cases: [(String, Int64?, [UInt32], [UInt32], Int32?, Int32?, Bool)] = [
             ("https://t.me/bg/12345678~fEdCbA~invalid?rotation=310&mode=blur", nil, [0x78123456, 0xfffedcba], [0x78123456, 0xfffedcba], 310, 80, true),

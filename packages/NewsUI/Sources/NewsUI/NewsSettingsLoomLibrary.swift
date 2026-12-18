@@ -14,19 +14,19 @@ import Translate
 
 public enum NewsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("news.settings", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("news.settings", bundle: .module, makeLibraries: { context, arguments in
             guard let model = arguments.native("model", as: NewsFeedModel.self) else { return nil }
             return NewsSettingsLoomLibrary.make(context: context, model: model)
-        }
+        })
         LoomScreenRegistry.register("news.settings.folders", bundle: .module)
         LoomScreenRegistry.register("news.settings.interests", bundle: .module)
-        LoomScreenRegistry.register("news.settings.language", bundle: .module) { _, _ in
+        LoomScreenRegistry.register("news.settings.language", bundle: .module, makeLibraries: { _, _ in
             NewsSettingsLoomLibrary.makeLanguages()
-        }
-        LoomScreenRegistry.register("news.settings.hidden", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("news.settings.hidden", bundle: .module, makeLibraries: { context, arguments in
             guard let model = arguments.native("model", as: NewsFeedModel.self) else { return nil }
             return NewsSettingsLoomLibrary.make(context: context, model: model)
-        }
+        })
     }
 }
 

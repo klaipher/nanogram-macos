@@ -2028,7 +2028,7 @@ private final class PreviewSenderSession: NSObject {
             }
             let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_preview_\(file.fileId.id)_\(arc4random()).\(ext)")
             // The media store keeps files encrypted at rest; export writes the plaintext copy that gets attached.
-            guard MediaBoxContent.export(path: data.path, to: tempUrl.path) else {
+            guard MediaBoxContent.export(path: data.storagePath, to: tempUrl.path) else {
                 NSSound.beep()
                 return
             }

@@ -25,7 +25,7 @@ open class CountryManager {
     public init() {
         var smalled:[String:CountryItem] = [String:CountryItem]()
         
-        if let resource = Bundle.main.path(forResource: "PhoneCountries", ofType: "txt"), let content = try? String(contentsOfFile: resource) {
+        if let resource = Bundle.main.path(forResource: "PhoneCountries", ofType: "txt"), let content = try? String(contentsOfFile: resource, encoding: .utf8) {
             let list = content.components(separatedBy: CharacterSet.newlines)
             for country in list {
                 let parameters = country.components(separatedBy: ";")

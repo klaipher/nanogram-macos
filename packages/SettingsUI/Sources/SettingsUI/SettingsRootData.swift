@@ -365,7 +365,7 @@ final class SettingsRootData<Context: AccountContextProtocol> {
                     loading.insert(resourceId)
                 }
                 let icon = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> mapToSignal { resource in
-                    attachBotIcon(path: resource.path)
+                    attachBotIcon(path: resource.storagePath)
                 } |> deliverOn(prepareQueue) |> map { image -> AccountAttachBot in
                     decodedIcons[resourceId] = image
                     return AccountAttachBot(bot: bot, icon: image)

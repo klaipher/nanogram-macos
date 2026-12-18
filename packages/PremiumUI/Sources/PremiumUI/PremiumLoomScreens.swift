@@ -9,11 +9,11 @@ import TGUIKit
 public enum PremiumLoomScreens {
     public static func register() {
         LoomScreenRegistry.register("premium.lock", bundle: .module)
-        LoomScreenRegistry.register("premium.limit", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("premium.limit", bundle: .module, makeLibraries: { context, arguments in
             let type = arguments.native("type", as: PremiumLimitController.LimitType.self) ?? .channels
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
             return PremiumLimitLoomLibrary.make(context: context, type: type, analyticsContext: analyticsContext)
-        }
+        })
         AppActions.register(.featureShowPremiumBoardingPrompt) { context, input in
             let source: PremiumLogEventsSource
             switch input.1 {

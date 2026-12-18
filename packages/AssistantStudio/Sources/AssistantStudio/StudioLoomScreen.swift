@@ -84,7 +84,7 @@ enum StudioTelegramTheme {
 
     static var systemAppearance: NSAppearance {
         if #available(macOS 10.14, *) { return NSApplication.shared.effectiveAppearance }
-        return NSAppearance.current ?? NSAppearance(named: .aqua) ?? NSAppearance()
+        return NSAppearance(named: .aqua) ?? NSAppearance()
     }
 
     static func isDark(_ appearance: NSAppearance) -> Bool {

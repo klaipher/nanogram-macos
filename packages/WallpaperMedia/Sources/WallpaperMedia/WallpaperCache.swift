@@ -124,7 +124,7 @@ public func rewritePNGWithEightBitChannels(atPath path: String) -> Bool {
         return false
     }
     let encoded = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(encoded as CFMutableData, kUTTypePNG, 1, nil) else {
+    guard let destination = CGImageDestinationCreateWithData(encoded as CFMutableData, MediaImageTypeID.png, 1, nil) else {
         return false
     }
     CGImageDestinationAddImage(destination, imageWithEightBitChannels(image) ?? image, nil)
@@ -181,7 +181,7 @@ public func moveWallpaperToCache(postbox: Postbox, path: String, resource: Teleg
             
             let intense = CGFloat(abs(settings.intensity ?? 0)) / 100
             var cgImage = image._cgImage
-            var type: CFString = kUTTypeJPEG
+            var type: CFString = MediaImageTypeID.jpeg
             if settings.colors.count > 1 {
                 cgImage = wallpaperImage(image._cgImage!, draw: { size, ctx in
                     ctx.clear(size.bounds)
@@ -193,7 +193,7 @@ public func moveWallpaperToCache(postbox: Postbox, path: String, resource: Teleg
                     ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
                     ctx.fill(size.bounds)
                 })
-                type = kUTTypePNG
+                type = MediaImageTypeID.png
             } else if intense > 0 {
                 cgImage = wallpaperImage(image._cgImage!, draw: { size, ctx in
                     ctx.clear(size.bounds)
@@ -202,9 +202,9 @@ public func moveWallpaperToCache(postbox: Postbox, path: String, resource: Teleg
                     ctx.setFillColor(NSColor.black.withAlphaComponent(1 - intense).cgColor)
                     ctx.fill(size.bounds)
                 })
-                type = kUTTypeJPEG
+                type = MediaImageTypeID.jpeg
             }
-            if cgImage?.bitmapInfo.contains(.floatComponents) == true { type = kUTTypeTIFF }
+            if cgImage?.bitmapInfo.contains(.floatComponents) == true { type = MediaImageTypeID.tiff }
             let darkData = NSMutableData()
             if let image = cgImage, let colorDestination = CGImageDestinationCreateWithData(darkData as CFMutableData, type, 1, nil) {
                 CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)

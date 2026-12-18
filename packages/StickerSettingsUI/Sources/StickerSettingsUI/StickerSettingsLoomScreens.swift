@@ -20,21 +20,21 @@ public extension AppAction where Input == Void, Output == Void {
 
 public enum StickerSettingsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("stickers.archived", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("stickers.archived", bundle: .module, makeLibraries: { context, arguments in
             ArchivedStickerPacksLoomLibrary.make(
                 context: context,
                 archived: arguments.native("archived", as: [ArchivedStickerPackItem].self),
                 updatedPacks: arguments.native("updatedPacks", as: (([ArchivedStickerPackItem]?) -> Void).self)
             )
-        }
-        LoomScreenRegistry.register("stickers.customEmoji", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("stickers.customEmoji", bundle: .module, makeLibraries: { context, _ in
             CustomEmojiLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("stickers.featured", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("stickers.featured", bundle: .module, makeLibraries: { context, _ in
             FeaturedStickerPacksLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("stickers.installed", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("stickers.installed", bundle: .module, makeLibraries: { context, _ in
             InstalledStickerPacksLoomLibrary.make(context: context)
-        }
+        })
     }
 }

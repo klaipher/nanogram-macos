@@ -93,7 +93,7 @@ public enum StatisticsAppActions {
 
 public enum StatisticsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("channel.booststats", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("channel.booststats", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = arguments.native("peerId", as: PeerId.self)
                 ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
                 ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
@@ -101,7 +101,7 @@ public enum StatisticsLoomScreens {
             }
             let isGroup = arguments.native("isGroup", as: Bool.self) ?? arguments.state["isGroup"]?.isTruthy ?? false
             return ChannelBoostStatsLoomLibrary.make(context: context, peerId: peerId, isGroup: isGroup)
-        }
+        })
         LoomScreenRegistry.registerScreen("stats.sections", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context,
                   let peerId = arguments.native("peerId", as: PeerId.self)

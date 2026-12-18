@@ -1062,7 +1062,8 @@ public final class LoomPluginInterface {
         guard let host = managerWindow?.isVisible == true ? managerWindow : parent, host.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
         panel.message = localize("Plugins.SignedFileHelp")
-        if #available(macOS 11.0, *), let type = UTType(filenameExtension: "loomplugin") {
+        if #available(macOS 11.0, *) {
+            guard let type = UTType(filenameExtension: "loomplugin") else { return }
             panel.allowedContentTypes = [type]
         } else {
             panel.allowedFileTypes = ["loomplugin"]

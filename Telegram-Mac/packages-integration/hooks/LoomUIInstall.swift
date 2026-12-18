@@ -1745,7 +1745,7 @@ private final class LoomStepSliderControl: LoomNativeControl {
         func color(_ token: String) -> NSColor {
             NSColor(cgColor: theme.color(nil, default: token)) ?? .clear
         }
-        let appearance = NSAppearance.loom(dark: theme.isDark) ?? NSAppearance.current!
+        let appearance = NSAppearance.loom(dark: theme.isDark) ?? NSAppearance.currentDrawing()
         let colors = SelectSizeControl.Colors(accent: color("accent"), grayText: color("secondary"), text: color("text"), background: color("card"), border: color("separator"), appearance: appearance)
         let padding = style.padding
         let insets = NSEdgeInsets(top: padding.top, left: padding.leading, bottom: padding.bottom, right: padding.trailing)

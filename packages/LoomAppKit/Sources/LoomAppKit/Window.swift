@@ -206,6 +206,7 @@ open class Window: NSWindow {
         switch mode {
         case .compact:
             self.toolbar = nil
+            if #available(macOS 26.0, *) { self.titlebarSeparatorStyle = .automatic }
             self.styleMask.remove(.fullSizeContentView)
             self.titlebarAppearsTransparent = false
             self.titleVisibility = .visible
@@ -218,8 +219,8 @@ open class Window: NSWindow {
                 let toolbar = NSToolbar(identifier: "window")
                 toolbar.allowsUserCustomization = false
                 toolbar.allowsDisplayModeCustomization = false
-                toolbar.showsBaselineSeparator = false
                 self.toolbar = toolbar
+                self.titlebarSeparatorStyle = .none
                 toolbar.isVisible = !self.isFullScreen
                 self.setTrafficLightsInset(nil)
             } else {
@@ -511,7 +512,7 @@ open class Window: NSWindow {
     }
 
     public func sendKeyEvent(_ key: KeyboardKey, modifierFlags: NSEvent.ModifierFlags) {
-        guard let event = NSEvent.keyEvent(with: .keyDown, location: mouseLocationOutsideOfEventStream, modifierFlags: modifierFlags, timestamp: Date().timeIntervalSince1970, windowNumber: windowNumber, context: graphicsContext, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue) else {return}
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: mouseLocationOutsideOfEventStream, modifierFlags: modifierFlags, timestamp: Date().timeIntervalSince1970, windowNumber: windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue) else {return}
 
         sendEvent(event)
     }

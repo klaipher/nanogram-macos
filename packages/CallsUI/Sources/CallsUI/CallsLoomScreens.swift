@@ -9,7 +9,7 @@ import TGUIKit
 public enum CallsLoomScreens {
     public static func register() {
         LoomScreenRegistry.register("calls.feedback", bundle: .module)
-        LoomScreenRegistry.register("calls.rating", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("calls.rating", bundle: .module, makeLibraries: { context, arguments in
             let callId: CallId?
             if let native = arguments.native("callId", as: CallId.self) {
                 callId = native
@@ -24,14 +24,14 @@ public enum CallsLoomScreens {
             let userInitiated = arguments.state["userInitiated"]?.isTruthy ?? false
             let isVideo = arguments.state["video"]?.isTruthy ?? false
             return CallRatingLoomLibrary.make(context: context, callId: callId, userInitiated: userInitiated, isVideo: isVideo)
-        }
-        LoomScreenRegistry.register("calls.groupinvitelink", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("calls.groupinvitelink", bundle: .module, makeLibraries: { context, arguments in
             guard let call = arguments.native("call", as: EngineCreatedGroupCall.self) else {
                 return nil
             }
             let presentation = arguments.native("presentation", as: TelegramPresentationTheme.self) ?? theme
             return GroupCallInviteLinkLoomLibrary.make(context: context, call: call, presentation: presentation)
-        }
+        })
         LoomScreenRegistry.registerScreen("calls.desktopcapture", bundle: .module) { _, arguments in
             guard let session = arguments.native("session", as: DesktopCaptureListSession.self) else {
                 return nil

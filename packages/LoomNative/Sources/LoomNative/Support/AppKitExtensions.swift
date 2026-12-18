@@ -386,7 +386,7 @@ public extension NSAttributedString.Key {
 
 public extension NSPasteboard.PasteboardType {
     static var kUrl:NSPasteboard.PasteboardType {
-        return NSPasteboard.PasteboardType(kUTTypeURL as String)
+        return .URL
     }
     static var kInApp:NSPasteboard.PasteboardType {
         return NSPasteboard.PasteboardType("TelegramTextPboardType" as String)
@@ -405,7 +405,7 @@ public extension NSPasteboard.PasteboardType {
         return NSPasteboard.PasteboardType("NSFilenamesPboardType")
     }
     static var kFileUrl: NSPasteboard.PasteboardType {
-        return NSPasteboard.PasteboardType(kUTTypeFileURL as String)
+        return .fileURL
     }
 }
 

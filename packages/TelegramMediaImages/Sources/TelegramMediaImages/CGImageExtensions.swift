@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import ImageDecodeXPC
 import Cocoa
 import CoreVideo
@@ -5,6 +6,32 @@ import ImageIO
 import CoreServices
 import TGUIKit
 import FastBlur
+
+public enum MediaImageTypeID {
+    public static var jpeg: CFString {
+        if #available(macOS 11.0, *) { return UTType.jpeg.identifier as CFString }
+        return "public.jpeg" as CFString
+    }
+
+    public static var png: CFString {
+        if #available(macOS 11.0, *) { return UTType.png.identifier as CFString }
+        return "public.png" as CFString
+    }
+
+    public static var tiff: CFString {
+        if #available(macOS 11.0, *) { return UTType.tiff.identifier as CFString }
+        return "public.tiff" as CFString
+    }
+
+    public static func preferredExtension(_ identifier: String) -> String? {
+        guard !identifier.isEmpty else { return nil }
+        if #available(macOS 11.0, *) {
+            return UTType(identifier)?.preferredFilenameExtension
+        } else {
+            return UTTypeCopyPreferredTagWithClass(identifier as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?
+        }
+    }
+}
 
 public extension CVImageBuffer {
     var cgImage: CGImage?
@@ -40,7 +67,7 @@ public extension CGImage {
         
         
         
-        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
+        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, MediaImageTypeID.png, 1, nil) {
             
                         
             let colorQuality: Float = 0.8

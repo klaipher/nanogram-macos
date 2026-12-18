@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import Svg
 import CoreServices
@@ -322,8 +323,16 @@ public enum DocumentParser {
             "qif", "qti", "qtif", "ras", "rast", "rf", "rgb", "rp", "svf", "svg",
             "tif", "tiff", "turbot", "wbmp", "webp", "xbm", "xif", "xpm", "xwd",
         ]
-        let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue()
-        guard imageExtensions.contains(ext) || type.map({ UTTypeConformsTo($0, kUTTypeImage) }) == true else {
+        let isImage: Bool
+        if imageExtensions.contains(ext) {
+            isImage = true
+        } else if #available(macOS 11.0, *) {
+            isImage = UTType(filenameExtension: ext)?.conforms(to: .image) == true
+        } else {
+            let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue()
+            isImage = type.map { UTTypeConformsTo($0, kUTTypeImage) } == true
+        }
+        guard isImage else {
             return DocumentTextAttachment(data: data, filename: filename)
         }
         guard NSBitmapImageRep(data: data) == nil else {

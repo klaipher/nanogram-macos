@@ -50,7 +50,12 @@ public final class AuthPhoneInputModel {
         if let selected, let refreshed = manager.item(bySmallCountryName: selected.id) {
             select(refreshed, code: selectedCode.flatMap { code in refreshed.countryCodes.first(where: { $0.code == code.code }) }, updateCode: false)
         } else if !manager.list.isEmpty, selected == nil, !hasChanges {
-            let region = NSLocale.current.regionCode ?? "US"
+            let region: String
+            if #available(macOS 13.0, *) {
+                region = Locale.current.region?.identifier ?? "US"
+            } else {
+                region = Locale.current.regionCode ?? "US"
+            }
             select(manager.item(bySmallCountryName: region), updateCode: true)
         }
     }

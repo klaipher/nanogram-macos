@@ -34,7 +34,7 @@ public final class PremiumDiamondSceneView: NSView, PremiumSceneView {
     public override init(frame: NSRect) {
         super.init(frame: frame)
 
-        self.acceptsTouchEvents = true
+        self.allowedTouchTypes.insert(.indirect)
         self.wantsLayer = true
         self.autoresizesSubviews = false
         self.layerContentsRedrawPolicy = .onSetNeedsDisplay

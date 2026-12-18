@@ -301,7 +301,8 @@ public final class StudioPluginPanel {
         }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = filename
-        if #available(macOS 11.0, *), let type = UTType(filenameExtension: "loomplugin") {
+        if #available(macOS 11.0, *) {
+            guard let type = UTType(filenameExtension: "loomplugin") else { return }
             panel.allowedContentTypes = [type]
         } else {
             panel.allowedFileTypes = ["loomplugin"]

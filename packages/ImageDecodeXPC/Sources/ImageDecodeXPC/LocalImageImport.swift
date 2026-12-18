@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import CoreServices
 import Foundation
@@ -51,8 +52,17 @@ private func imagePasteboardType(_ pasteboard: ImageImportPasteboard) -> NSPaste
 }
 
 public func isImportableImageFile(_ url: URL) -> Bool {
-    guard url.isFileURL, let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, url.pathExtension as CFString, nil)?.takeRetainedValue() else { return false }
-    return NSImage.imageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
+    guard url.isFileURL, !url.pathExtension.isEmpty else { return false }
+    if #available(macOS 11.0, *) {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return NSImage.imageTypes.contains { identifier in
+            guard let imageType = UTType(identifier) else { return false }
+            return type.conforms(to: imageType)
+        }
+    } else {
+        guard let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, url.pathExtension as CFString, nil)?.takeRetainedValue() else { return false }
+        return NSImage.imageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
+    }
 }
 
 private func imagePasteboardURL(_ pasteboard: ImageImportPasteboard) -> URL? {

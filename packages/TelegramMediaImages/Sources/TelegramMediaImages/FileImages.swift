@@ -101,15 +101,13 @@ public func putToTemp(image:NSImage, compress: Bool = true, typeIdentifier: Stri
             }
         } else {
             
-            var utType = typeIdentifier.map { $0 as CFString } ?? image._cgImage?.utType ?? kUTTypeJPEG
+            var utType = typeIdentifier.map { $0 as CFString } ?? image._cgImage?.utType ?? MediaImageTypeID.jpeg
             if typeIdentifier != nil, image._cgImage?.bitmapInfo.contains(.floatComponents) == true {
-                utType = kUTTypeTIFF
+                utType = MediaImageTypeID.tiff
             }
                         
-            //let ext = UTType(utType as String)?.preferredFilenameExtension ?? (utType as String).nsstring.pathExtension
-            
-            let ext = (UTTypeCopyPreferredTagWithClass(utType, kUTTagClassFilenameExtension)?.takeRetainedValue() as? String) ?? (utType as String).nsstring.pathExtension
-            
+            let ext = MediaImageTypeID.preferredExtension(utType as String) ?? (utType as String).nsstring.pathExtension
+
             let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
             let options = NSMutableDictionary()
             let mutableData: CFMutableData = NSMutableData() as CFMutableData

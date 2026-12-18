@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Foundation
 import AVFoundation
 import CoreServices
@@ -85,11 +86,20 @@ public final class MediaBoxAssetResourceLoader: NSObject, AVAssetResourceLoaderD
 }
 
 public func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -> String {
-    if let mimeType = mimeType, !mimeType.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, mimeType as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
-        return uti
-    }
-    if let pathExtension = pathExtension, !pathExtension.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, pathExtension as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
-        return uti
+    if #available(macOS 11.0, *) {
+        if let mimeType, !mimeType.isEmpty, let type = UTType(mimeType: mimeType), !type.isDynamic {
+            return type.identifier
+        }
+        if let pathExtension, !pathExtension.isEmpty, let type = UTType(filenameExtension: pathExtension), !type.isDynamic {
+            return type.identifier
+        }
+    } else {
+        if let mimeType = mimeType, !mimeType.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, mimeType as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
+            return uti
+        }
+        if let pathExtension = pathExtension, !pathExtension.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, pathExtension as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
+            return uti
+        }
     }
     return AVFileType.mp4.rawValue
 }

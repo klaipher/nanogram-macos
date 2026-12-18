@@ -51,19 +51,19 @@ public extension AppAction where Input == Peer, Output == ViewController {
 
 public enum PeerModerationLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("peer.blocklist", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("peer.blocklist", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = Self.peerId(from: arguments, key: "peerId") else { return nil }
             return ChannelBlocklistLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("peer.members", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("peer.members", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = Self.peerId(from: arguments, key: "peerId") else { return nil }
             return ChannelMembersLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("peer.permissions", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("peer.permissions", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = Self.peerId(from: arguments, key: "peerId") else { return nil }
             return ChannelPermissionsLoomLibrary.make(context: context, peerId: peerId)
-        }
-        LoomScreenRegistry.register("peer.restricted", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("peer.restricted", bundle: .module, makeLibraries: { context, arguments in
             guard let peerId = Self.peerId(from: arguments, key: "peerId"),
                   let memberId = Self.peerId(from: arguments, key: "memberId") else {
                 return nil
@@ -79,7 +79,7 @@ public enum PeerModerationLoomScreens {
                 analyticsContext: analyticsContext,
                 updated: updated
             )
-        }
+        })
     }
 
     private static func peerId(from arguments: LoomScreenArguments, key: String) -> PeerId? {

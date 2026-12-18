@@ -416,10 +416,10 @@ enum LoomUserPreludeScreens {
     }
 
     private static func modules(root: String, catalog: LoomBaselineSources.Catalog?) -> LoomModuleResolver {
-        LoomModules.fileResolver(root: URL(fileURLWithPath: root)) { url, data in
+        LoomModules.fileResolver(root: URL(fileURLWithPath: root), validate: { url, data in
             if let catalog, catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
                 throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
             }
-        }
+        })
     }
 }

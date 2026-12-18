@@ -3,6 +3,13 @@ import AppKit
 @testable import DocumentXPC
 
 final class DocumentImageImportTests: XCTestCase {
+    func testBitmapImportAcceptsAlternateFilenameExtensions() {
+        let extensions = DocumentImageImport.bitmapFileExtensions
+        XCTAssertTrue(extensions.isSuperset(of: ["jpeg", "jpg", "png", "jfif", "jps", "psb", "cur", "targa"]))
+        XCTAssertFalse(extensions.contains("public.jpeg"))
+        XCTAssertTrue(extensions.isDisjoint(with: ["zip", "dib", "jpx", "pic"]))
+    }
+
     private func bitmap() throws -> NSImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: 120, height: 80, bitsPerComponent: 8, bytesPerRow: 480, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         return NSImage(cgImage: try XCTUnwrap(context.makeImage()), size: NSSize(width: 120, height: 80))

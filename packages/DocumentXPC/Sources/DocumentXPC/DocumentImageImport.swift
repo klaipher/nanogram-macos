@@ -1,3 +1,5 @@
+import CoreServices
+import UniformTypeIdentifiers
 import AppKit
 
 public final class DocumentImageImport {
@@ -28,7 +30,25 @@ public final class DocumentImageImport {
         }
     }
 
-    static let bitmapFileExtensions = Set(NSBitmapImageRep.imageUnfilteredFileTypes().map { $0.lowercased() })
+    static let bitmapFileExtensions: Set<String> = {
+        var extensions: Set<String> = ["avis", "cur", "efx", "fax", "g3", "jfax", "jfif", "jfx", "jps", "pam", "psb", "rgb", "targa"]
+        for identifier in NSBitmapImageRep.imageUnfilteredTypes {
+            let filenames: [String]
+            let codes: [String]
+            if #available(macOS 11.0, *) {
+                guard let type = UTType(identifier) else { continue }
+                filenames = type.tags[.filenameExtension] ?? []
+                codes = type.tags[UTTagClass(rawValue: "com.apple.ostype")] ?? []
+            } else {
+                filenames = UTTypeCopyAllTagsWithClass(identifier as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as? [String] ?? []
+                codes = UTTypeCopyAllTagsWithClass(identifier as CFString, kUTTagClassOSType)?.takeRetainedValue() as? [String] ?? []
+            }
+            extensions.formUnion(filenames.map { $0.lowercased() })
+            extensions.formUnion(codes.map { "'\($0.lowercased())'" })
+        }
+        extensions.subtract(["dib", "jpx", "pic"])
+        return extensions
+    }()
 
     public static let imageTypes = [.pdf, NSPasteboard.PasteboardType("public.svg-image")] + NSImage.imageTypes.map { NSPasteboard.PasteboardType($0) }
     private let queue = DispatchQueue(label: "org.telegram.Document.image-import", qos: .userInitiated, autoreleaseFrequency: .workItem)

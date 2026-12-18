@@ -295,9 +295,9 @@ public extension AppAction where Input == Void, Output == Signal<[AvailableMessa
 
 public enum PreviewSenderLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("media.paidprice", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("media.paidprice", bundle: .module, makeLibraries: { context, arguments in
             let cancelled = arguments.native("cancelled", as: (() -> Void).self)
             return MediaPaidPriceLoomLibrary.make(context: context, cancelled: cancelled)
-        }
+        })
     }
 }

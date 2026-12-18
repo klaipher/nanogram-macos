@@ -27,33 +27,24 @@ public extension NSColor {
 
     
     convenience init?(hexString: String) {
-        let scanner = Scanner(string: hexString.prefix(7))
-        if hexString.hasPrefix("#") {
-            scanner.scanLocation = 1
-        }
-        var num: UInt32 = 0
-        var alpha: CGFloat = 1.0
-        let checkSet = CharacterSet(charactersIn: "#0987654321abcdef")
-        for char in hexString.lowercased().unicodeScalars {
-            if !checkSet.contains(char) {
-                return nil
+        guard (7 ... 9).contains(hexString.utf8.count), hexString.unicodeScalars.allSatisfy({ scalar in
+            switch scalar.value {
+            case 35, 48 ... 57, 65 ... 70, 97 ... 102: return true
+            default: return false
             }
-        }
-        if scanner.scanHexInt32(&num), hexString.length >= 7 && hexString.length <= 9 {
-            if hexString.length == 9 {
-                let scanner = Scanner(string: hexString)
-                scanner.scanLocation = 7
-                var intAlpha: UInt32 = 0
-                scanner.scanHexInt32(&intAlpha)
-                alpha = CGFloat(intAlpha) / 255
-            }
-            self.init(num, alpha)
+        }) else { return nil }
+        let head: String = hexString.prefix(7)
+        let digits = head.dropFirst(head.hasPrefix("#") ? 1 : 0).prefix { $0 != "#" }
+        guard let rgb = UInt32(digits, radix: 16) else { return nil }
+        let alpha: UInt32
+        if hexString.utf8.count == 9 {
+            alpha = UInt32(hexString.dropFirst(7).prefix { $0 != "#" }, radix: 16) ?? 0
         } else {
-            return nil
+            alpha = 255
         }
+        self.init(rgb, CGFloat(alpha) / 255)
     }
-    
-    
+
     convenience init(_ rgbValue:UInt32, _ alpha:CGFloat = 1.0) {
         let _: CGFloat = ((CGFloat)((rgbValue & 0xFF0000) >> 16))
         let _: CGFloat = ((CGFloat)((rgbValue & 0xFF00) >> 8))
@@ -72,7 +63,7 @@ public extension NSColor {
         
         
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        let color = self.usingColorSpace(.deviceRGB) ?? NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0)
 
         
         var rInt, gInt, bInt: Int
@@ -124,7 +115,7 @@ public extension NSColor {
         
         
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        let color = self.usingColorSpace(.deviceRGB) ?? NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0)
 
         
         var rInt, gInt, bInt: Int
@@ -328,7 +319,7 @@ public extension NSColor {
         var brightness  : CGFloat = 0
         var alpha       : CGFloat = 0
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        guard let color = self.usingColorSpace(.deviceRGB) else { return self }
         color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
         return NSColor( hue: hue,
                         saturation: saturation,
@@ -425,7 +416,7 @@ public extension NSColor {
     
     var argb: UInt32 {
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)!
+        guard let color = self.usingColorSpace(.deviceRGB) else { return 0 }
         var red: CGFloat = 0.0
         var green: CGFloat = 0.0
         var blue: CGFloat = 0.0
@@ -437,7 +428,7 @@ public extension NSColor {
     
     var rgb: UInt32 {
         
-        let color = self.usingColorSpaceName(NSColorSpaceName.deviceRGB)
+        let color = self.usingColorSpace(.deviceRGB)
         if let color = color {
             let red: CGFloat = color.redComponent
             let green: CGFloat = color.greenComponent

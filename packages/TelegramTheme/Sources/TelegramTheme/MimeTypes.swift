@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Cocoa
 import SwiftSignalKit
 import TGUIKit
@@ -82,21 +83,15 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     if !fileExtension.isEmpty {
         if let ext = mimeTables().byExtension[fileExtension] {
             return ext
+        }
+        if #available(macOS 11.0, *) {
+            return UTType(filenameExtension: fileExtension)?.preferredMIMEType ?? "application/octet-stream"
         } else {
-            if !fileExtension.isEmpty {
-                let UTIRef = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)
-                let UTI = UTIRef?.takeRetainedValue()
-                if let UTI = UTI {
-                    let MIMETypeRef = UTTypeCopyPreferredTagWithClass(UTI, kUTTagClassMIMEType)
-                    if MIMETypeRef != nil
-                    {
-                        let MIMEType = MIMETypeRef?.takeRetainedValue()
-                        return MIMEType as String? ?? "application/octet-stream"
-                    }
-                }
-                
+            guard let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue(),
+                  let result = UTTypeCopyPreferredTagWithClass(type, kUTTagClassMIMEType)?.takeRetainedValue() else {
+                return "application/octet-stream"
             }
-            return "application/octet-stream"
+            return result as String
         }
     } else {
         return !isExt && path.isDirectory ? "application/zip" : "application/octet-stream"

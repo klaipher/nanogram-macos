@@ -4,7 +4,7 @@ import Postbox
 
 public enum PollResultsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("message.pollstats", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("message.pollstats", bundle: .module, makeLibraries: { context, arguments in
             let messageId: MessageId?
             if let native = arguments.native("messageId", as: MessageId.self) {
                 messageId = native
@@ -18,13 +18,13 @@ public enum PollResultsLoomScreens {
             }
             guard let messageId else { return nil }
             return MessagePollStatsLoomLibrary.make(context: context, messageId: messageId)
-        }
-        LoomScreenRegistry.register("poll.newtodo", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("poll.newtodo", bundle: .module, makeLibraries: { context, arguments in
             guard let chatInteraction = arguments.native("chatInteraction", as: (any NewPollChatInteraction).self) else {
                 return nil
             }
             let source = arguments.native("source", as: NewTodoSourceType.self) ?? .create
             return NewTodoLoomLibrary.make(context: context, chatInteraction: chatInteraction, source: source)
-        }
+        })
     }
 }

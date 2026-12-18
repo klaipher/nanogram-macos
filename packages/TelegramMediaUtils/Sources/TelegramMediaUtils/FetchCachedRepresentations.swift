@@ -217,7 +217,7 @@ private func fetchCachedPatternWallpaperMaskRepresentation(account: Account, res
             if let pixels {
                 let path = NSTemporaryDirectory() + UUID().uuidString
                 let url = URL(fileURLWithPath: path)
-                if let destination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
+                if let destination = CGImageDestinationCreateWithURL(url as CFURL, MediaImageTypeID.png, 1, nil) {
                     CGImageDestinationAddImage(destination, imageWithEightBitChannels(pixels) ?? pixels, nil)
                     if CGImageDestinationFinalize(destination) {
                         subscriber.putNext(.temporaryPath(path))
@@ -300,7 +300,7 @@ private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: C
 
 private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     if requiresIsolatedVideoThumbnail(resource) {
-        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
+        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: MediaImageTypeID.jpeg, quality: 0.6, identity: resource.id.stringRepresentation)
     }
     return VideoFirstFrameGenerator.signal(path: resourceData.storagePath, maxSize: CGSize(width: 800, height: 800), mimeType: "video/mp4")
     |> castError(FetchVideoFirstFrameError.self)
@@ -332,7 +332,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
 
     if representation.isVideo {
         return data |> filter { $0.complete } |> take(1) |> mapToSignal { resourceData in
-            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: kUTTypePNG, quality: 0.4, webm: true)
+            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: MediaImageTypeID.png, quality: 0.4, webm: true)
             |> `catch` { _ in .complete() }
         }
     }
@@ -385,7 +385,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
                 }
                
                 
-                if let image = image, let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, kUTTypePNG, 1, nil) {
+                if let image = image, let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, MediaImageTypeID.png, 1, nil) {
                     CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
                     CGImageDestinationAddImage(colorDestination, image, nil)
                     if CGImageDestinationFinalize(colorDestination), writeTemporaryRepresentation(colorData as Data, to: url) {
@@ -456,7 +456,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                     } else {
                         colorImage = image
                     }
-                    if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, kUTTypePNG, 1, nil) {
+                    if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, MediaImageTypeID.png, 1, nil) {
                         CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
                         
                         let colorQuality: Float
@@ -520,7 +520,7 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
                         }
                     })!
                     
-                    if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypeJPEG, 1, nil) {
+                    if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, MediaImageTypeID.jpeg, 1, nil) {
                         CGImageDestinationSetProperties(colorDestination, nil)
                         
                         let colorQuality: Float = 0.5
@@ -575,7 +575,7 @@ private func fetchCachedBlurredWallpaperRepresentation(account: Account, resourc
                 let path = NSTemporaryDirectory() + "\(randomId)"
                 let url = URL(fileURLWithPath: path)
                 
-                if let colorImage = blurredImage(image, radius: 70), let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypeJPEG, 1, nil) {
+                if let colorImage = blurredImage(image, radius: 70), let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, MediaImageTypeID.jpeg, 1, nil) {
                     CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
                     
                     let colorQuality: Float = 0.5
@@ -636,7 +636,7 @@ private func fetchCachedSlotRepresentation(account: Account, data: [(Data, Int32
         let url = URL(fileURLWithPath: path)
         
         let colorData = NSMutableData()
-        if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, kUTTypePNG, 1, nil){
+        if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, MediaImageTypeID.png, 1, nil){
             CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
             let colorQuality: Float
             colorQuality = 0.4
@@ -690,7 +690,7 @@ private func fetchCachedDiceRepresentation(account: Account, data: Data, represe
                 let url = URL(fileURLWithPath: path)
                 
                 let colorData = NSMutableData()
-                if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, kUTTypePNG, 1, nil){
+                if let colorDestination = CGImageDestinationCreateWithData(colorData as CFMutableData, MediaImageTypeID.png, 1, nil){
                     CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
                     let colorQuality: Float
                     colorQuality = 0.4

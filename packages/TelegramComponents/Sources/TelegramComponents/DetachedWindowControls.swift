@@ -51,10 +51,12 @@ public final class DetachedWindowControls {
         window.titleVisibility = .hidden
         let toolbar = NSToolbar(identifier: "detached-window")
         toolbar.allowsUserCustomization = false
-        toolbar.showsBaselineSeparator = false
         window.toolbar = toolbar
         if #available(macOS 11.0, *) {
             window.toolbarStyle = .unified
+            window.titlebarSeparatorStyle = .none
+        } else {
+            toolbar.showsBaselineSeparator = false
         }
         glass.addGhost(capsule)
         host.addSubview(glass)

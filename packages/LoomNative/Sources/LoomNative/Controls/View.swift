@@ -403,7 +403,7 @@ open class View : NSView, CALayerDelegate, AppearanceViewProtocol {
     }
     
     private func initialize() {
-        acceptsTouchEvents = true
+        allowedTouchTypes.insert(.indirect)
         self.wantsLayer = true
         //let layer = SimpleLayer()
         //self.layer = layer

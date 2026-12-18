@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import ImageDecodeXPC
 import Foundation
 import AppKit
@@ -83,7 +84,7 @@ private func makeTransformedOutgoingFileSignal(postbox: Postbox, file: TelegramM
                 options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
                 options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
                 let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                if let colorDestination = CGImageDestinationCreateWithData(mutableData, UTType.jpeg.identifier as CFString, 1, options) {
                     CGImageDestinationSetProperties(colorDestination, nil)
                     CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
                     if CGImageDestinationFinalize(colorDestination) {

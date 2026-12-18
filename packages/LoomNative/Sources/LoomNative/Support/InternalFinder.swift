@@ -6,7 +6,13 @@ public class InternalFinder {
     public init() { }
 
     fileprivate func open() {
-        self.serviceInternal = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("AppleSmartBattery"))
+        let port: mach_port_t
+        if #available(macOS 12.0, *) {
+            port = kIOMainPortDefault
+        } else {
+            port = kIOMasterPortDefault
+        }
+        self.serviceInternal = IOServiceGetMatchingService(port, IOServiceMatching("AppleSmartBattery"))
     }
 
     fileprivate func close() {

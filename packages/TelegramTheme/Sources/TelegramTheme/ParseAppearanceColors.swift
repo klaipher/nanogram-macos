@@ -2,8 +2,13 @@ import Cocoa
 import TGUIKit
 import ColorPalette
 
+func paletteSourceText(at url: URL) throws -> String {
+    var encoding = String.Encoding.utf8
+    return try String(contentsOf: url, usedEncoding: &encoding)
+}
+
 public func importPalette(_ path: String) -> ColorPalette? {
-    guard let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? String(contentsOf: URL(fileURLWithPath: path)) else {
+    guard let fs = fs(path), fs <= 30 * 1014 * 1024, let data = try? paletteSourceText(at: URL(fileURLWithPath: path)) else {
         return nil
     }
     return importPalette(contents: data)

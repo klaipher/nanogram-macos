@@ -98,7 +98,7 @@ public class SliderView: Control {
     }
     
     @objc fileprivate func _prepareView() {
-        acceptsTouchEvents = true
+        allowedTouchTypes.insert(.indirect)
         addSubview(contentView)
         
         dotsControl.sliderView = self

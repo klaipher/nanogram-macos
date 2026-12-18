@@ -3,9 +3,9 @@ import InputDataUI
 
 public enum InactiveChannelsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("channel.inactive", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("channel.inactive", bundle: .module, makeLibraries: { context, arguments in
             let analyticsContext = arguments.native("analyticsContext", as: AnalyticsContext.self)
             return InactiveChannelsLoomLibrary.make(context: context, analyticsContext: analyticsContext)
-        }
+        })
     }
 }

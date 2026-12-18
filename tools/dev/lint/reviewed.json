@@ -33,5 +33,33 @@
     "line": 484,
     "reason": "Invokes the pinned core checker with the active Python interpreter and fixed arguments for the pushed revisions. No shell.",
     "sha256": "13406d4522bf696744a1eccfdf79a247fd2f33521a9fad660bce2dd24f2bbfb1"
+  },
+  {
+    "path": "packages/Colors/Sources/Colors/Colors.swift",
+    "rule": "narrowing_integer_conversion",
+    "line": 38,
+    "reason": "Failable hexadecimal text initializer with a radix. Invalid input or overflow yields nil. The caller handles nil explicitly.",
+    "sha256": "e6b6b0fb014fe28e0d3fbd2b511df8a9d475219171de583d6036661407fea82f"
+  },
+  {
+    "path": "packages/Colors/Sources/Colors/Colors.swift",
+    "rule": "narrowing_integer_conversion",
+    "line": 41,
+    "reason": "Failable hexadecimal text initializer with a radix. Invalid input or overflow yields nil. The caller handles nil explicitly.",
+    "sha256": "024812c1281d3665718698eb60e400007be69a3e9618345f9f89222c0281d549"
+  },
+  {
+    "path": "packages/TelegramLinks/Sources/TelegramLinks/WallpaperLink.swift",
+    "rule": "narrowing_integer_conversion",
+    "line": 31,
+    "reason": "Failable hexadecimal text initializer with a radix. Invalid input or overflow yields nil. The caller handles nil explicitly.",
+    "sha256": "8bde37c3547191b848a424060e9ed75627cc8e19769b09e0479361d01480d155"
+  },
+  {
+    "path": "packages/TelegramLinks/Sources/TelegramLinks/WallpaperLink.swift",
+    "rule": "narrowing_integer_conversion",
+    "line": 34,
+    "reason": "Failable hexadecimal text initializer with a radix. Invalid input or overflow yields nil. The caller handles nil explicitly.",
+    "sha256": "32ec6df75c6afd7518336c1a7f276acc6fc5d8faf4df2a67e6395a34d7eebbb4"
   }
 ]

@@ -45,21 +45,21 @@ public extension AppAction where Input == (NavigationViewController, PeerId), Ou
 
 public enum SettingsLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("settings.privacy", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("settings.privacy", bundle: .module, makeLibraries: { context, arguments in
             PrivacySecurityLoomLibrary.make(context: context, initialSettings: arguments.native("initialSettings"), twoStep: arguments.native("twoStep"))
-        }
-        LoomScreenRegistry.register("settings.blocked", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.blocked", bundle: .module, makeLibraries: { context, _ in
             BlockedPeersLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("settings.developer", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.developer", bundle: .module, makeLibraries: { context, _ in
             DeveloperLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("settings.general", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.general", bundle: .module, makeLibraries: { context, _ in
             GeneralSettingsLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("settings.nanogramfeatures", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.nanogramfeatures", bundle: .module, makeLibraries: { context, _ in
             NanogramOptionsLoomLibrary.make(context: context)
-        }
+        })
         LoomScreenRegistry.registerScreen("settings.notificationtopics", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context, let peer = arguments.native("peer", as: EnginePeer.self) else {
                 return nil
@@ -69,59 +69,59 @@ public enum SettingsLoomScreens {
                 libraries: NotificationTopicsLoomLibrary.make(context: context, peer: peer)
             )
         }
-        LoomScreenRegistry.register("settings.language", bundle: .module) { context, _ in
+        LoomScreenRegistry.register("settings.language", bundle: .module, makeLibraries: { context, _ in
             LanguageLoomLibrary.make(context: context)
-        }
+        })
         LoomScreenRegistry.register("settings.litemode", bundle: .module)
-        LoomScreenRegistry.register("settings.lockdown", bundle: .module) { context, _ in
+        LoomScreenRegistry.register("settings.lockdown", bundle: .module, makeLibraries: { context, _ in
             LockdownLoomLibrary.make(context: context)
-        }
+        })
         LoomScreenRegistry.registerScreen("settings.logout", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context else { return nil }
             let libraries = LogoutLoomLibrary.make(context: context)
             return LoomScreenConfiguration(libraries: libraries)
         }
-        LoomScreenRegistry.register("settings.notifications", bundle: .module) { context, _ in
+        LoomScreenRegistry.register("settings.notifications", bundle: .module, makeLibraries: { context, _ in
             let libraries = NotificationsLoomLibrary.make(context: context)
             libraries.useFullHeaderConfirmations(fallbackWindow: context.window)
             return libraries
-        }
-        LoomScreenRegistry.register("settings.notificationsound", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.notificationsound", bundle: .module, makeLibraries: { context, arguments in
             NotificationSoundLoomLibrary.make(
                 context: context,
                 tone: arguments.native("tone", as: Signal<PeerMessageSound, NoError>.self),
                 updateTone: arguments.native("updateTone", as: ((PeerMessageSound) -> Void).self)
             )
-        }
+        })
         LoomScreenRegistry.register("settings.personalchannel", bundle: .module)
-        LoomScreenRegistry.register("settings.reactionnotifications", bundle: .module) { context, _ in
+        LoomScreenRegistry.register("settings.reactionnotifications", bundle: .module, makeLibraries: { context, _ in
             NotificationsLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("settings.username", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.username", bundle: .module, makeLibraries: { context, _ in
             UsernameLoomLibrary.make(context: context)
-        }
-        LoomScreenRegistry.register("settings.autoremove", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.autoremove", bundle: .module, makeLibraries: { context, arguments in
             GlobalAutoremoveLoomLibrary.make(
                 context: context,
                 privacy: arguments.native("privacy", as: AccountPrivacySettings.self),
                 updated: arguments.native("updated", as: ((Int32, Bool) -> Void).self) ?? { _, _ in }
             )
-        }
-        LoomScreenRegistry.register("settings.archive", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.archive", bundle: .module, makeLibraries: { context, arguments in
             ArchiveSettingsLoomLibrary.make(
                 context: context,
                 privacy: arguments.native("privacy", as: GlobalPrivacySettings.self),
                 update: arguments.native("update", as: ((GlobalPrivacySettings) -> Void).self) ?? { _ in }
             )
-        }
-        LoomScreenRegistry.register("settings.privacy.messages", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.privacy.messages", bundle: .module, makeLibraries: { context, arguments in
             guard let noPaidMessages = arguments.native("noPaidMessages", as: SelectivePrivacySettings.self),
                   let globalSettings = arguments.native("globalSettings", as: GlobalPrivacySettings.self) else {
                 return nil
             }
             let updated = arguments.native("updated", as: ((SelectivePrivacySettings, GlobalPrivacySettings) -> Void).self) ?? { _, _ in }
             return MessagesPrivacyLoomLibrary.make(context: context, noPaidMessages: noPaidMessages, globalSettings: globalSettings, updated: updated)
-        }
+        })
         LoomScreenRegistry.registerScreen("settings.privacy.messages.price", bundle: .module, requiresAccount: true) { _, _ in
             LoomScreenConfiguration()
         }
@@ -196,7 +196,7 @@ public enum SettingsLoomScreens {
                 }
             )
         }
-        LoomScreenRegistry.register("settings.twostep", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("settings.twostep", bundle: .module, makeLibraries: { context, arguments in
             let presentController = arguments.native("presentController", as: ((ViewController, Bool, Bool) -> Void).self) ?? { controller, _, animated in
                 let navigation = context.bindings.rootNavigation()
                 if !animated {
@@ -206,15 +206,15 @@ public enum SettingsLoomScreens {
                 }
             }
             return TwoStepLoomLibrary.make(context: context, presentController: presentController)
-        }
-        LoomScreenRegistry.register("settings.notificationcategory", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.notificationcategory", bundle: .module, makeLibraries: { context, arguments in
             guard let category = arguments.native("category", as: NotificationSettingsCategory.self)
                 ?? arguments.state["category"]?.asString.flatMap(NotificationSettingsCategory.init(rawValue:)) else { return nil }
             let exceptionsContext = arguments.native("exceptionsContext", as: NotificationExceptionsContext.self) ?? NotificationExceptionsContext(context: context)
             let libraries = NotificationCategoryLoomLibrary.make(context: context, category: category, exceptionsContext: exceptionsContext)
             libraries.useFullHeaderConfirmations(fallbackWindow: context.window)
             return libraries
-        }
+        })
         LoomScreenRegistry.registerScreen("settings.notificationexception", bundle: .module, requiresAccount: true) { _, arguments in
             guard let context = arguments.context,
                   let peerId = arguments.native("peerId", as: PeerId.self)
@@ -227,19 +227,19 @@ public enum SettingsLoomScreens {
                 libraries: NotificationExceptionLoomLibrary.make(context: context, peerId: peerId, category: category, exceptionsContext: exceptionsContext)
             )
         }
-        LoomScreenRegistry.register("settings.chatautodelete", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("settings.chatautodelete", bundle: .module, makeLibraries: { context, arguments in
             guard let peer = arguments.native("peer", as: (any Peer).self) else {
                 return nil
             }
             return AutoremoveMessagesLoomLibrary.make(context: context, peer: peer)
-        }
-        LoomScreenRegistry.register("settings.editAccountInfo", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("settings.editAccountInfo", bundle: .module, makeLibraries: { context, arguments in
             let push = arguments.native("push", as: ((ViewController) -> Void).self) ?? { context.bindings.rootNavigation().push($0) }
             return EditAccountInfoLoomLibrary.make(context: context, push: push)
-        }
-        LoomScreenRegistry.register("settings.autonight", bundle: .module) { context, _ in
+        })
+        LoomScreenRegistry.register("settings.autonight", bundle: .module, makeLibraries: { context, _ in
             AutoNightLoomLibrary.make(context: context)
-        }
+        })
         LoomScreenRegistry.registerScreen("developer.loomconsent", bundle: .module) { environment, arguments in
             LoomScreenConfiguration(environment: environment, state: arguments.state)
         }

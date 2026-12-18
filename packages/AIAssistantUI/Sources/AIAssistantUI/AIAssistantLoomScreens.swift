@@ -26,48 +26,48 @@ public struct AIAssistantWidgetHooks {
 
 public enum AIAssistantLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("ai.connect", bundle: .module) { _, _ in
+        LoomScreenRegistry.register("ai.connect", bundle: .module, makeLibraries: { _, _ in
             AIAssistantConnectLoomLibrary.make()
-        }
-        LoomScreenRegistry.register("ai.shortcut.library", bundle: .module) { context, arguments in
+        })
+        LoomScreenRegistry.register("ai.shortcut.library", bundle: .module, makeLibraries: { context, arguments in
             guard let shortcuts = arguments.native("shortcuts", as: AIAssistantShortcuts.self) else {
                 return nil
             }
             let contents = arguments.native("contents", as: AIAssistantChatContents.self)
             return AIShortcutLibraryLoomLibrary.make(context: context, shortcuts: shortcuts, contents: contents)
-        }
+        })
         LoomScreenRegistry.register("ai.floating.bubble", bundle: .module)
         LoomScreenRegistry.register(AIAssistantDesignCard.screenId, bundle: .module)
         LoomScreenRegistry.register(AIAssistantDesignCard.historyScreenId, bundle: .module)
         LoomScreenRegistry.register("ai.floating.panel", bundle: .module)
-        LoomScreenRegistry.register("ai.agent.basic", bundle: .module) { _, arguments in
+        LoomScreenRegistry.register("ai.agent.basic", bundle: .module, makeLibraries: { _, arguments in
             let save = arguments.native("save", as: AIAssistantAgentSave.self) ?? { _, _, _, completion in completion(nil) }
             return AIAssistantAgentEditorLoomLibrary.make(save: save)
-        }
-        LoomScreenRegistry.register("ai.agent.new", bundle: .module) { _, arguments in
+        })
+        LoomScreenRegistry.register("ai.agent.new", bundle: .module, makeLibraries: { _, arguments in
             let save = arguments.native("save", as: AIAssistantAgentSave.self) ?? { _, _, _, completion in completion(nil) }
             return AIAssistantAgentEditorLoomLibrary.make(save: save)
-        }
+        })
         LoomScreenRegistry.register("ai.group.create", bundle: .module)
-        LoomScreenRegistry.register("ai.task", bundle: .module) { _, arguments in
+        LoomScreenRegistry.register("ai.task", bundle: .module, makeLibraries: { _, arguments in
             guard let task = arguments.native("task", as: LocalAgentTask.self) else {
                 return nil
             }
             return AIAssistantTaskLoomLibrary.make(task: task)
-        }
+        })
         LoomScreenRegistry.register("ai.agent.instructions", bundle: .module)
         LoomScreenRegistry.register("ai.access", bundle: .module)
         LoomScreenRegistry.register("ai.name", bundle: .module)
-        LoomScreenRegistry.register("ai.automation", bundle: .module) { _, _ in
+        LoomScreenRegistry.register("ai.automation", bundle: .module, makeLibraries: { _, _ in
             AIAssistantAutomationLoomLibrary.make()
-        }
+        })
         LoomScreenRegistry.register("ai.access.agent", bundle: .module)
-        LoomScreenRegistry.register("ai.shortcut.edit", bundle: .module) { context, arguments in
+        LoomScreenRegistry.register("ai.shortcut.edit", bundle: .module, makeLibraries: { context, arguments in
             guard let shortcuts = arguments.native("shortcuts", as: AIAssistantShortcuts.self) else {
                 return nil
             }
             return AIShortcutLoomLibrary.make(context: context, shortcuts: shortcuts)
-        }
+        })
         LoomScreenRegistry.register("ai.shortcut.input", bundle: .module)
         LoomScreenRegistry.registerScreen("ai.agent.edit", bundle: .module, requiresAccount: true) { _, arguments in
             guard let agent = arguments.native("agent", as: LocalAgentCustomAgent.self) else {

@@ -57,7 +57,7 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
             output = nil
         }
         if let output {
-            let ext = (UTTypeCopyPreferredTagWithClass(output.type as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?) ?? "jpeg"
+            let ext = MediaImageTypeID.preferredExtension(output.type) ?? "jpeg"
             let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
             if (try? output.data.write(to: URL(fileURLWithPath: path))) != nil {
                 subscriber.putNext(path)
