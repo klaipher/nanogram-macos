@@ -10,6 +10,14 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### File promotion during preview
+- What: export a completed resource on the worker queue. Only the matching active preview can claim
+  the plaintext URL. Release abandoned temporary exports.
+- Why: a potentially large file was decrypted on the main thread.
+- Where: PreviewSenderUI (1847323c).
+- Upstream: partly. The MediaBox encryption and export helpers are specific to this fork.
+- Sync: run PreviewPreparationTests, PreviewSenderPlaintextTests and DocumentPhaseOneIngressTests.
+
 ### Apple API migration and document lifetime
 - What: use typed content identifiers, current window and device APIs, media composition and cancellation,
   and explicit lifetime management for notifications, document rasters and export files.

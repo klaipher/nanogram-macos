@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Attachment promotion (1847323c). Run the MediaBox plaintext export on resourcesQueue and discard
+  unclaimed files. Confirm the preview still corresponds to the original media before adopting it.
+  Check PDF isolation at the current function boundary. Add the runtime TelegramMediaUtils dependency
+  to ChatHistoryModel.
+
 - Document recognition (0b4e7cfd). Balance scratch memory and Core Graphics image references
   on success and error. Check geometry before allocation, cover the single-row edge case and
   reject invalid models. Keep the public recognition entry point.
