@@ -1990,7 +1990,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             applyJPEGWideGamut()
         })
         SharedDisplayLinkDriver.shared.timingLog = { line in
-            Logger.shared.log("UIClock", line)
+            Logger.sharedIfInstalled?.log("UIClock", line)
         }
         settings.register(OnDeviceTranslation.debugOption.userFacing("Translates messages in the Translate window on this Mac, so the text is not sent to Telegram. Needs the language installed in System Settings > General > Language & Region > Translation Languages (about 50-100 MB per language, downloaded by macOS); if it is missing the translation fails instead of going to Telegram. Translating a whole chat live can still use Telegram when the language is not installed or a tone is chosen. Off: Telegram translates."))
         settings.register(TranscribeOnServerButton.debugOption)
