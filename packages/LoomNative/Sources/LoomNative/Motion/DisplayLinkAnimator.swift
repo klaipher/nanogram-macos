@@ -135,6 +135,7 @@ public final class SharedDisplayLinkDriver {
         var screen: NSScreen?
         var plan: DisplayLinkRatePlan?
         var dropCounter = DisplayLinkDropCounter()
+        var nextReport = 0.0
         
         init(source: SharedDisplayLinkSource, screen: NSScreen?) {
             self.source = source
@@ -155,6 +156,7 @@ public final class SharedDisplayLinkDriver {
     private var entries: [CGDirectDisplayID: DisplayEntry] = [:]
     private var requests: [RequestContext] = []
     private(set) var deliveredEvents: Int = 0
+    public var timingLog: ((String) -> Void)?
     
     private var isInForeground: Bool = false
     private var isProcessingEvent: Bool = false
@@ -355,6 +357,8 @@ public final class SharedDisplayLinkDriver {
         }
         self.isProcessingEvent = true
         self.deliveredEvents += 1
+        let began = CACurrentMediaTime()
+        var clients = 0
         let screenMaximum = Double(entry.plan?.maximum ?? 60)
         let ceiling = DisplayLinkRatePlan.ceiling(screenMaximum: entry.source.maximumFramesPerSecond, limit: self.maximumFramesPerSecondLimit)
         let frameDuration = targetTimestamp > timestamp ? targetTimestamp - timestamp : 1.0 / screenMaximum
@@ -379,6 +383,7 @@ public final class SharedDisplayLinkDriver {
                         }
                     }
                     
+                    clients += 1
                     link.update(itemDuration)
                 }
             } else {
@@ -397,6 +402,13 @@ public final class SharedDisplayLinkDriver {
             self.isUpdateRequested = true
         }
         
+        if let log = self.timingLog {
+            entry.dropCounter.recordWork(seconds: CACurrentMediaTime() - began, clients: clients)
+            if timestamp >= entry.nextReport, let sample = entry.dropCounter.takeSummary() {
+                entry.nextReport = timestamp + 60
+                log(sample.summary(preferred: entry.plan?.preferred ?? 0, reduced: self.isRateReduced))
+            }
+        }
         self.isProcessingEvent = false
         if self.isUpdateRequested {
             self.isUpdateRequested = false

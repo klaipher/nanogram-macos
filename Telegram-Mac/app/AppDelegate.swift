@@ -1989,17 +1989,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         nanogramDebugObservations.append(settings.observe("media.jpegWideGamut") { _ in
             applyJPEGWideGamut()
         })
-        settings.register(.toggle(id: GlassChromeReuse.debugOptionId, section: "Display", title: "Glass: reuse chat chrome", detail: "Experiment: chat buttons build their inner glass only when it is shown, and the chat header and input row reuse their glass surfaces from earlier chats instead of building new ones. Default: off. Applies to chats opened after the change.", defaultValue: false))
-        let applyGlassChromeReuse = {
-            GlassChromeReuse.isEnabled = settings.bool(GlassChromeReuse.debugOptionId)
-            if !GlassChromeReuse.isEnabled {
-                GlassGhostPool.shared.drain()
-            }
+        SharedDisplayLinkDriver.shared.timingLog = { line in
+            Logger.shared.log("UIClock", line)
         }
-        applyGlassChromeReuse()
-        nanogramDebugObservations.append(settings.observe(GlassChromeReuse.debugOptionId) { _ in
-            applyGlassChromeReuse()
-        })
         settings.register(OnDeviceTranslation.debugOption.userFacing("Translates messages in the Translate window on this Mac, so the text is not sent to Telegram. Needs the language installed in System Settings > General > Language & Region > Translation Languages (about 50-100 MB per language, downloaded by macOS); if it is missing the translation fails instead of going to Telegram. Translating a whole chat live can still use Telegram when the language is not installed or a tone is chosen. Off: Telegram translates."))
         settings.register(TranscribeOnServerButton.debugOption)
         settings.register(.toggle(id: "voice.enhancement", section: "Voice messages", title: "Enhance voice messages", detail: "Cleans up the voice in voice messages while they play, using Opus speech enhancement (LACE and NoLACE, plus bandwidth extension of narrow messages) on this Mac. Uses a little more CPU during playback. Applies from the next message you play. Off: unchanged sound.", defaultValue: false).userFacing())

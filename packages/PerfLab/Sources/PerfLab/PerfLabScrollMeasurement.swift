@@ -77,6 +77,8 @@ public final class PerfLabScrollMeasurement {
             "hitches": Double(stats.hitches),
             "droppedFrames": Double(stats.droppedFrames),
             "hitchesOver33ms": Double(stats.longHitches),
+            "gapMsPerS": stats.gapMsPerS,
+            "activeFrameSeconds": stats.activeTime,
             "hitchTimeMs": stats.hitchTime * 1000.0,
             "hitchTimePercent": duration > 0 ? stats.hitchTime / duration * 100.0 : 0,
             "worstGapMs": stats.worstGap * 1000.0,

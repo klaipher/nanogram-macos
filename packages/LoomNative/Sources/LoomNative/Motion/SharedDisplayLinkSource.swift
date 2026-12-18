@@ -36,11 +36,24 @@ public struct DisplayLinkRatePlan: Equatable {
     /// Rate for one display. `requested` are UI clocks, `content` content clocks (see `secondsPerFrame`).
     public static func make(requested: [SharedDisplayLinkDriver.FramesPerSecond], content: [SharedDisplayLinkDriver.FramesPerSecond] = [], screenMaximum: Int, limit: Int? = nil, reduced: Bool = false) -> DisplayLinkRatePlan {
         let ceiling = self.ceiling(screenMaximum: screenMaximum, limit: limit)
-        var preferred = 0
-        for (rate, isContent) in requested.map({ ($0, false) }) + content.map({ ($0, true) }) {
-            let seconds = secondsPerFrame(for: rate, isContent: isContent, ceiling: ceiling, reduced: reduced)
-            let frames = seconds.map { max(1, Int((1.0 / $0).rounded())) } ?? ceiling
-            preferred = max(preferred, min(frames, ceiling))
+        func highestRate(in rates: [SharedDisplayLinkDriver.FramesPerSecond], halved: Bool) -> Int {
+            var highest = 0
+            for rate in rates {
+                let base: Int
+                switch rate {
+                case .max:
+                    base = ceiling
+                case let .fps(value):
+                    base = max(1, value)
+                }
+                highest = max(highest, halved ? max(1, base / 2) : base)
+                if highest >= ceiling { return ceiling }
+            }
+            return highest
+        }
+        var preferred = highestRate(in: requested, halved: reduced)
+        if preferred < ceiling {
+            preferred = max(preferred, highestRate(in: content, halved: false))
         }
         if preferred == 0 {
             preferred = min(reduced ? 30 : 60, ceiling)
@@ -70,27 +83,75 @@ struct DisplayLinkFrameAccumulator {
 }
 
 struct DisplayLinkDropCounter {
-    private(set) var frames: Int = 0
-    private(set) var droppedFrames: Int = 0
+    private(set) var frames = 0
+    private(set) var droppedFrames = 0
     private var lastTimestamp: Double?
+    private var lastInterval = 0.0
+    private var intervals = 0
+    private var delayed = 0
+    private var activeTime = 0.0
+    private(set) var lostTime = 0.0
+    private var worstGap = 0.0
+    private var longestBatch = 0.0
+    private(set) var slowBatches = 0
+    private(set) var peakClients = 0
+
+    var millisecondsPerSecond: Double {
+        activeTime > 0 ? lostTime * 1000 / activeTime : 0
+    }
 
     mutating func reset() {
-        self.lastTimestamp = nil
+        lastTimestamp = nil
     }
 
     mutating func record(timestamp: Double, interval: Double) -> Double? {
-        defer {
-            self.lastTimestamp = timestamp
+        guard timestamp.isFinite, interval.isFinite, interval > 0 else {
+            reset()
+            return nil
         }
-        self.frames += 1
-        guard let last = self.lastTimestamp, timestamp > last else {
+        defer {
+            lastTimestamp = timestamp
+            lastInterval = interval
+        }
+        frames += 1
+        guard let last = lastTimestamp, timestamp > last else {
             return nil
         }
         let gap = timestamp - last
-        if interval > 0, gap > interval * 1.5 {
-            self.droppedFrames += max(0, Int((gap / interval).rounded()) - 1)
+        guard gap < 1 else { return nil }
+        activeTime += gap
+        intervals += 1
+        worstGap = max(worstGap, gap)
+        if gap > lastInterval * 1.5 {
+            delayed += 1
+            lostTime += gap - lastInterval
+            droppedFrames += max(0, Int(min(1000, (gap / lastInterval).rounded())) - 1)
         }
         return gap
+    }
+
+    mutating func recordWork(seconds: Double, clients: Int) {
+        peakClients = max(peakClients, clients)
+        longestBatch = max(longestBatch, seconds)
+        if seconds >= 0.005 { slowBatches += 1 }
+    }
+
+    mutating func takeSummary() -> DisplayLinkDropCounter? {
+        guard activeTime >= 5 else { return nil }
+        let result = self
+        intervals = 0
+        delayed = 0
+        activeTime = 0
+        lostTime = 0
+        worstGap = 0
+        longestBatch = 0
+        slowBatches = 0
+        peakClients = 0
+        return result
+    }
+
+    func summary(preferred: Int, reduced: Bool) -> String {
+        String(format: "UIClock shared intervals=%ld activeS=%.2f late=%ld gapMsPerS=%.2f maxGapMs=%.2f batches5ms=%ld maxBatchMs=%.2f peakClients=%ld preferred=%ld reduced=%d", intervals, activeTime, delayed, millisecondsPerSecond, worstGap * 1000, slowBatches, longestBatch * 1000, peakClients, preferred, reduced ? 1 : 0)
     }
 }
 

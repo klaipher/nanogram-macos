@@ -87,6 +87,51 @@ final class DisplayLinkPlanTests: XCTestCase {
         XCTAssertFalse(accumulator.advance(by: 1.0 / 120.0, secondsPerFrame: 1.0 / 30.0))
     }
 
+    func testClockSummaryDoesNotStarveTheSecondDisplay() {
+        let first = FakeDisplayLinkSource(maximumFramesPerSecond: 60)
+        let second = FakeDisplayLinkSource(maximumFramesPerSecond: 120)
+        var sources = [first, second]
+        let driver = SharedDisplayLinkDriver(makeSource: { sources.isEmpty ? nil : sources.removeFirst() })
+        var lines: [String] = []
+        driver.timingLog = { lines.append($0) }
+        let one = driver.add(framesPerSecond: .max, target: { DisplayLinkTarget(id: 1, screen: nil) }, { _ in })
+        let two = driver.add(framesPerSecond: .max, target: { DisplayLinkTarget(id: 2, screen: nil) }, { _ in })
+        withExtendedLifetime((one, two)) {
+            _ = first.run(seconds: 10)
+            _ = second.run(seconds: 10)
+            XCTAssertEqual(lines.count, 2)
+            XCTAssertTrue(lines.allSatisfy { $0.hasPrefix("UIClock shared ") && $0.utf8.count < 256 })
+        }
+    }
+
+    func testTimingUsesPreviousPlanAndDoesNotBridgePauses() {
+        var counter = DisplayLinkDropCounter()
+        _ = counter.record(timestamp: 0, interval: 1.0 / 60)
+        _ = counter.record(timestamp: 1.0 / 60, interval: 1.0 / 120)
+        XCTAssertEqual(counter.droppedFrames, 0)
+        _ = counter.record(timestamp: 0.05, interval: 1.0 / 120)
+        XCTAssertEqual(counter.droppedFrames, 3)
+        counter.reset()
+        _ = counter.record(timestamp: 0.4, interval: 1.0 / 60)
+        _ = counter.record(timestamp: 10, interval: 1.0 / 60)
+        XCTAssertEqual(counter.droppedFrames, 3)
+        XCTAssertEqual(counter.lostTime, 0.025, accuracy: 0.00001)
+    }
+
+    func testBoundedClockSummary() {
+        var counter = DisplayLinkDropCounter()
+        for i in 0 ... 360 {
+            _ = counter.record(timestamp: Double(i) / 60, interval: 1.0 / 60)
+            counter.recordWork(seconds: 0.006, clients: 3)
+        }
+        let sample = counter.takeSummary()
+        XCTAssertEqual(sample?.millisecondsPerSecond, 0)
+        XCTAssertEqual(sample?.slowBatches, 361)
+        XCTAssertEqual(sample?.peakClients, 3)
+        XCTAssertNil(counter.takeSummary())
+        XCTAssertEqual(counter.frames, 361)
+    }
+
     func testDropCounterCountsMissedFrames() {
         var counter = DisplayLinkDropCounter()
         var time = 0.0

@@ -8,17 +8,21 @@ public final class PerfLabFrameStats {
     public private(set) var droppedFrames: Int = 0
     public private(set) var longHitches: Int = 0
     public private(set) var hitchTime: Double = 0
+    public private(set) var activeTime = 0.0
+    public var gapMsPerS: Double { activeTime > 0 ? hitchTime * 1000 / activeTime : 0 }
     public private(set) var worstGap: Double = 0
     public private(set) var frameDuration: Double = 1.0 / 60.0
 
     fileprivate func record(gap: Double, frameDuration: Double) {
+        guard gap > 0, gap < 1, frameDuration.isFinite, frameDuration > 0 else { return }
+        self.activeTime += gap
         self.frames += 1
         self.frameDuration = frameDuration
         self.worstGap = max(self.worstGap, gap)
         if gap > frameDuration * 1.5 {
             self.hitches += 1
             self.hitchTime += gap - frameDuration
-            self.droppedFrames += max(0, Int((gap / frameDuration).rounded()) - 1)
+            self.droppedFrames += max(0, Int(min(1000, (gap / frameDuration).rounded())) - 1)
         }
         if gap > 0.0334 {
             self.longHitches += 1
@@ -31,6 +35,7 @@ public final class PerfLabFrameClock: NSObject {
     private var link: AnyObject?
     private var fallbackTimer: Timer?
     private var lastTimestamp: Double?
+    private var lastDuration = 0.0
     public private(set) var stats = PerfLabFrameStats()
     public var onFrame: ((Double) -> Void)?
 
@@ -40,6 +45,7 @@ public final class PerfLabFrameClock: NSObject {
     }
 
     public func start() {
+        self.stop()
         self.stats = PerfLabFrameStats()
         self.lastTimestamp = nil
         if #available(macOS 14.0, *), let view = self.view {
@@ -72,8 +78,9 @@ public final class PerfLabFrameClock: NSObject {
 
     private func frame(timestamp: Double, frameDuration: Double) {
         if let lastTimestamp = self.lastTimestamp {
-            self.stats.record(gap: timestamp - lastTimestamp, frameDuration: frameDuration)
+            self.stats.record(gap: timestamp - lastTimestamp, frameDuration: self.lastDuration)
         }
+        self.lastDuration = frameDuration
         self.lastTimestamp = timestamp
         self.onFrame?(timestamp)
     }
