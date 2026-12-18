@@ -595,3 +595,19 @@ not re-verified against the code; correct them on the next change in that area.
 ## Rendering pauses and rate (macOS)
 
 Upstream Telegram-Mac has no shared display link. Ours is one link per display (`SharedDisplayLinkDriver`), paused when no window of the app can show animation (any level except the menu-bar icon window), and under Low Power Mode or thermal pressure `DisplayLinkPowerPolicy` halves UI clocks (`.max` requests and default `.fps` requests, still time-based, fewer frames); clocks marked `isContent` (Lottie, video, the call decoration that halves itself) keep their rate. A layer finds its display by walking up to the nearest view-backed layer that is in a window (`DisplayLinkTarget.hosting(_ layer:)`; the top layer of a window has no delegate, so an earlier version that looked at the root always fell back to the key window's screen). Sticker contents callbacks hand out a CPU copy of the surface (cached by its seed), or just a signal.
+
+### Mac Keychain retries (91f1e16b)
+- What changed. AccountManagerSetup scopes reads of the shared profile key to a single synchronous
+  launch or retry. The app and Share switch to manual retry after a cancelled or refused lookup.
+  The cold-start state exposes retry even for a missing item. Existing log-out and reset still requires
+  explicit confirmation, rechecks access and now requires the exclusive wipe lock.
+- Why. The credential provider and the database probe may request the same secret while opening one
+  profile. An explicit OS refusal should not cause a loop of background prompts. Access after a new
+  attempt must be rechecked. A first prompt between editions is controlled by macOS.
+- Upstream applicability. The retry behavior is portable. The key provider is specific to these editions.
+  See [Apple Keychain lookup guidance](https://developer.apple.com/documentation/security/secitemcopymatching(_:_:))
+  and [Apple alerts guidance](https://developer.apple.com/design/human-interface-guidelines/alerts).
+- Sync. Keep the lookup scope on the worker queue. Exercise test_database_device_key.py, cold-start
+  state and controller tests and passcode integration. On signed builds cancel a first access request,
+  verify no automatic prompt follows, allow access with Retry, and verify a restored key opens the
+  profile before any reset is offered. Confirm a missing item alone never schedules a wipe.

@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Session recovery (91f1e16b). Reuse the same lookup during one synchronous cold start or retry, release
+  the result at its end, and stop timer-driven password requests after a cancelled or refused prompt.
+  Missing keys offer manual retry alongside the existing confirmed reset and quit. Refuse reset if
+  its exclusive file lock is unavailable.
+
 - Session storage (ecfdc971, paired with iOS sec/ios-session-protection). Stop exporting MTProto
   keys, notification secrets and proxy credentials to accounts-shared-data and unlink the obsolete
   file on app launch. Use a profile-scoped Keychain secret for the database envelope and a derived
