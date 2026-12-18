@@ -5,14 +5,11 @@ import TelegramTheme
 import ThemeSettings
 
 enum PeerModerationTestTheme {
-    private static let image: NSImage = {
-        let image = NSImage(size: NSSize(width: 24, height: 24))
-        image.lockFocus()
+    private static let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { rect in
         NSColor.black.setFill()
-        NSRect(x: 2, y: 2, width: 20, height: 20).fill()
-        image.unlockFocus()
-        return image
-    }()
+        rect.insetBy(dx: 2, dy: 2).fill()
+        return true
+    }
 
     private static let installed: Void = {
         TelegramThemeHooks.install(TelegramThemeHooks(

@@ -92,14 +92,11 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func testCurrencyAssetsFollowTheContentFilterAndGlyphsDoNot() throws {
-        let red: NSImage = {
-            let image = NSImage(size: NSMakeSize(4, 4))
-            image.lockFocus()
+        let red = NSImage(size: NSMakeSize(4, 4), flipped: false) { rect in
             NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
-            NSRect(x: 0, y: 0, width: 4, height: 4).fill()
-            image.unlockFocus()
-            return image
-        }()
+            rect.fill()
+            return true
+        }
         TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in red }, icons: { palette, bubbled in
             return generateIcons(from: palette, bubbled: bubbled)
         }, chatGroupToggleSelected: { _, _ in ShareThemeConstructionTests.pixel() }, chatGroupToggleUnselected: { _, _ in ShareThemeConstructionTests.pixel() }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }, liveStreamBadgeColor: { .red }))

@@ -396,11 +396,11 @@ final class StoryMorphTransitionTests: XCTestCase {
 
     private static let registerThemeImages: Void = {
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
-            let image = NSImage(size: NSSize(width: 10, height: 10))
-            image.lockFocus()
-            NSColor.gray.setFill()
-            NSRect(x: 0, y: 0, width: 10, height: 10).fill()
-            image.unlockFocus()
+            let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+                NSColor.gray.setFill()
+                rect.fill()
+                return true
+            }
             image.setName(name)
         }
     }()

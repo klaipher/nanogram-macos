@@ -28,15 +28,15 @@ final class ImageBlockBoxOrientationTests: AppKitTestCase {
 
     func test_imageDraw_notMirrored_inFlippedView() {
         // Build a 100x100 NSImage: top half teal, bottom half orange.
-        // In lockFocus y-up coords: y=50..100 = visual top (teal), y=0..50 = visual bottom (orange).
         let imgSize = CGSize(width: 100, height: 100)
-        let img = NSImage(size: imgSize)
-        img.lockFocus()
-        NSColor.systemTeal.setFill()
-        NSRect(x: 0, y: 50, width: 100, height: 50).fill()   // visual top half
-        NSColor.systemOrange.setFill()
-        NSRect(x: 0, y: 0, width: 100, height: 50).fill()    // visual bottom half
-        img.unlockFocus()
+        let img = NSImage(size: imgSize, flipped: false) { rect in
+            let halves = rect.divided(atDistance: rect.height * 0.5, from: .maxYEdge)
+            NSColor.systemTeal.setFill()
+            halves.slice.fill()
+            NSColor.systemOrange.setFill()
+            halves.remainder.fill()
+            return true
+        }
 
         // Build ImageBlockBox. Key: canvasWidth = layoutWidth + pageMargin*2.
         // To keep the image at exactly its natural size (100x100), set

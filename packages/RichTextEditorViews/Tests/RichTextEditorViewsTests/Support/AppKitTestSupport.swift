@@ -29,12 +29,11 @@ class AppKitTestCase: XCTestCase {
 
     /// A solid-color NSImage of a given size (replaces UIGraphicsImageRenderer content factories).
     func image(of size: CGSize, fill: NSColor = .systemTeal) -> NSImage {
-        let img = NSImage(size: size)
-        img.lockFocus()
-        fill.setFill()
-        NSRect(origin: .zero, size: size).fill()
-        img.unlockFocus()
-        return img
+        return NSImage(size: size, flipped: false) { rect in
+            fill.setFill()
+            rect.fill()
+            return true
+        }
     }
 
     /// Hosts a view in a borderless offscreen window and makes it first responder.

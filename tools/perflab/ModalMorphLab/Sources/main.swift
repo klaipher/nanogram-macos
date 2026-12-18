@@ -535,8 +535,18 @@ final class Lab {
         let cols = Double(max(openRow.count, closeRow.count))
         let W = cols * cellW
         let H = pad + cellH + pad + cellH + pad
-        let sheet = NSImage(size: NSMakeSize(W, H))
-        sheet.lockFocus()
+        let scale = self.window.backingScaleFactor
+        let width = ceil(W * scale)
+        let height = ceil(H * scale)
+        guard width > 0, height > 0, width * height <= 16_777_216,
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: scale, y: scale)
         NSColor(calibratedWhite: 0.1, alpha: 1).setFill()
         NSBezierPath(rect: NSMakeRect(0, 0, W, H)).fill()
         func drawRow(_ imgs: [CGImage], _ y: Double, _ label: String) {
@@ -548,8 +558,8 @@ final class Lab {
         }
         drawRow(closeRow, pad, "CLOSE (sheet morphs back to control)")
         drawRow(openRow, pad + cellH + pad, "OPEN (sheet morphs from control; control taken)")
-        sheet.unlockFocus()
-        if let tiff = sheet.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+        bitmap.size = NSMakeSize(W, H)
+        if let png = bitmap.representation(using: .png, properties: [:]) {
             try? png.write(to: outputDir.appendingPathComponent("contact-sheet.png"))
         }
     }
