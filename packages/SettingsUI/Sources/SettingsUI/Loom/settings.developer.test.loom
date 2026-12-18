@@ -13,3 +13,8 @@ test "the dark fixture replays the logs action" {
     scenario("dark")
     expectCall("developer.set", args: ["logs", true])
 }
+test "retired developer switches are absent" {
+    expect(element("logs").exists)
+    expect(!element("nativeGraphicContext").exists)
+    expect(!element("animateInputEmoji").exists)
+}

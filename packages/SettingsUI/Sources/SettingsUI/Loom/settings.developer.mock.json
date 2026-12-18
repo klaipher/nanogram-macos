@@ -13,8 +13,6 @@
       "value": {
         "ready": true,
         "logs": false,
-        "animateInputEmoji": false,
-        "nativeGraphicContext": false,
         "compactMemory": true,
         "debugWebApp": false,
         "network": false,
@@ -37,8 +35,6 @@
     "settings": {
       "ready": true,
       "logs": true,
-      "animateInputEmoji": false,
-      "nativeGraphicContext": false,
       "compactMemory": true,
       "debugWebApp": false,
       "network": false,

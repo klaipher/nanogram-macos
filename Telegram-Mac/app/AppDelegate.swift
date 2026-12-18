@@ -331,12 +331,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         return context
     }
     
-    func updateGraphicContext() {
-    }
-    
-    
-
-    
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         LaunchTrace.begin()
         LaunchUsableSignpost.begin()

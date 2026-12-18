@@ -6,7 +6,7 @@ import developer
 import nanogramOptions
 import ui
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "compactMemory": true, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
+state settings = ["ready": false, "logs": false, "compactMemory": true, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 state nano = ["ready": false, "sections": [], "reset": false, "logs": []] from nanogramOptions.debug()
 
 component DevSwitch(title, on, id) {
@@ -80,17 +80,12 @@ SettingsScreen {
         SectionGap()
         Header(text: l10n("Developer.Settings.Interface"))
         Card {
-            DevSwitch(title: l10n("Developer.Settings.NativeGraphicContext"), on: settings.nativeGraphicContext, id: "nativeGraphicContext").onTap { developer.set("nativeGraphicContext", !settings.nativeGraphicContext) }
-            RowSeparator()
             DevSwitch(title: l10n("Developer.Settings.ShowPeerId"), on: settings.showPeerId, id: "showPeerId").onTap { developer.set("showPeerId", !settings.showPeerId) }
             if settings.newsFeed {
                 RowSeparator()
                 DevSwitch(title: l10n("Developer.Settings.NewsSkipReadHistory"), on: settings.newsSkipReadHistory, id: "newsSkipReadHistory").onTap { developer.set("newsSkipReadHistory", !settings.newsSkipReadHistory) }
             }
         }
-        SectionGap()
-        Header(text: l10n("Developer.Settings.Animations"))
-        Card { DevSwitch(title: l10n("Developer.Settings.AnimateInputEmoji"), on: settings.animateInputEmoji, id: "animateInputEmoji").onTap { developer.set("animateInputEmoji", !settings.animateInputEmoji) } }
         SectionGap()
         Header(text: l10n("Developer.Settings.Network"))
         Card {

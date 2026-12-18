@@ -29,7 +29,6 @@ public enum NotificationAuthorizationStatus: Int {
 public extension AppAction where Input == Void, Output == Void {
     static var hiddenChatsOpen: Self { .init("hiddenChats.open") }
     static var hiddenChatsLeave: Self { .init("hiddenChats.leave") }
-    static var developerUpdateGraphicContext: Self { .init("developer.updateGraphicContext") }
 }
 
 public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {

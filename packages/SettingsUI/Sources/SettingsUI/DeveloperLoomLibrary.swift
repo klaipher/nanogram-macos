@@ -76,8 +76,6 @@ enum DeveloperLoomLibrary {
                 update(.record([
                     "ready": .bool(true),
                     "logs": .bool(logging.logToFile),
-                    "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
-                    "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
                     "compactMemory": .bool(store.compactMemory),
                     "debugWebApp": .bool(FastSettings.debugWebApp),
                     "network": .bool(DeveloperNetworkSwitches(settings: networkSettings).networkFrameworkTransport),
@@ -121,15 +119,6 @@ enum DeveloperLoomLibrary {
                 }).start()
                 Logger.shared.logToConsole = false
                 Logger.shared.logToFile = on
-            case "animateInputEmoji":
-                if FastSettings.animateInputEmoji != on {
-                    FastSettings.toggleAnimateInputEmoji()
-                }
-            case "nativeGraphicContext":
-                if FastSettings.useNativeGraphicContext != on {
-                    FastSettings.toggleNativeGraphicContext()
-                    AppActions.perform(.developerUpdateGraphicContext, context)
-                }
             case "compactMemory":
                 store.compactMemory = on
                 UserDefaults.standard.set(on, forKey: "CompactMemoryAllocator")

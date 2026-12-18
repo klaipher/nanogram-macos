@@ -248,9 +248,6 @@ func installAppActions() {
     AppActions.register(.blockedPeersOpenPeerInfo) { context, input in
         PeerInfoController.push(navigation: input.0, context: context as! AccountContext, peerId: input.1)
     }
-    AppActions.register(.developerUpdateGraphicContext) { _, _ in
-        appDelegate?.updateGraphicContext()
-    }
     AppActions.register(.notificationAuthorizationStatus) { context, _ in
         UNUserNotifications.recurrentAuthorizationStatus(context as! AccountContext) |> map { NotificationAuthorizationStatus(rawValue: $0.rawValue) ?? .notDetermined }
     }

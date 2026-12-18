@@ -253,8 +253,6 @@ enum L {
         static var settingsAccessibilityTree: String { Localization.translate(key: "Developer.Settings.AccessibilityTree", hash: 0x90bd87a16781c25c) }
         static var settingsAccounts: String { Localization.translate(key: "Developer.Settings.Accounts", hash: 0xd21bb46c3f05d954) }
         static var settingsAddAccount: String { Localization.translate(key: "Developer.Settings.AddAccount", hash: 0xb943ced4a556caea) }
-        static var settingsAnimateInputEmoji: String { Localization.translate(key: "Developer.Settings.AnimateInputEmoji", hash: 0x10d1ad793739873c) }
-        static var settingsAnimations: String { Localization.translate(key: "Developer.Settings.Animations", hash: 0x4f86b5eaa6f548de) }
         static var settingsClearDatabase: String { Localization.translate(key: "Developer.Settings.ClearDatabase", hash: 0xda1f4d6b9936afc3) }
         static var settingsClearDatabaseAndCache: String { Localization.translate(key: "Developer.Settings.ClearDatabaseAndCache", hash: 0x73312955bfe53858) }
         static var settingsCompactMemory: String { Localization.translate(key: "Developer.Settings.CompactMemory", hash: 0x0fd0c2eaeba380ca) }
@@ -281,7 +279,6 @@ enum L {
         static var settingsLoomResetOverridesConfirm: String { Localization.translate(key: "Developer.Settings.LoomResetOverridesConfirm", hash: 0x7a712547f2f49da7) }
         static var settingsLoomUpdates: String { Localization.translate(key: "Developer.Settings.LoomUpdates", hash: 0xd588776c19d31c26) }
         static var settingsMemoryReport: String { Localization.translate(key: "Developer.Settings.MemoryReport", hash: 0x90a99e53ffe9717a) }
-        static var settingsNativeGraphicContext: String { Localization.translate(key: "Developer.Settings.NativeGraphicContext", hash: 0xc18f3857c71e3b1d) }
         static var settingsNetwork: String { Localization.translate(key: "Developer.Settings.Network", hash: 0x30069fe5f168c336) }
         static var settingsNetworkEngine: String { Localization.translate(key: "Developer.Settings.NetworkEngine", hash: 0x2bdb89aa0a0afc33) }
         static var settingsNewsSkipReadHistory: String { Localization.translate(key: "Developer.Settings.NewsSkipReadHistory", hash: 0xb2c0fc2aeaab9561) }
