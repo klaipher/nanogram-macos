@@ -228,7 +228,7 @@ final class ActualColdStartControllerTests: XCTestCase {
         let controller = ColdStartControllerFixture { XCTFail("retried"); return .ok }
         controller.start(.deviceKeyMissing)
         XCTAssertEqual(controller.genericView.recoveryText, "KeyMissing")
-        XCTAssertNil(controller.genericView.retry)
+        XCTAssertNotNil(controller.genericView.retry)
         XCTAssertFalse(controller.genericView.isLogoutVisible)
         XCTAssertEqual(controller.resets, 0)
         controller.genericView.action("Log Out and Reset…")?()

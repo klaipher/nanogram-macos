@@ -1035,6 +1035,40 @@ final class DatabaseDeviceKeyProviderTests: XCTestCase {
         return environment
     }
 
+    func testOneKeychainReadPerAttemptAndNewReadOnRetry() throws {
+        let keychain = IntegrationDeviceKeychain()
+        let environment = IntegrationDeviceKeys.environment
+        let initial = sharedDatabaseDeviceKey(rootPath: root, create: true, environment: environment, keychain: keychain.keychain)
+        XCTAssertEqual(initial.status, .available)
+        let reads = keychain.searches.count
+        do {
+            let attempt = DatabaseKeyLookupAttempt()
+            defer { attempt.finish() }
+            for create in [false, true, false] {
+                let loaded = sharedDatabaseDeviceKey(rootPath: root, create: create, environment: environment, keychain: keychain.keychain)
+                XCTAssertEqual(loaded.key, initial.key)
+            }
+            XCTAssertEqual(keychain.searches.count, reads + 1)
+        }
+        keychain.copyFailure = errSecInteractionNotAllowed
+        XCTAssertEqual(sharedDatabaseDeviceKey(rootPath: root, create: false, environment: environment, keychain: keychain.keychain).status, .unavailable)
+        XCTAssertEqual(keychain.searches.count, reads + 2)
+    }
+
+    func testCancelledAttemptDoesNotPromptAgainUntilManualRetry() {
+        let keychain = IntegrationDeviceKeychain()
+        keychain.copyFailure = errSecUserCanceled
+        let attempt = DatabaseKeyLookupAttempt()
+        defer { attempt.finish() }
+        for _ in 0 ..< 3 {
+            let status = sharedDatabaseDeviceKey(rootPath: root, create: true, environment: IntegrationDeviceKeys.environment, keychain: keychain.keychain).status
+            XCTAssertEqual(status, .unavailable)
+        }
+        XCTAssertEqual(keychain.searches.count, 1)
+        XCTAssertEqual(attempt.recoveryStatus(.deviceKeyUnavailable), .databaseUnavailable)
+        XCTAssertTrue(keychain.inserts.isEmpty)
+    }
+
     func testSharedSessionKeyCrossesEditionsWithoutSharingWalletScopes() throws {
         let keychain = IntegrationDeviceKeychain()
         let direct = IntegrationDeviceKeys.environment

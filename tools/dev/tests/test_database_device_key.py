@@ -43,6 +43,32 @@ class DatabaseDeviceKeyTests(unittest.TestCase):
         self.assertIn("guard create else", common)
         self.assertIn("session-enrolled", common)
 
+    def test_lookup_scope_ends_before_a_later_retry(self):
+        source = SETUP.read_text()
+        self.assertTrue("final class DatabaseKeyLookupAttempt" in source)
+        for path in (APP, SHARE):
+            self.assertIn("defer { keyAttempt.finish() }", path.read_text())
+        self.assertIn("errSecUserCanceled", source)
+        self.assertIn("errSecAuthFailed", source)
+
+    def test_missing_key_has_manual_retry_and_explicit_recovery(self):
+        root = ROOT / "packages/PasscodeUI/Sources/PasscodeUI"
+        state = (root / "ColdStartLockState.swift").read_text()
+        retry = state.split("var offersRetry: Bool {", 1)[1].split("var offersQuit:", 1)[0]
+        self.assertTrue(".unrecoverable(.deviceKeyMissing)" in retry)
+        lock = (root / "ColdStartLock.swift").read_text()
+        self.assertIn("self.recheckBeforeErase", lock)
+        self.assertIn("data.isDestructive = true", lock)
+        self.assertIn("if state.offersReset", lock)
+        self.assertIn("guard status == .deviceKeyUnavailable", (root / "DeviceKeyRecovery.swift").read_text())
+
+    def test_reset_stops_before_marking_without_exclusive_lock(self):
+        body = APP.read_text().split("let lock = acquireLocalWipeLock(rootPath: rootPath)", 1)[1]
+        guard = body.split("guard writeLocalWipeMarker", 1)[0]
+        self.assertIn("guard lock >= 0", guard)
+        self.assertIn("subscriber.putNext(false)", guard)
+        self.assertIn("return EmptyDisposable", guard)
+
     def test_metadata_does_not_open_plaintext_in_production(self):
         for path in (APP, SHARE):
             source = path.read_text()

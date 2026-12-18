@@ -636,6 +636,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.begin")
             #endif
+            let keyAttempt = DatabaseKeyLookupAttempt()
+            defer { keyAttempt.finish() }
             if !retireUnprotectedAccountExport(rootPath: rootPath) {
                 Logger.shared.logCritical("DatabaseKey", "Cannot retire legacy account export")
             }
@@ -744,7 +746,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 }
             })
             if !coldStart.launchWithoutPasscode() {
-                let status = coldStart.initialStatus()
+                let status = keyAttempt.recoveryStatus(coldStart.initialStatus())
                 let passcode = coldStart.passcodeState()
                 Logger.shared.logCritical("ColdStartLock", "launch needs the lock screen: status \(status.rawValue), passcode \(passcode.rawValue)")
                 subscriber.putNext((coldStart, status, passcode, openedAccountManager))
@@ -779,16 +781,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 activateApp()
 
                 let retryWithoutPasscode: () -> AppEncryptionStatus = {
-                    return coldStart.retry()
+                    let keyAttempt = DatabaseKeyLookupAttempt()
+                    defer { keyAttempt.finish() }
+                    return keyAttempt.recoveryStatus(coldStart.retry())
                 }
 
                 let coldStartLock = ColdStartPasslockController(status: status, passcode: passcode, checkNextValue: { passcode in
-                    return coldStart.check(passcode)
+                    let keyAttempt = DatabaseKeyLookupAttempt()
+                    defer { keyAttempt.finish() }
+                    return keyAttempt.recoveryStatus(coldStart.check(passcode))
                 }, retry: retryWithoutPasscode, passcodeState: {
                     return coldStart.passcodeState()
                 }, logoutImpl: {
                     return Signal<Bool, NoError> { subscriber in
                         let lock = acquireLocalWipeLock(rootPath: rootPath)
+                        guard lock >= 0 else {
+                            Logger.shared.logCritical("LocalWipe", "cold start logout: lock unavailable, logout aborted")
+                            subscriber.putNext(false)
+                            subscriber.putCompletion()
+                            return EmptyDisposable
+                        }
                         guard writeLocalWipeMarker(rootPath: rootPath) else {
                             releaseLocalWipeLock(lock)
                             Logger.shared.logCritical("LocalWipe", "cold start logout: marker could not be written, logout aborted")

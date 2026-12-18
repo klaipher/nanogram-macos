@@ -110,10 +110,12 @@ class ShareViewController: NSViewController {
         let passlock = SEPasslockController(status: status, verificationQueue: preparationQueue, checkNextValue: { _ in
             return status
         }, retry: { [weak self] in
+            let keyAttempt = DatabaseKeyLookupAttempt()
+            defer { keyAttempt.finish() }
             let accountsMetadataPath = containerUrl.path + "/accounts-metadata"
             let probe = probeAccountsMetadata(rootPath: containerUrl.path, basePath: accountsMetadataPath, owner: false)
             if case let .blocked(status) = accountsMetadataAccess(deviceKey: probe.deviceKey, database: probe.database, guardDatabase: probe.guardDatabase, owner: false, deviceKeyVerified: { false }) {
-                return status
+                return keyAttempt.recoveryStatus(status)
             }
             self?.deliverPreparation { controller in
                 if let passlock = controller.passlock {
@@ -142,6 +144,8 @@ class ShareViewController: NSViewController {
     }
 
     private func prepareAccountsMetadataAndLaunch(containerUrl: URL) {
+        let keyAttempt = DatabaseKeyLookupAttempt()
+        defer { keyAttempt.finish() }
         let rootPath = containerUrl.path
         let accountsMetadataPath = containerUrl.path + "/accounts-metadata"
         let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: false)
@@ -158,10 +162,10 @@ class ShareViewController: NSViewController {
             }
             accountsMetadataEncryption = protected
         case .plaintext:
-            self.refuseAccountsMetadata(.deviceKeyUnavailable, containerUrl: containerUrl)
+            self.refuseAccountsMetadata(keyAttempt.recoveryStatus(.deviceKeyUnavailable), containerUrl: containerUrl)
             return
         case let .blocked(status):
-            self.refuseAccountsMetadata(status, containerUrl: containerUrl)
+            self.refuseAccountsMetadata(keyAttempt.recoveryStatus(status), containerUrl: containerUrl)
             return
         }
         guard let accountManager = AccountManager<TelegramAccountManagerTypes>.openReadOnly(basePath: accountsMetadataPath, useCaches: true, removeDatabaseOnError: false, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: true), encryptionParameters: accountsMetadataEncryption) else {

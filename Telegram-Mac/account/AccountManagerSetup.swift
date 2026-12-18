@@ -153,6 +153,55 @@ struct DatabaseDeviceKeychain {
     }
 }
 
+final class DatabaseKeyLookupAttempt {
+    private static let slot = "org.nanogram.database.lookup." + UUID().uuidString
+    static var current: DatabaseKeyLookupAttempt? {
+        return Thread.current.threadDictionary[slot] as? DatabaseKeyLookupAttempt
+    }
+
+    private let previous: DatabaseKeyLookupAttempt?
+    private var profile: String?
+    private var result: DatabaseDeviceKey?
+    private var triedCreation = false
+    private var declined = false
+
+    init() {
+        self.previous = Self.current
+        Thread.current.threadDictionary[Self.slot] = self
+    }
+
+    func finish() {
+        self.result = nil
+        self.profile = nil
+        if let previous {
+            Thread.current.threadDictionary[Self.slot] = previous
+        } else {
+            Thread.current.threadDictionary.removeObject(forKey: Self.slot)
+        }
+    }
+
+    func read(profile: String, create: Bool, lookup: () -> DatabaseDeviceKey) -> DatabaseDeviceKey {
+        if self.profile == profile, let result, result.status != .missing || self.triedCreation || !create {
+            return result
+        }
+        let key = lookup()
+        self.profile = profile
+        self.result = key
+        self.triedCreation = create
+        return key
+    }
+
+    func observe(_ status: OSStatus) {
+        if status == errSecUserCanceled || status == errSecAuthFailed {
+            self.declined = true
+        }
+    }
+
+    func recoveryStatus(_ status: AppEncryptionStatus) -> AppEncryptionStatus {
+        return declined && status == .deviceKeyUnavailable ? .databaseUnavailable : status
+    }
+}
+
 private enum DatabaseDeviceKeyLookup {
     case found(Data)
     case damaged
@@ -176,6 +225,7 @@ private func lookupDatabaseDeviceKey(_ query: [String: Any], keychain: DatabaseD
     search[kSecReturnData as String] = true
     search[kSecMatchLimit as String] = kSecMatchLimitOne
     let (status, data) = keychain.copy(search)
+    DatabaseKeyLookupAttempt.current?.observe(status)
     logDatabaseDeviceKeyStatus(status, operation: "read", query: search)
     switch status {
     case errSecSuccess:
@@ -243,6 +293,7 @@ func readDatabaseDeviceKey(service: String, account: String, accessGroup: String
     }
     insert[kSecValueData as String] = key
     let added = keychain.add(insert)
+    DatabaseKeyLookupAttempt.current?.observe(added)
     logDatabaseDeviceKeyStatus(added, operation: "add", query: insert)
     guard added == errSecSuccess || added == errSecDuplicateItem else {
         return DatabaseDeviceKey.unavailable()
@@ -321,6 +372,16 @@ func sharedDatabaseDeviceKey(rootPath: String, create: Bool, environment: Passco
     guard let group = try? environment.sharedAccessGroup() else {
         return .unavailable()
     }
+    if let attempt = DatabaseKeyLookupAttempt.current {
+        return attempt.read(profile: group + "/" + rootPath, create: create) {
+            lookupSharedDatabaseDeviceKey(rootPath: rootPath, create: create, group: group, environment: environment, keychain: keychain)
+        }
+    }
+    return lookupSharedDatabaseDeviceKey(rootPath: rootPath, create: create, group: group, environment: environment, keychain: keychain)
+}
+
+@available(macOS 10.15, *)
+private func lookupSharedDatabaseDeviceKey(rootPath: String, create: Bool, group: String, environment: PasscodeEnvironment, keychain: DatabaseDeviceKeychain) -> DatabaseDeviceKey {
     let service = sharedDeviceService(group)
     let account = databaseDeviceKeyAccount(rootPath: rootPath)
     var shared = keychain

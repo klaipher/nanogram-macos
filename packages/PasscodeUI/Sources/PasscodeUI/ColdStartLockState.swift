@@ -32,7 +32,7 @@ enum ColdStartLockState: Equatable {
 
     var offersRetry: Bool {
         switch self {
-        case .unavailable, .unrecoverable(.damaged):
+        case .unavailable, .unrecoverable(.damaged), .unrecoverable(.deviceKeyMissing):
             return true
         default:
             return false

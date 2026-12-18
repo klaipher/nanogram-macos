@@ -39,7 +39,7 @@ final class ColdStartLockStateTests: XCTestCase {
             XCTAssertTrue(state.offersReset)
             XCTAssertFalse(state.showsLogOutLink)
         }
-        XCTAssertFalse(ColdStartLockState(status: .deviceKeyMissing, passcode: .notSet).offersRetry)
+        XCTAssertTrue(ColdStartLockState(status: .deviceKeyMissing, passcode: .notSet).offersRetry)
         XCTAssertTrue(ColdStartLockState(status: .damaged, passcode: .notSet).offersRetry)
         XCTAssertFalse(ColdStartLockState.opening.offersReset)
         XCTAssertFalse(ColdStartLockState.opening.showsPasscodeEntry)
