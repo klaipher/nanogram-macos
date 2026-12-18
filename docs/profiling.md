@@ -26,6 +26,53 @@ documentation (links at the end). Commands were read from `xctrace help`, not re
    `$(getconf DARWIN_USER_TEMP_DIR)`. Record to `~/traces/` and delete what you do not keep; `tg cache-cleanup`
    removes stale `.ktrace` files on the Mac repo. Check `df -h /` first: no recording below 15 GB free.
 
+## UIClock та UIHitch
+
+У звичайній оптимізованій збірці залиште вимкненим режим збирання стеків Frame hitches.
+Його власний такт на максимальній частоті впливає на ProMotion. Для порівняння візьміть
+однакові набори повідомлень, дисплей, яскравість, стан кешу й живлення. Повторіть серію
+A/A для оцінки шуму, потім щонайменше п’ять пар A/B із чергуванням порядку. Вимірюйте
+енергію на фізичному пристрої окремо від запису екрана.
+
+- `UIClock shared` у журналі застосунку з увімкненим Log to File підсумовує виклики
+  спільного драйвера анімацій. Перше зведення потребує п'яти секунд активних інтервалів,
+  наступне можливе через хвилину. На Mac облік окремий для кожного дисплея. Немає
+  власного таймера, обходу дерева view, зняття стеків або запису рядка кожного кадру.
+  Драйвер може мовчати під час суто системної прокрутки або анімації Core Animation.
+- `gapMsPerS` — сума перевищень попереднього запланованого інтервалу для проміжків
+  понад 1,5 його тривалості, у мілісекундах на активну секунду. Пауза драйвера перериває
+  відлік. Проміжки від однієї секунди пропускаються. Для довгих зависань дивіться Hang
+  Diagnostics. Зміна частоти або перепланування системою теж може впливати на показник.
+- `maxGapMs` показує найбільший проміжок. `batches5ms` і `maxBatchMs` показують кількість
+  викликів драйвера тривалістю від 5 мс і найбільшу тривалість обробки. `peakClients` —
+  найбільша кількість оброблених підписок за такт. Показники енергозбереження і частоти
+  відповідають моменту зведення. Великі значення дають підставу перевірити Time Profiler,
+  а за коротких обробників і видимих затримок — Animation Hitches і композицію GPU.
+  Зведення не доводить причинного зв'язку між двома піками.
+- `UIHitch MetricKit` у системній консолі з'являється лише після збереження нового звіту
+  з потрібною метрикою. На версії 27 з [повної добової вибірки](https://developer.apple.com/documentation/metrickit/metricreport/intervalentries)
+  беремо загальний час затримок і тривалість відстежених анімацій. `msPerS` дорівнює
+  `hitchMs / trackedS`. Для версії 26 `MX ratio` зберігає числове значення старого API
+  в його вихідній шкалі. Повний системний звіт лишається у наявному сховищі MetricKit.
+- Нові рядки містять лише числові агрегати з фіксованими назвами. Не публікуйте повний
+  журнал, інші записи застосунку можуть містити персональні дані. Для одного запуску чи
+  непересічної серії звітів з одного пристрою можна локально прочитати текстовий журнал
+  через `python3 -B tools/dev/ui_timing.py < run.log` у репозиторії iOS. Вивід відокремлює
+  часові інтервали драйвера, системні анімації та сирі MX-значення. Дублікати не видаляються.
+
+Для перевірки відтворіть швидке гортання та перехоплення жесту, зміну теми, зменшення
+прозорості й руху, уведення тексту, початок і завершення запису, перекриття вікна та зміну
+дисплея. На iOS перевірте статичні капсули без бульбашок і інтервали `staticGlassSyncLoad`
+та `staticGlassImageMiss` у категорії Performance. На Mac порівняйте 1×/2× та 60/120 Гц.
+Зіставте відеокадри й перевірте, що після відновлення немає старих кольорів і стрибків.
+
+Підстави для вибору API наведено в [рекомендаціях Apple щодо відгуку](https://developer.apple.com/documentation/xcode/improving-app-responsiveness),
+[матеріалів](https://developer.apple.com/design/human-interface-guidelines/materials),
+[ProMotion](https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays),
+[пасивних оновлень](https://developer.apple.com/documentation/uikit/uiupdatelink/requirescontinuousupdates),
+[графічних контекстів](https://developer.apple.com/documentation/uikit/uigraphicsrenderer)
+і [метрик анімації](https://developer.apple.com/documentation/metrickit/hitchtimemetric).
+
 ## Recording rules
 
 Learned from the 2026-11-05 iPhone and Mac sessions; each one cost a recording.

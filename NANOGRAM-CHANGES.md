@@ -611,3 +611,10 @@ Upstream Telegram-Mac has no shared display link. Ours is one link per display (
   state and controller tests and passcode integration. On signed builds cancel a first access request,
   verify no automatic prompt follows, allow access with Retry, and verify a restored key opens the
   profile before any reset is offered. Confirm a missing item alone never schedules a wipe.
+
+### Кадри Loom та голосові ефекти
+
+- `LoomNative/Motion` і `PerfLab` (b9663979) враховують попередній запланований інтервал і переривання показу. UIClock підсумовує роботу спільного драйвера окремо за дисплеями. Реєстрацію `glass.reuseChatChrome` вилучено, бо чинні екрани не викликають пул.
+- `ChatScreenEdge` (2bd1ad2f) повторно використовує кольори країв чату незалежно від положення. `LiquidGlassShapesLayer`, `ChatRecordingBlobView` і `CallStatusBarWavesView` (22e5e2d0) зупиняють зайву роботу за перекриття або нульової площі. Масштаб береться з вікна. Для карти хвиль збережено горизонтальний масштаб 1×.
+- `MetricReportCollector` (2a867503) публікує в системну консоль лише числовий підсумок нового звіту. На macOS 26 потрібний MX, бо MetricManager доступний з 27.
+- Зміни специфічні для Nanogram. Після синхронізації перевірити DisplayLinkPlanTests, ChatRecordingBlobSubmoduleCompatibilityTests, ChatScreenLoomTests і MetricReportStoreTests та відтворити сценарії з [профілювання](docs/profiling.md).

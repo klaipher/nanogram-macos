@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- LoomNative рахує затримки за попереднім очікуваним інтервалом і виводить числове зведення окремо за дисплеями. PerfLab виключає паузи. Прибрано реєстрацію невикористовуваного перемикача повторного використання скла (b9663979).
+- Панелі Loom повторно використовують градієнт країв чату за однакового кольору й прозорості (2bd1ad2f).
+- Голосові ефекти Metal враховують масштаб і видимість вікна. Декоративна анімація запитує 60 кадрів/с, приховані поверхні зупиняються (22e5e2d0).
+- Нові звіти MetricKit дають числове зведення затримок анімації UIHitch (2a867503).
+
 - Shared core (5eff9dd6). Advance submodules/telegram-ios from fba499801 to 31b8ed4ea on iOS main
   for protected storage, authenticated session rows, secure archive decoding and the incomplete-profile guard.
 - Passcode integration fixtures (1529b532). Follow the split launch-data read and passcode completion callbacks.
