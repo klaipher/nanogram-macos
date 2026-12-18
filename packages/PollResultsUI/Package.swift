@@ -11,7 +11,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("ShortPeerRow", "../ShortPeerRow"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
-    ("TelegramMediaResources", "../TelegramMediaResources"),
     ("MediaSenderTypes", "../MediaSenderTypes"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
@@ -41,7 +40,6 @@ let package = Package(
             name: "PollResultsUITests",
             dependencies: [
                 "PollResultsUI",
-                .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "rnoise", package: "rnoise"),
