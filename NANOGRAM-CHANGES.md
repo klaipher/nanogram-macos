@@ -628,3 +628,7 @@ Upstream Telegram-Mac has no shared display link. Ours is one link per display (
 
 - Зміни середовища AppKit оновлюють голосові ефекти без повторного відкриття екрана (90408655). Diamond отримує масштаб і запас яскравості від вікна шару (0e03599a). Під час імпорту upstream звірити джерела даних у DiamondEngineSubmoduleSourceTests та підписки в ChatRecordingBlobSubmoduleCompatibilityTests.
 - Мітки тексту, тести та ModalMorphLab перейшли на явні бітмапи або NSImage з обробником малювання (96d3acf8, cfb383e3). Перевірити прозорість міток і кольори тестових знімків на 1× та 2×. Зміни придатні для upstream, спільне ядро береться з iOS main 8a0c22f334 (d8c4956f).
+
+### Відповідність HDR у Diamond до під’єднання вікна
+
+- DiamondEngineSubmoduleSourceTests (142c71dc) враховує безпечне значення SDR до появи дисплея у вихідному коді iOS 1c84e58112 (8c91982a). На macOS зберігається визначення HDR за вікном шару. Адаптація специфічна для Nanogram. Після оновлення ядра зіставити тіло update(context:) і перевірити перехід між SDR та HDR на двох дисплеях.
