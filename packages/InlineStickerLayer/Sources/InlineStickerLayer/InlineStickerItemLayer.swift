@@ -605,9 +605,6 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public var ignorePreview: Bool = false
 
     public func reset() -> Void {
-        if let contextToken = contextToken {
-            MultiTargetContextCache.remove(contextToken.0, for: contextToken.1)
-        }
         self.contents = nil
         self.contextToken = nil
         self.releasedAfterFinish = false
@@ -651,13 +648,16 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     public var noDelayBeforeplay = false
 
+    private var playbackSlot = InlineStickerPlaybackSlot<MultiTargetContextCache.Key>()
     private var contextToken: (Int, MultiTargetContextCache.Key)? {
-        didSet {
+        get { playbackSlot.current }
+        set {
             #if DEBUG
-            if InlineStickerStats.enabled, (oldValue == nil) != (contextToken == nil) {
-                InlineStickerStats.playing += contextToken == nil ? -1 : 1
+            if InlineStickerStats.enabled, (playbackSlot.current == nil) != (newValue == nil) {
+                InlineStickerStats.playing += newValue == nil ? -1 : 1
             }
             #endif
+            playbackSlot.replace(with: newValue, remove: MultiTargetContextCache.remove)
         }
     }
     private var releasedAfterFinish: Bool = false
@@ -701,9 +701,10 @@ public final class InlineStickerItemLayer : SimpleLayer {
                         layer?.animateContents()
                         layer?.isPreviousPreview = false
                     }
-                    if self?.superview?.window == nil {
-                        DispatchQueue.main.async {
-                            self?.set(nil, force: true)
+                    if self?.superview?.window == nil, let registration = self?.contextToken {
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.playbackSlot.shouldDetach(registration, hasWindow: self.superview?.window != nil) else { return }
+                            self.stopPlayback()
                         }
                     }
                 }, release: {
@@ -714,13 +715,14 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 self?.updateDisplay()
             }))
         } else {
-            if let contextToken = contextToken {
-                MultiTargetContextCache.remove(contextToken.0, for: contextToken.1)
-            }
-            self.contextToken = nil
-            self.updateState(.stoped)
-            self.delayDisposable.set(nil)
+            self.stopPlayback()
         }
+    }
+
+    private func stopPlayback() {
+        self.contextToken = nil
+        self.delayDisposable.set(nil)
+        self.updateState(.stoped)
     }
 
     private func updateState(_ state: LottiePlayerState) {
@@ -734,8 +736,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         } else if state == .finished, case .playCount = self.playPolicy {
             stopped = true
         }
-        if state == .finished, self.playPolicy != .loop, let contextToken = self.contextToken {
-            MultiTargetContextCache.remove(contextToken.0, for: contextToken.1)
+        if state == .finished, self.playPolicy != .loop, self.contextToken != nil {
             self.contextToken = nil
             self.releasedAfterFinish = true
         }
