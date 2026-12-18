@@ -10,6 +10,14 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Collage eligibility and protected wallpaper detection
+- What: group audio files together, allow silent videos and GIFs in albums and exclude WebP without
+  inspecting tracks. Validate the duration before converting to seconds. Use MediaBox for wallpaper bytes.
+- Why: prevent UI thread work and invalid duration conversions. Preserve the type of encrypted PNG images.
+- Where: PreviewSenderUI, ChatHistoryModel, SettingsUI (1a384501).
+- Upstream: partly. The encrypted MediaBox and retired collage bridge are specific to the fork.
+- Sync: run PreviewSenderLoomScreensTests, AudioFileDurationTests and SettingsAgentWallpaperMimeTests.
+
 ### Attachment order and preparation lifetime
 - What: commit completed selections in order, dispose superseded work, and bound the wait for a
   missing thumbnail independently of the video's metadata.

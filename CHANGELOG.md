@@ -4,6 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Collage and wallpaper checks (1a384501). Use the same media types for collage eligibility without
+  opening files on the main thread. Guard invalid and out-of-range audio durations. Read four
+  bytes through MediaBox when detecting a PNG wallpaper so encrypted files keep the correct MIME type.
+
 - Attachment preparation (90c66f1d). Enqueue messages in selection order. Limit preview preparation
   to four lanes and cancel work on selection changes or dismissal. Remove semaphore and dispatch
   group waits. Allow two seconds for optional covers and thumbnails, preserving ready metadata on
