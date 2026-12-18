@@ -141,7 +141,17 @@ final class VideoFirstFrameGeneratorTests: XCTestCase {
         XCTAssertEqual(completions, 0)
     }
 
-    func testDisabledByDefault() {
-        XCTAssertFalse(VideoFirstFrameGenerator.isEnabled)
+    func testMissingLocalFileDeliversNilAndCompletes() {
+        let empty = expectation(description: "missing frame")
+        let done = expectation(description: "finished")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let disposable = VideoFirstFrameGenerator.signal(path: url.path, maxSize: CGSize(width: 800, height: 800), mimeType: "video/mp4").start(next: { image in
+            XCTAssertNil(image)
+            empty.fulfill()
+        }, completed: {
+            done.fulfill()
+        })
+        defer { disposable.dispose() }
+        wait(for: [empty, done], timeout: 10, enforceOrder: true)
     }
 }

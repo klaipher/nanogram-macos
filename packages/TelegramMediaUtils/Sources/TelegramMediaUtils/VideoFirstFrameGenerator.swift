@@ -16,12 +16,6 @@ private final class UncheckedSendableBox<Value>: @unchecked Sendable {
 }
 
 public enum VideoFirstFrameGenerator {
-    public static let debugOptionId = "media.asyncVideoFirstFrame"
-
-    public static var isEnabled: Bool {
-        return UserDefaults.standard.bool(forKey: "nanogram.debug." + debugOptionId)
-    }
-
     @available(macOS 14.0, *)
     static func makeAsset(path: String, mimeType: String) -> AVURLAsset {
         if MediaBoxContent.isProtected(path: path) {
@@ -48,6 +42,7 @@ public enum VideoFirstFrameGenerator {
         return Signal { subscriber in
             let box = UncheckedSendableBox(subscriber)
             let task = Task {
+                guard !Task.isCancelled else { return }
                 let image = await firstFrame(path: path, maxSize: maxSize, mimeType: mimeType)
                 if !Task.isCancelled {
                     box.value.putNext(image)

@@ -1951,7 +1951,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         nanogramDebugObservations.append(settings.observe("display.maxFrameRate") { _ in
             applyFrameRateCap()
         })
-        settings.register(.toggle(id: VideoFirstFrameGenerator.debugOptionId, section: "Media", title: "Async video thumbnails", detail: "Experiment: first-frame video thumbnails use the asynchronous AVFoundation generator and no temporary symlink, so cache threads are not blocked. Default: off. Applies to thumbnails made after the change.", defaultValue: false))
         #if NANOGRAM && !NANOGRAM_MAS
         settings.register(.toggle(id: loomRemoteContentOptionId, section: "Add-ons", title: "Add-ons written by the assistant", detail: "Lets the app install add-ons that the assistant writes in a chat, as Telegram's app does. Over-the-air Loom screen updates also follow this switch, but they stay inactive until a build carries Telegram's update stamps (TGLoomFlavour, TGLoomABI). Applies after a restart. Default: off.", defaultValue: false).userFacing("Allows installing add-ons that the assistant writes in a chat. Applies after a restart. Off: nothing is installed this way."))
         #endif

@@ -147,3 +147,9 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 - Packages enforce runtime exclusivity (the app has it off), so `inout` access conflicts can trap after a move
 - `BETA`/`STABLE`/`ALPHA`/`APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` sets them
 - App extensions such as `Peer.isForum` and `Peer.displayLetters` shadow TelegramCore members; in a package, call them through hooks
+
+## Apple API compatibility
+
+- Always use the newest applicable stable public Apple API as the primary implementation for new and modernized code. Check the current SDK and platform availability.
+- Keep an older implementation only as a fallback for supported systems or hardware where the newer API is unavailable or cannot perform the required operation. Guard the boundary with `#available` and capability checks as appropriate. Remove the fallback once the deployment floor covers it.
+- Preserve the project's minimum OS unless the owner explicitly changes it. Test both branches for equivalent output, cancellation, and resource lifetime. Measure performance separately and report any unverified conditions or regressions.

@@ -257,18 +257,18 @@ private func videoFirstFrameData(account: Account, resource: MediaResource, chun
 
 
 
-private func writeFirstFrameJPEG(_ image: CGImage) -> String? {
-    var randomId: Int64 = 0
-    arc4random_buf(&randomId, 8)
-    let path = NSTemporaryDirectory() + "\(randomId)"
-    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.jpeg" as CFString, 1, nil) else {
+private func writeFirstFrameJPEG(_ image: CGImage, quality: Float = 0.6) -> String? {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else {
+        try? FileManager.default.removeItem(at: url)
         return nil
     }
-    CGImageDestinationSetProperties(destination, [:] as CFDictionary)
-    let options = NSMutableDictionary()
-    options.setObject(Float(0.6) as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-    CGImageDestinationAddImage(destination, image, options as CFDictionary)
-    return CGImageDestinationFinalize(destination) ? path : nil
+    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else {
+        try? FileManager.default.removeItem(at: url)
+        return nil
+    }
+    return url.path
 }
 
 private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
@@ -302,7 +302,7 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
     if requiresIsolatedVideoThumbnail(resource) {
         return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
     }
-    if #available(macOS 14.0, *), VideoFirstFrameGenerator.isEnabled {
+    if #available(macOS 14.0, *) {
         return VideoFirstFrameGenerator.signal(path: resourceData.storagePath, maxSize: CGSize(width: 800.0, height: 800.0), mimeType: "video/mp4")
         |> castError(FetchVideoFirstFrameError.self)
         |> deliverOn(cacheThreadPool)
@@ -321,30 +321,14 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
             imageGenerator.appliesPreferredTrackTransform = true
             
             let fullSizeImage = try imageGenerator.copyCGImage(at: .zero, actualTime: nil)
-            
-            
-            var randomId: Int64 = 0
-            arc4random_buf(&randomId, 8)
-            let path = NSTemporaryDirectory() + "\(randomId)"
-            let url = URL(fileURLWithPath: path)
-            
-            if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypeJPEG, 1, nil) {
-                CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
-                
-                let colorQuality: Float = 0.6
-                
-                let options = NSMutableDictionary()
-                options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                
-                CGImageDestinationAddImage(colorDestination, fullSizeImage, options as CFDictionary)
-                if CGImageDestinationFinalize(colorDestination) {
-                    subscriber.putNext(.temporaryPath(path))
-                    subscriber.putCompletion()
-                }
+            guard let path = writeFirstFrameJPEG(fullSizeImage) else {
+                subscriber.putError(.generic)
+                return EmptyDisposable
             }
+            subscriber.putNext(.temporaryPath(path))
+            subscriber.putCompletion()
         } catch {
             subscriber.putError(.generic)
-            subscriber.putCompletion()
         }
         return EmptyDisposable
     } |> runOn(cacheThreadPool)
@@ -571,86 +555,30 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
     }
 }
 
-private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    if requiresIsolatedVideoThumbnail(resource) {
-        return account.postbox.mediaBox.resourceRangesStatus(resource) |> mapToSignal { _ in
-            account.postbox.mediaBox.resourceData(resource) |> take(1)
-        } |> mapToSignal { resourceData in
-            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
-                |> `catch` { _ in .complete() }
-        }
-    }
-    return account.postbox.mediaBox.resourceRangesStatus(resource) |> mapToSignal { _ in
-        return account.postbox.mediaBox.resourceData(resource) |> take(1)
-    } |> runOn(cacheThreadPool) |> mapToSignal { resourceData in
-        let asset = mediaBoxAsset(path: resourceData.storagePath, pathExtension: "mp4")
-        let imageGenerator = AVAssetImageGenerator(asset: asset)
-        imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
-        imageGenerator.appliesPreferredTrackTransform = true
-        let fullSizeImage = try? imageGenerator.copyCGImage(at: .zero, actualTime: nil)
-        
-        var randomId: Int64 = 0
-        arc4random_buf(&randomId, 8)
-        let path = NSTemporaryDirectory() + "\(randomId)"
-        let url = URL(fileURLWithPath: path)
-        
-        if let fullSizeImage = fullSizeImage, let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypeJPEG, 1, nil) {
-            CGImageDestinationSetProperties(colorDestination, nil)
-            
-            let colorQuality: Float = 0.6
-            
-            let options = NSMutableDictionary()
-            options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-            
-            CGImageDestinationAddImage(colorDestination, fullSizeImage, options as CFDictionary)
-            if CGImageDestinationFinalize(colorDestination) {
-                return .single(.temporaryPath(path))
-            }
-        }
-        return .never()
-    }
-}
-
-
 private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedScaledVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedVideoFirstFrameRepresentation(), complete: true) |> mapToSignal { firstFrame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-        return Signal({ subscriber in
-            if let data = firstFrame.read() {
-                if let image = NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                    var randomId: Int64 = 0
-                    arc4random_buf(&randomId, 8)
-                    let path = NSTemporaryDirectory() + "\(randomId)"
-                    let url = URL(fileURLWithPath: path)
-                    
-                    let size = representation.size
-                    
-                    let colorImage = generateImage(size, contextGenerator: { size, context in
-                        context.setBlendMode(.copy)
-                        context.draw(image, in: CGRect(origin: CGPoint(), size: size))
-                    })!
-                    
-                    if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypeJPEG, 1, nil) {
-                        CGImageDestinationSetProperties(colorDestination, nil)
-                        
-                        let colorQuality: Float = 0.5
-                        
-                        let options = NSMutableDictionary()
-                        options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                        
-                        CGImageDestinationAddImage(colorDestination, colorImage, options as CFDictionary)
-                        if CGImageDestinationFinalize(colorDestination) {
-                            subscriber.putNext(.temporaryPath(path))
-                            subscriber.putCompletion()
-                        }
-                    }
-                }
-            }
-            return EmptyDisposable
-        }) |> runOn(cacheThreadPool)
+    return account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedVideoFirstFrameRepresentation(), complete: true)
+    |> mapToSignal { firstFrame in
+        scaledVideoFirstFrame(size: representation.size, read: { firstFrame.read() })
     }
 }
 
-
+func scaledVideoFirstFrame(size: CGSize, read: @escaping () -> Data?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
+    return Signal { subscriber in
+        defer { subscriber.putCompletion() }
+        guard size.width >= 1, size.height >= 1, size.width <= 4096, size.height <= 4096,
+              let data = read(), let image = NSImage(isolatedData: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return EmptyDisposable
+        }
+        let scaled = generateImage(size, contextGenerator: { size, context in
+            context.setBlendMode(.copy)
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+        })
+        if let scaled, let path = writeFirstFrameJPEG(scaled, quality: 0.5) {
+            subscriber.putNext(.temporaryPath(path))
+        }
+        return EmptyDisposable
+    } |> runOn(cacheThreadPool)
+}
 
 private func fetchCachedBlurredWallpaperRepresentation(account: Account, resource: MediaResource, resourceData: MediaResourceData, representation: CachedBlurredWallpaperRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal({ subscriber in
