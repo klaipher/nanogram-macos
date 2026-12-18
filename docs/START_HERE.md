@@ -438,7 +438,6 @@ It cherry-picks your commits onto origin/loom in the machine's push worktree, de
 
 ## 12. Do and don't
 
-- **Don't improve legacy UI.** No perf work, refactors, accessibility passes or polish in TGUIKit, legacy controllers or row items. Allowed: deleting code, the smallest hook a Loom host needs, minimal crash or security fixes.
 - **No logic in hosts.** Validation, formatting, navigation and confirmations go in the `.loom` or the library (`lint-hosts.py`).
 - **No comments in code** except task markers (`//TODOLANG`, `//TODOLOOM(<id>)`). Flow tests open with the list of behaviours they assert; that is the one exception.
 - **Never run the Debug app on the owner's profile.** Always set `TG_ISOLATED_PROFILE=<name>`.
