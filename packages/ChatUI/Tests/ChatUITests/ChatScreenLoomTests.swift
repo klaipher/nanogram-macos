@@ -206,6 +206,27 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertEqual(next, try XCTUnwrap(layout.frames(updated)))
     }
 
+    func testEdgeReusesOnlyMatchingResolvedGradient() {
+        func make(_ color: NSColor, _ alpha: CGFloat, _ width: CGFloat, _ previous: ChatScreenEdge?) -> ChatScreenEdge {
+            ChatScreenEdge.make(id: "bottom", color: color, alpha: alpha, edge: .top, edgeSize: 60, rect: NSRect(x: 0, y: 0, width: width, height: 120), blur: nil, horizontalFade: 60 / width, reusing: previous)
+        }
+        let initial = make(white, 0.6, 700, nil)
+        let resized = make(white, 0.6, 900, initial)
+        XCTAssertTrue(resized.gradient === initial.gradient)
+        XCTAssertNotEqual(resized.horizontal?.stops, initial.horizontal?.stops)
+        XCTAssertEqual(resized, make(white, 0.6, 900, nil))
+        let recolored = make(red, 0.6, 900, resized)
+        XCTAssertFalse(recolored.gradient === resized.gradient)
+        XCTAssertEqual(recolored, make(red, 0.6, 900, nil))
+        let alpha = make(red, 0.6001, 900, recolored)
+        XCTAssertFalse(alpha.gradient === recolored.gradient)
+        XCTAssertEqual(alpha, make(red, 0.6001, 900, nil))
+        for i in 0...32 {
+            let t = CGFloat(i) / 32
+            XCTAssertEqual(recolored.colors[i], red.withAlphaComponent(0.6 * (1 - ChatScreenEdge.smootherstep(t))).loomSRGBHex)
+        }
+    }
+
     func testEdgeGradientMatchesEdgeEffectView() {
         let rect = NSRect(x: -10, y: -100, width: 820, height: 230)
         let blur = EdgeEffectView.Blur(rect: NSRect(x: -10, y: -100, width: 820, height: 216), edgeSize: 80)

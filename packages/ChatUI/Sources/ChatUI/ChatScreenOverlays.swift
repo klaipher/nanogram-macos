@@ -59,8 +59,28 @@ struct ChatScreenEdge: Equatable {
     var frame: NSRect
     var solid: String
     var fadeHeight: CGFloat
-    var colors: [String]
-    var stops: [Double]
+    final class Gradient {
+        let alpha: CGFloat
+        let colors: [String]
+        init(color: NSColor, alpha: CGFloat) {
+            self.alpha = alpha
+            self.colors = ChatScreenEdge.positions.map { t in
+                color.withAlphaComponent(alpha * (1 - ChatScreenEdge.smootherstep(CGFloat(t)))).loomSRGBHex
+            }
+        }
+    }
+
+    private static let positions = (0...32).map { Double($0) / 32 }
+    private static let horizontalPositions = (0...12).map { CGFloat($0) / 12 }
+    private static let horizontalColors: [String] = {
+        let leading = horizontalPositions.map { NSColor.white.withAlphaComponent(smootherstep($0)).loomSRGBHex }
+        let trailing = horizontalPositions.map { NSColor.white.withAlphaComponent(1 - smootherstep($0)).loomSRGBHex }
+        return leading + [NSColor.white.loomSRGBHex] + trailing
+    }()
+
+    let gradient: Gradient
+    var colors: [String] { gradient.colors }
+    var stops: [Double] { Self.positions }
     var fadesDown: Bool
     var blur: NSRect?
     var blurEdgeSize: CGFloat
@@ -75,40 +95,32 @@ struct ChatScreenEdge: Equatable {
         t * t * t * (t * (t * 6 - 15) + 10)
     }
 
-    static func make(id: String, color: NSColor, alpha: CGFloat, edge: EdgeEffectView.Edge, edgeSize: CGFloat, rect: NSRect, blur: EdgeEffectView.Blur?, horizontalFade: CGFloat) -> ChatScreenEdge {
+    static func make(id: String, color: NSColor, alpha: CGFloat, edge: EdgeEffectView.Edge, edgeSize: CGFloat, rect: NSRect, blur: EdgeEffectView.Blur?, horizontalFade: CGFloat, reusing previous: ChatScreenEdge? = nil) -> ChatScreenEdge {
         let height = rect.height
         let solidFraction = max(0, min(1, 1.0 - edgeSize / max(1, height)))
         let fadeHeight = (1.0 - solidFraction) * max(0, height)
-        let steps = 32
         let solid = color.withAlphaComponent(alpha).loomSRGBHex
-        var colors: [String] = []
-        var stops: [Double] = []
-        for i in 0...steps {
-            let t = CGFloat(i) / CGFloat(steps)
-            colors.append(color.withAlphaComponent(alpha * (1.0 - smootherstep(t))).loomSRGBHex)
-            stops.append(Double(t))
+        let gradient: Gradient
+        if let previous, previous.solid == solid, previous.gradient.alpha == alpha {
+            gradient = previous.gradient
+        } else {
+            gradient = Gradient(color: color, alpha: alpha)
         }
         var horizontal: (colors: [String], stops: [Double])?
         let clamped = max(0, min(0.5, horizontalFade))
         if clamped > 0 {
-            var hColors: [String] = []
             var hStops: [Double] = []
-            let fadeSteps = 12
-            for i in 0...fadeSteps {
-                let t = CGFloat(i) / CGFloat(fadeSteps)
-                hColors.append(NSColor.white.withAlphaComponent(smootherstep(t)).loomSRGBHex)
+            hStops.reserveCapacity(horizontalColors.count)
+            for t in horizontalPositions {
                 hStops.append(Double(clamped * t))
             }
-            hColors.append(NSColor.white.loomSRGBHex)
             hStops.append(Double(1 - clamped))
-            for i in 0...fadeSteps {
-                let t = CGFloat(i) / CGFloat(fadeSteps)
-                hColors.append(NSColor.white.withAlphaComponent(1 - smootherstep(t)).loomSRGBHex)
+            for t in horizontalPositions {
                 hStops.append(Double(1 - clamped + clamped * t))
             }
-            horizontal = (hColors, hStops)
+            horizontal = (horizontalColors, hStops)
         }
-        return ChatScreenEdge(id: id, frame: rect, solid: solid, fadeHeight: fadeHeight, colors: colors, stops: stops, fadesDown: edge == .bottom, blur: blur.map { $0.rect.offsetBy(dx: -rect.minX, dy: -rect.minY) }, blurEdgeSize: blur?.edgeSize ?? 0, blurRadius: blur?.radius ?? 0, horizontal: horizontal)
+        return ChatScreenEdge(id: id, frame: rect, solid: solid, fadeHeight: fadeHeight, gradient: gradient, fadesDown: edge == .bottom, blur: blur.map { $0.rect.offsetBy(dx: -rect.minX, dy: -rect.minY) }, blurEdgeSize: blur?.edgeSize ?? 0, blurRadius: blur?.radius ?? 0, horizontal: horizontal)
     }
 
     func value(motion: ChatInputRootGlassLoomHost.Motion) -> Value {

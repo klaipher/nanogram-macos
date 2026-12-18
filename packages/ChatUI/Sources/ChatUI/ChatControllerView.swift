@@ -1763,7 +1763,7 @@ public class ChatControllerView : View, ChatInputDelegate {
         let listTopInset = navigationOverflow + bubbleBarHeight + headerHeight
         let bubbleBlur = EdgeEffectView.Blur(rect: screen?.edgeTopBlur ?? NSMakeRect(shadowX, bubbleShadowRect.minY, shadowWidth, listTopInset + 10 - bubbleShadowRect.minY), edgeSize: 80)
         if screenHost != nil {
-            screenEdges = [.make(id: "top", color: edgeBg, alpha: 0.6, edge: .bottom, edgeSize: min(60, bubbleShadowRect.height), rect: bubbleShadowRect, blur: ChatControllerView.edgeBlur.contains(.top) && System.blurEnabled ? bubbleBlur : nil, horizontalFade: 0)]
+            screenEdges = [.make(id: "top", color: edgeBg, alpha: 0.6, edge: .bottom, edgeSize: min(60, bubbleShadowRect.height), rect: bubbleShadowRect, blur: ChatControllerView.edgeBlur.contains(.top) && System.blurEnabled ? bubbleBlur : nil, horizontalFade: 0, reusing: screenEdges.first)]
         } else {
             transition.updateFrame(view: bubbleShadowView, frame: bubbleShadowRect)
             bubbleShadowView.update(color: edgeBg, blur: ChatControllerView.edgeBlur.contains(.top) && System.blurEnabled ? bubbleBlur : nil, alpha: 0.6, edge: .bottom, edgeSize: min(60, bubbleShadowRect.height), rect: bubbleShadowRect, transition: transition)
@@ -1859,7 +1859,8 @@ public class ChatControllerView : View, ChatInputDelegate {
         let inputBlur = EdgeEffectView.Blur(rect: screen?.edgeBottomBlur ?? NSMakeRect(shadowX, inputBlurBottom - inputBlurHeight, shadowWidth, inputBlurHeight), edgeSize: 60)
         if let chrome = screenHost?.chrome {
             if showsInput {
-                screenEdges.append(.make(id: "bottom", color: edgeBg, alpha: 0.6, edge: .top, edgeSize: 60, rect: inputShadowRect, blur: ChatControllerView.edgeBlur.contains(.bottom) ? inputBlur : nil, horizontalFade: inputShadowHorizontalFade))
+                let previous = screenEdges.first
+                screenEdges.append(.make(id: "bottom", color: edgeBg, alpha: 0.6, edge: .top, edgeSize: 60, rect: inputShadowRect, blur: ChatControllerView.edgeBlur.contains(.bottom) ? inputBlur : nil, horizontalFade: inputShadowHorizontalFade, reusing: previous))
             }
             let selecting = chatInteraction.presentation.state == .selecting
             let barChanged = edgesSelecting != nil && edgesSelecting != selecting
