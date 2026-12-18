@@ -10,6 +10,15 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Inline sticker ownership (817e6be6)
+
+- InlineStickerLayer uses one playback registration per layer. A repeated apply or a replacement resource
+  can create a new handler before the old one is removed. The slot releases only the displaced registration.
+  A pending detach rechecks the registration and hosting window before stopping playback. The layer can
+  reuse the source when displayed again. Upstream candidate for the shared sticker player.
+- Scope of measurement. Isolated replay verified the stale handler and stale detach paths. The share of
+  real-window CPU attributable to them is unknown.
+
 ### Mac performance round r1215 (profiling 2026-12-15, 13.4 build)
 - GifWakeScheduler preserves a 16 ms minimum interval even when an early callback requests another wake.
   Keep testEarlyWakeDoesNotRearmTheTimerInsideTheSameWindow and testManyTilesShareOneWakeTimer.

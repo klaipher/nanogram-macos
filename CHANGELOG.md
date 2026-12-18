@@ -4,6 +4,12 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Inline animated stickers (817e6be6). Replacing a layer's playback token unregisters the previous handler
+  while preserving any other targets of the shared player. A deferred detach checks that both the token
+  and key still match and the layer remains outside its window. Detach retains the source for reapplication.
+  InlineStickerPlaybackSlotTests cover replacement, stopping and a stale window transition. No timing
+  or visible animation policy changed. A new Release measurement is still needed.
+
 ## 13.5.0 (202612180050) — 2026-12-18 — a574720e (direct release, GitHub klaipher/nanogram-releases v13.5.0-202612180050)
 
 Since 13.5.0 (202612170908, a4d006ae). Core 5bd5d0c17, shared adb8ef4, tgcalls 80c69b2. Minimum macOS 26.
