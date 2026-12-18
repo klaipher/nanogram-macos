@@ -495,6 +495,8 @@ usage: tools/dev/tg <command> [options]
   sparkle-key      create the Sparkle EdDSA key once, print its public key [sign <archive>]
   run              build and launch the app
   test             swift test: NanogramKit + changed packages with Tests/ [--base REV] [package ...]
+  api-audit         inspect Apple deprecations (--log FILE), Swift style (--format-lint FILE) or --verify-tools
+  quality           offline changed-line checks (--base REV --tip REV), --require-tools or native/index audits
   lint             SwiftLint on changed Swift lines [--base REV | --commits A..B] [--strict]
   warnings         clean debug build, compare upstream warnings with the baseline [--update] [--log FILE]
   check            tests, lint, clean build + warnings, package tests (pre-push gate) [--base REV]
@@ -573,6 +575,8 @@ main() {
     sparkle-key) cmd_sparkle_key "$@" ;;
     warnings) cmd_warnings "$@" ;;
     sync-upstream) cmd_sync_upstream "$@" ;;
+    api-audit) python3 -B "$ROOT/submodules/telegram-ios/tools/dev/lint/apple_api.py" "$@" ;;
+    quality) python3 -B "$ROOT/submodules/telegram-ios/tools/dev/lint/quality.py" "$@" ;;
     lint) cmd_lint "$@" ;;
     test) cmd_test "$@" ;;
     check) cmd_check "$@" ;;

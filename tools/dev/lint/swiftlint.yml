@@ -1,15 +1,40 @@
-# Ported from Telegram-iOS 5ac4d079 (tools/dev/lint/swiftlint.yml), unchanged.
 # SwiftLint config for new code. tools/dev/lint/tglint.py runs it on changed files and
 # keeps only violations on changed lines, so existing upstream code never fails it.
-# Rules: crash risks only (force operations, Int32 overflow, narrowing conversions).
+# Block high-confidence crash and correctness risks. Review lifetime and performance warnings.
 only_rules:
   - force_cast
   - force_try
   - force_unwrapping
   - implicitly_unwrapped_optional
   - unowned_variable_capture
+  - duplicate_conditions
+  - duplicate_enum_cases
+  - duplicated_key_in_dictionary_literal
+  - discarded_notification_center_observer
+  - notification_center_detachment
+  - identical_operands
+  - weak_delegate
+  - unhandled_throwing_task
+  - async_without_await
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - first_where
+  - last_where
+  - reduce_into
+  - sorted_first_last
+  - legacy_uigraphics_function
+  - empty_count
   - custom_rules
 
+empty_count: warning
+identical_operands: warning
+sorted_first_last: warning
+duplicate_conditions: error
+duplicate_enum_cases: error
+duplicated_key_in_dictionary_literal: error
+discarded_notification_center_observer: error
+unhandled_throwing_task: error
 force_cast: error
 force_try: error
 force_unwrapping: error
@@ -66,3 +91,24 @@ custom_rules:
       - string
     message: "This subscription never completes; keep its disposable (the first element of the result) and dispose it with its owner."
     severity: error
+
+  synchronous_main_dispatch:
+    name: "Synchronous main dispatch"
+    regex: '\b(?:DispatchQueue\.main|DispatchQueue\.mainQueue\(\))\.sync\b'
+    excluded_match_kinds: [comment, string, doccomment]
+    message: "Check caller isolation. Synchronous main dispatch deadlocks on the main queue."
+    severity: warning
+
+  trust_credentials:
+    name: "Custom TLS trust evaluation"
+    regex: '\b(?:NS)?URLCredential\s*\(\s*trust\s*:'
+    excluded_match_kinds: [comment, string, doccomment]
+    message: "Review certificate and hostname validation before trusting a server challenge."
+    severity: warning
+
+  synchronous_video_thumbnail:
+    name: "Blocking video frame extraction"
+    regex: '\.copyCGImage\s*\(\s*at\s*:'
+    excluded_match_kinds: [comment, string, doccomment]
+    message: "Check cancellation and thread affinity. Prefer image(at:) on asynchronous paths."
+    severity: warning

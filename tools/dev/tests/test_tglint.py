@@ -164,6 +164,13 @@ class FilterTests(unittest.TestCase):
         kept = tglint.filter_violations([self.violation(1, character=9)], {path: {1}}, {path: lines})
         self.assertEqual(len(kept), 1)
 
+    def test_changed_guard_reopens_review_even_if_only_lines_were_deleted(self):
+        path = 'A.swift'
+        violation = self.violation(1, rule='synchronous_main_dispatch', path=path)
+        entry = dict(path=path, line=2, rule='synchronous_main_dispatch', sha256='0' * 64)
+        kept = tglint.filter_violations([violation], {path: set()}, {path: ['sync()']}, [entry])
+        self.assertEqual(kept, [violation])
+
     def test_force_rules_in_tests_are_warnings(self):
         path = 'packages/A/Tests/ATests/ATests.swift'
         kept = tglint.filter_violations([self.violation(1, rule='force_try', path=path)], {path: {1}}, {path: ['try! f()']})
@@ -324,7 +331,7 @@ class PushRangeTests(RepoTestCase):
 
 
 class PrePushTests(PushRangeTests):
-    def push(self, env=None):
+    def push(self, env=None, quality_status=0):
         write(self.repo, 'a.txt', '2')
         head = commit_all(self.repo)
         stdin = 'refs/heads/main {} refs/heads/main {}\n'.format(head, self.first)
@@ -335,11 +342,24 @@ class PrePushTests(PushRangeTests):
             return 0
 
         with mock.patch.dict(os.environ, env or {}), mock.patch('sys.stdin', io.StringIO(stdin)), \
+                mock.patch.object(tglint, 'run_quality', return_value=quality_status) as quality, \
                 mock.patch.object(tglint, 'lint_changed', return_value=[]), \
                 mock.patch.object(tglint.subprocess, 'call', side_effect=fake_call), \
                 mock.patch('sys.stdout', io.StringIO()):
             status = tglint.cmd_pre_push(mock.Mock(remote='origin'))
+        quality.assert_called_once_with(self.first, head)
         return status, calls
+
+    def test_quality_failure_stops_before_check(self):
+        self.assertEqual(self.push(quality_status=1), (1, []))
+
+    def test_quality_uses_pushed_range_and_requires_tools(self):
+        with mock.patch.object(tglint.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertEqual(tglint.run_quality('old', 'new'), 0)
+        run.assert_called_once_with([
+            sys.executable, '-B', os.path.join(self.repo, 'submodules/telegram-ios/tools/dev/lint/quality.py'),
+            '--base', 'old', '--tip', 'new', '--require-tools'], cwd=self.repo)
+
 
     def test_runs_tg_check_from_the_push_base(self):
         status, calls = self.push()
@@ -357,6 +377,7 @@ class PrePushTests(PushRangeTests):
         finding = {'path': 'packages/A/Sources/A.swift', 'line': 1, 'character': 1, 'severity': 'error',
                    'rule_id': 'force_try', 'reason': 'r'}
         with mock.patch('sys.stdin', io.StringIO(stdin)), \
+                mock.patch.object(tglint, 'run_quality', return_value=0), \
                 mock.patch.object(tglint, 'lint_changed', return_value=[finding]), \
                 mock.patch.object(tglint.subprocess, 'call') as call, \
                 mock.patch('sys.stdout', io.StringIO()), mock.patch('sys.stderr', io.StringIO()):
@@ -452,6 +473,8 @@ class SwiftLintRulesTests(RepoTestCase):
         self.assertEqual([(v['line'], v['rule_id']) for v in violations], [(4, 'force_unwrapping')])
 
     def test_committed_content_is_linted(self):
+        with open(tglint.CONFIG, encoding='utf-8') as config:
+            write(self.repo, 'tools/dev/lint/swiftlint.yml', config.read())
         write(self.repo, 'README', '')
         base = commit_all(self.repo)
         write(self.repo, 'packages/P/Sources/P.swift', 'let a = try! f()\n')

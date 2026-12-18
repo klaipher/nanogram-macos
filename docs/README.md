@@ -9,6 +9,7 @@ touch an area. A finished plan is deleted; its design record stays only if it st
 | Development pipeline, shared-code rule, disk and worktree hygiene | [shared/development-pipeline.md](../submodules/telegram-ios/shared/development-pipeline.md) |
 | Change records in every repository and fork | [fork-records.md](fork-records.md) |
 | Everything about building, editions, signing, Sparkle, upstream sync, the shared core, parity | [local-development.md](local-development.md) |
+| Apple API audit and offline lint checks | [Shared tools and reviewed exceptions](../submodules/telegram-ios/docs/quality.md) |
 | Cache cleanup policy | [cache-cleanup.md](cache-cleanup.md) |
 | Per-module build settings | [module-build-settings.md](module-build-settings.md) |
 | Shared paths with iOS | [mac-core-paths.txt](mac-core-paths.txt) |

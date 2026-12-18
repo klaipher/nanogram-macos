@@ -1,0 +1,37 @@
+[
+  {
+    "path": "Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift",
+    "rule": "synchronous_main_dispatch",
+    "line": 56,
+    "reason": "Explicit Thread.isMainThread check before crossing queues.",
+    "sha256": "e3cca81f54b6297b3934d34e5b9964deccb43f4b4e92ea9332c62bd163cc05aa"
+  },
+  {
+    "path": "packages/AudioPlayerCore/Sources/AudioPlayerCore/AudioPlayerController.swift",
+    "rule": "synchronous_main_dispatch",
+    "line": 841,
+    "reason": "Explicit Thread.isMainThread check before crossing queues.",
+    "sha256": "dc5bc7a565102a2415146b12caf5a4d139c0804638ef5c98b037b0b9eaa8c10c"
+  },
+  {
+    "path": "packages/SettingsUI/Sources/SettingsUI/LoomDeveloperWindow.swift",
+    "rule": "synchronous_main_dispatch",
+    "line": 31,
+    "reason": "Explicit Thread.isMainThread check before crossing queues.",
+    "sha256": "369cea7198acb0534ee34b49ace4ce3e0ab132304ab250c53ff75f1d95e1964a"
+  },
+  {
+    "path": ".github/workflows/contributor-pr-files.yml",
+    "rule": "zizmor:dangerous-triggers",
+    "line": 3,
+    "reason": "The status job checks raw file metadata in a bare repository and verifies both merge parents. No PR code is checked out or executed. Recheck on any workflow change.",
+    "sha256": "557984d5535690a5db14daba0d2dd8a07cfe900c003eb7ddd6dcc6aa13962f96"
+  },
+  {
+    "path": "tools/dev/lint/tglint.py",
+    "rule": "ruff:S603",
+    "line": 484,
+    "reason": "Invokes the pinned core checker with the active Python interpreter and fixed arguments for the pushed revisions. No shell.",
+    "sha256": "13406d4522bf696744a1eccfdf79a247fd2f33521a9fad660bce2dd24f2bbfb1"
+  }
+]
