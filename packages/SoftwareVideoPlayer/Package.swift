@@ -36,6 +36,7 @@ let package = Package(
             name: "SoftwareVideoPlayerTests",
             dependencies: [
                 "SoftwareVideoPlayer",
+                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
             ],
             path: "Tests/SoftwareVideoPlayerTests",
