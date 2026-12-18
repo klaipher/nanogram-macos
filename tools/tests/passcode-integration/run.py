@@ -52,8 +52,8 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     (package / 'Tests/WalletProtection.swift').write_text('import Foundation\n@testable import PasscodeCore\n' + wallet)
     shutil.copy2(Path(__file__).with_name('IntegrationTests.swift'), package / 'Tests')
     app = (root / 'Telegram-Mac/app/AppDelegate.swift').read_text()
-    metadata_start = app.index('            let data = combineLatest(accountManager.transaction {')
-    metadata = app[metadata_start:app.index('                self.applyLaunchLocalization(localization, rootPath: rootPath)', metadata_start)]
+    from compatibility import launch_metadata_fixture
+    metadata = launch_metadata_fixture(app)
     launch_fixture = Path(__file__).with_name('LaunchCompletionTests.swift').read_text().replace('__APP_LAUNCH_METADATA__', metadata)
     (package / 'Tests/LaunchCompletionTests.swift').write_text(launch_fixture)
     controller = (root / 'packages/PasscodeUI/Sources/PasscodeUI/PasscodeLock.swift').read_text()

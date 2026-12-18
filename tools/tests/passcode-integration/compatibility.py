@@ -2,6 +2,15 @@ from pathlib import Path
 import subprocess
 
 
+def launch_metadata_fixture(app):
+    start = app.index('            let passcodeSignal: Signal<PostboxAccessChallengeData, NoError>')
+    handoff = app.index('                self.finishLaunchApp(', start)
+    finish = app.index('    private func finishLaunchApp(', handoff)
+    clear = app.index('                if migratedPasscode {', finish)
+    localization = app.index('                self.applyLaunchLocalization(', clear)
+    return app[start:handoff] + app[clear:localization].rstrip()
+
+
 def check(root, package, environment):
     environment = dict(environment, MACOSX_DEPLOYMENT_TARGET="10.13")
     manifest = package / 'Package.swift'
@@ -41,8 +50,7 @@ def check(root, package, environment):
     app = (root / 'Telegram-Mac/app/AppDelegate.swift').read_text()
     launch = app[app.index('        let prepareColdStart = Signal<'):app.index('    private func waitForLocalWipeLock(')]
     dispatch = app[app.index('            DispatchQueue.main.async {', app.index('        case let .launch(unprotected):')):app.index('        case let .migrate(migrateParameters):')]
-    metadata_start = app.index('            let data = combineLatest(accountManager.transaction {')
-    metadata = app[metadata_start:app.index('                if let localization = localization {', metadata_start)]
+    metadata = launch_metadata_fixture(app)
     support = Path(__file__).with_name('CompatibilitySupport.swift').read_text()
     support = support.replace('__SHARE_METHODS__', share).replace('__SHARE_PASSLOCK__', share_controller).replace('__METADATA_PROBE__', probe).replace('__APP_COLD_START__', launch).replace('__APP_LAUNCH_DISPATCH__', dispatch).replace('__APP_LAUNCH_METADATA__', metadata)
     (output / 'Support.swift').write_text(support)

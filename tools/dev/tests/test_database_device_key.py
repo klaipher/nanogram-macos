@@ -10,6 +10,15 @@ EXPORT = ROOT / "packages/TelegramUtils/Sources/TelegramUtils/ManageSharedAccoun
 
 
 class DatabaseDeviceKeyTests(unittest.TestCase):
+    def test_passcode_fixture_uses_current_launch_and_completion(self):
+        import runpy
+        folder = ROOT / 'tools' / 'tests' / 'passcode-integration'
+        fixture = runpy.run_path(str(folder / 'compatibility.py'))['launch_metadata_fixture'](APP.read_text())
+        self.assertIn('combineLatest(passcodeSignal, initialThemeSignal, localizationSignal)', fixture)
+        self.assertIn('migrateLegacyAccountPasscode(passcode', fixture)
+        self.assertIn('if $0.getAccessChallengeData() == passcode', fixture)
+        self.assertNotIn('self.finishLaunchApp(', fixture)
+
     def test_no_plaintext_account_export(self):
         for path in (APP, SHARE, EXPORT):
             source = path.read_text()
