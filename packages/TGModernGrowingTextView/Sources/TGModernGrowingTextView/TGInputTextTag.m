@@ -54,13 +54,9 @@
     static NSData *imageData = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        NSRect rect = NSMakeRect(0, 0, 1, 1);
-        NSImage *image = [[NSImage alloc] initWithSize:rect.size];
-        [image lockFocus];
-        
-        [image unlockFocus];
-        
-        imageData = [image TIFFRepresentation];
+        NSBitmapImageRep *pixel = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:1 pixelsHigh:1 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:32];
+        [pixel setColor:NSColor.clearColor atX:0 y:0];
+        imageData = pixel.TIFFRepresentation;
     });
     
     self = [super initWithData:imageData ofType:@"public.image"];
