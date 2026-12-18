@@ -699,10 +699,21 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         }
     }
 
+    private func renderingDisplay() -> (scale: CGFloat, headroom: CGFloat) {
+        if #available(macOS 10.15, *), Thread.isMainThread, let host = DisplayLinkTarget.hostingView(self) {
+            return MainActor.assumeIsolated {
+                guard let window = host.window else { return (System.backingScale, 1.0) }
+                return (window.backingScaleFactor, window.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
+            }
+        }
+        return (System.backingScale, 1.0)
+    }
+
     public func update(context: MetalEngineSubjectContext) {
         let canvasSize = self.renderSize ?? self.bounds.size
         guard self.isInHierarchy, self.isRenderingEnabled, canvasSize.width > 0.0, canvasSize.height > 0.0 else { return }
-        let pixelsPerPoint = System.backingScale
+        let display = self.renderingDisplay()
+        let pixelsPerPoint = display.scale
         let size = RenderSize(width: Int(ceil(canvasSize.width * pixelsPerPoint)), height: Int(ceil(canvasSize.height * pixelsPerPoint)))
         let motion = self.motion
         let time = self.elapsed
@@ -715,13 +726,8 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         let refractionSource = self.refractionSource
         let refractionStrength = self.refractionStrength
         let highlightBoost = reduceMotion ? self.highlightBoost * refractionStrength : self.appliedHighlightBoost
-        let highDynamicRange: Bool
-        if #available(macOS 10.15, *) {
-            highDynamicRange = (NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0) > 1.0
-                && (highlightBoost > 0.001 || self.highlightBoost * refractionStrength > 0.001)
-        } else {
-            highDynamicRange = false
-        }
+        let highDynamicRange = display.headroom > 1.0
+            && (highlightBoost > 0.001 || self.highlightBoost * refractionStrength > 0.001)
         let pixelFormat: MTLPixelFormat = highDynamicRange ? .rgba16Float : .bgra8Unorm
         self.updateDynamicRange(highDynamicRange: highDynamicRange)
 

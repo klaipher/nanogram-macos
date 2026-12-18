@@ -160,8 +160,8 @@ final class DiamondEngineSubmoduleSourceTests: WalletUITestCase {
     func testLayerFrameSetupMatchesSubmoduleExceptTheScreen() throws {
         try assertBlocksMatch([
             SourceBlock("InteractiveDiamondLayer.swift", "func update(context: MetalEngineSubjectContext)", [
-                ("let pixelsPerPoint = UIScreen.main.scale", "let pixelsPerPoint = System.backingScale"),
-                ("if #available(iOS 17.0, *) {\nhighDynamicRange = UIScreen.main.potentialEDRHeadroom > 1.0", "if #available(macOS 10.15, *) {\nhighDynamicRange = (NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0) > 1.0"),
+                ("let host = self.superlayer?.delegate as? UIView\nlet pixelsPerPoint = host?.nanogramDisplayScale ?? mainWindowDisplayScale", "let display = self.renderingDisplay()\nlet pixelsPerPoint = display.scale"),
+                ("let screen = host?.window?.windowScene?.screen ?? mainWindowScreen\nlet highDynamicRange = screen.potentialEDRHeadroom > 1.0", "let highDynamicRange = display.headroom > 1.0"),
                 ("commands: { [weak self] commandBuffer, renderer -> RenderedFrame? in", "commands: { [weak self] commandBuffer, renderer -> MTLTexture? in"),
                 ("return RenderedFrame(texture: targets.color, commandBuffer: commandBuffer)", "return targets.color"),
                 ("inputs: frame, commands: { [weak self] encoder, placement, frame in\nguard let frame else { return }", "inputs: frame, commands: { [weak self] encoder, placement, texture in\nguard let texture else { return }"),
