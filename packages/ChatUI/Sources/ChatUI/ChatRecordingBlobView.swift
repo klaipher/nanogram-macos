@@ -28,6 +28,7 @@ final class ChatRecordingBlobView: View {
     private var audioLevel: CGFloat = 0.0
     private var presentationAudioLevel: CGFloat = 0.0
     private var isRecording = false
+    private weak var observedWindow: NSWindow?
 
     required init(frame frameRect: NSRect) {
         self.shapesLayer = LiquidGlassShapesLayer.isAvailable ? LiquidGlassShapesLayer(colors: (.white, .white)) : nil
@@ -77,7 +78,7 @@ final class ChatRecordingBlobView: View {
             return
         }
         self.isRecording = false
-        let canAdvance = self.window != nil
+        let canAdvance = self.shapesLayer?.isInWindow == true && self.shapesLayer?.isOccluded == false
         self.presence.animate(to: ChatRecordingBlobAppearance.restingPresence, duration: ChatRecordingBlobAppearance.presenceOutDuration, canAdvance: canAdvance)
         if !canAdvance {
             self.shapesLayer?.isAnimating = false
@@ -87,11 +88,46 @@ final class ChatRecordingBlobView: View {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
 
-        if self.window == nil && !self.isRecording {
+        if let observedWindow {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: observedWindow)
+        }
+        self.observedWindow = self.window
+        if let window {
+            self.shapesLayer?.updateBackingScale(window.backingScaleFactor)
+            NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
+        self.updateShapeVisibility()
+        self.shapesLayer?.isInWindow = self.window != nil
+    }
+
+    @objc private func windowVisibilityChanged(_ notification: Notification) {
+        self.updateShapeVisibility()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let window {
+            self.shapesLayer?.updateBackingScale(window.backingScaleFactor)
+        }
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        self.updateShapeVisibility()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        self.updateShapeVisibility()
+    }
+
+    private func updateShapeVisibility() {
+        let visible = !self.isHiddenOrHasHiddenAncestor && self.window?.occlusionState.contains(.visible) == true
+        if !visible && !self.isRecording {
             self.presence.settle(at: ChatRecordingBlobAppearance.restingPresence)
             self.shapesLayer?.isAnimating = false
         }
-        self.shapesLayer?.isInWindow = self.window != nil
+        self.shapesLayer?.isOccluded = !visible
     }
 
     override func setFrameSize(_ newSize: NSSize) {

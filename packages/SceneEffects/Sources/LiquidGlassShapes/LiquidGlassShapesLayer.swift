@@ -35,6 +35,17 @@ private func encodeShapeKernel<Parameters>(commandBuffer: MTLCommandBuffer, pipe
     return output
 }
 
+struct LiquidGlassRenderScale: Equatable {
+    let content: CGSize
+    let map: CGSize
+
+    init(backing: CGFloat, horizontalMapAtOne: Bool) {
+        let scale = backing.isFinite && backing > 0 && backing <= 4 ? backing : 1
+        self.content = CGSize(width: scale, height: scale)
+        self.map = CGSize(width: horizontalMapAtOne ? 1 : scale, height: scale)
+    }
+}
+
 public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     enum Constants {
         static let glassBlurRadius: CGFloat = 1.0
@@ -51,7 +62,17 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     public var internalData: MetalEngineSubjectInternalData?
     public weak var source: LiquidGlassShapesSource?
 
-    public var glassMapScale: CGSize = CGSize(width: System.backingScale, height: System.backingScale)
+    private var renderScale = LiquidGlassRenderScale(backing: System.backingScale, horizontalMapAtOne: false)
+
+    public func updateBackingScale(_ backing: CGFloat, horizontalMapAtOne: Bool = false) {
+        let next = LiquidGlassRenderScale(backing: backing, horizontalMapAtOne: horizontalMapAtOne)
+        guard self.renderScale != next else { return }
+        self.renderScale = next
+        self.backdropLayers?.containerLayer.rasterizationScale = next.content.width
+        if self.isInWindow {
+            self.requestRender()
+        }
+    }
 
     public var releasesSurfacesWhenHidden: Bool {
         get {
@@ -74,8 +95,22 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
                 }
                 self.updateDisplayLink()
                 if self.isInWindow {
-                    self.setNeedsUpdate()
+                    self.requestRender()
                 }
+            }
+        }
+    }
+
+    public var isOccluded: Bool = false {
+        didSet {
+            guard oldValue != self.isOccluded else { return }
+            if self.isOccluded, self.colorTransition != nil {
+                self.colors = self.targetColors
+                self.colorTransition = nil
+            }
+            self.updateDisplayLink()
+            if self.isInWindow && !self.isOccluded {
+                self.requestRender()
             }
         }
     }
@@ -85,7 +120,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             if self.isFlat != oldValue {
                 self.updateStyle()
                 self.updateDisplayLink()
-                self.setNeedsUpdate()
+                self.requestRender()
             }
         }
     }
@@ -101,7 +136,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     public var isDarkAppearance: Bool = false {
         didSet {
             if self.isDarkAppearance != oldValue {
-                self.setNeedsUpdate()
+                self.requestRender()
             }
         }
     }
@@ -109,7 +144,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     public var gradientLength: CGFloat = 1.0 {
         didSet {
             if self.gradientLength != oldValue {
-                self.setNeedsUpdate()
+                self.requestRender()
             }
         }
     }
@@ -178,8 +213,8 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         self.contentLayer.frame = bounds
         self.multiplyLayer?.frame = bounds
         self.backdropLayers?.updateFrame(bounds)
-
-        self.setNeedsUpdate()
+        self.updateDisplayLink()
+        self.requestRender()
     }
 
     public func updateColors(_ colors: (NSColor, NSColor), animated: Bool) {
@@ -188,14 +223,14 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             return
         }
         self.targetColors = targetColors
-        if animated && self.isInWindow {
+        if animated && self.canRender {
             self.colorTransition = ColorTransition(from: self.colors, startTimestamp: CACurrentMediaTime())
         } else {
             self.colorTransition = nil
             self.colors = targetColors
         }
         self.updateDisplayLink()
-        self.setNeedsUpdate()
+        self.requestRender()
     }
 
     private func releaseSurfaces() {
@@ -211,6 +246,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         let wantsGlass = System.liquidGlass && !self.isFlat
         if wantsGlass {
             if self.backdropLayers == nil, let backdropLayers = LiquidGlassBackdropLayers(blurRadius: Constants.glassBlurRadius, scale: Constants.backdropScale) {
+                backdropLayers.containerLayer.rasterizationScale = self.renderScale.content.width
                 backdropLayers.updateFrame(bounds)
                 self.insertSublayer(backdropLayers.containerLayer, at: 0)
                 self.backdropLayers = backdropLayers
@@ -242,11 +278,33 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         return self.isInWindow && self.isAnimating && !self.isFlat
     }
 
+    static func canRender(visible: Bool, size: CGSize) -> Bool {
+        visible && size.width.isFinite && size.height.isFinite && size.width > 0 && size.height > 0
+    }
+
+    static func needsClock(visible: Bool, size: CGSize, animating: Bool, flat: Bool, tinting: Bool) -> Bool {
+        canRender(visible: visible, size: size) && ((animating && !flat) || tinting)
+    }
+
+    private var canRender: Bool {
+        Self.canRender(visible: self.isInWindow && !self.isOccluded, size: self.bounds.size)
+    }
+
+    private func requestRender() {
+        if self.canRender {
+            self.setNeedsUpdate()
+        }
+    }
+
     private func updateDisplayLink() {
-        if self.isInWindow && ((self.isAnimating && !self.isFlat) || self.colorTransition != nil) {
+        if !self.canRender && self.colorTransition != nil {
+            self.colors = self.targetColors
+            self.colorTransition = nil
+        }
+        if Self.needsClock(visible: self.isInWindow && !self.isOccluded, size: self.bounds.size, animating: self.isAnimating, flat: self.isFlat, tinting: self.colorTransition != nil) {
             if self.displayLink == nil {
                 self.lastTimestamp = nil
-                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .fps(60), hostView: self.source as? NSView, { [weak self] _ in
                     self?.displayLinkTick()
                 })
             }
@@ -282,12 +340,12 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             }
         }
 
-        self.setNeedsUpdate()
+        self.requestRender()
     }
 
     public func update(context: MetalEngineSubjectContext) {
         let size = self.bounds.size
-        guard self.isInWindow, size.width > 0.0, size.height > 0.0, let source = self.source, let shapes = source.liquidGlassShapes(size: size, isFlat: self.isFlat) else {
+        guard self.canRender, let source = self.source, let shapes = source.liquidGlassShapes(size: size, isFlat: self.isFlat) else {
             return
         }
         switch shapes {
@@ -350,14 +408,14 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
             })
         }
 
-        let screenScale = CGSize(width: System.backingScale, height: System.backingScale)
+        let screenScale = self.renderScale.content
         render(LiquidGlassContentPass.self, layer: self.contentLayer, scale: screenScale)
         if let multiplyLayer = self.multiplyLayer {
             render(LiquidGlassMultiplyPass.self, layer: multiplyLayer, scale: screenScale)
         }
         if let backdropLayers = self.backdropLayers {
-            render(LiquidGlassBackdropMaskPass.self, layer: backdropLayers.backdropMaskLayer, scale: self.glassMapScale)
-            render(LiquidGlassDisplacementPass.self, layer: backdropLayers.displacementMapLayer, scale: self.glassMapScale)
+            render(LiquidGlassBackdropMaskPass.self, layer: backdropLayers.backdropMaskLayer, scale: self.renderScale.map)
+            render(LiquidGlassDisplacementPass.self, layer: backdropLayers.displacementMapLayer, scale: self.renderScale.map)
         }
     }
 }

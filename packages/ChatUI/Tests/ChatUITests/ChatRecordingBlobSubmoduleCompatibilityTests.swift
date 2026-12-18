@@ -233,6 +233,40 @@ final class ChatRecordingBlobSubmoduleCompatibilityTests: XCTestCase {
             .trimmingCharacters(in: .whitespaces)
     }
 
+    func testRenderingTracksWindowResolutionAndMapShape() {
+        let blob = LiquidGlassRenderScale(backing: 2, horizontalMapAtOne: false)
+        let waves = LiquidGlassRenderScale(backing: 2, horizontalMapAtOne: true)
+        XCTAssertEqual(blob.content, CGSize(width: 2, height: 2))
+        XCTAssertEqual(blob.map, blob.content)
+        XCTAssertEqual(waves.map, CGSize(width: 1, height: 2))
+        XCTAssertEqual(waves.content, blob.content)
+        XCTAssertEqual(LiquidGlassRenderScale(backing: 1, horizontalMapAtOne: true).map, CGSize(width: 1, height: 1))
+        XCTAssertEqual(LiquidGlassRenderScale(backing: 0, horizontalMapAtOne: false).content, CGSize(width: 1, height: 1))
+    }
+
+    func testHiddenAndInvalidSurfacesRejectManualRenders() {
+        let valid = CGSize(width: 48, height: 48)
+        XCTAssertFalse(LiquidGlassShapesLayer.canRender(visible: false, size: valid))
+        XCTAssertTrue(LiquidGlassShapesLayer.canRender(visible: true, size: valid))
+        for size in [CGSize.zero, CGSize(width: 0, height: 48), CGSize(width: 48, height: CGFloat.infinity), CGSize(width: CGFloat.nan, height: 48)] {
+            XCTAssertFalse(LiquidGlassShapesLayer.canRender(visible: true, size: size))
+            XCTAssertFalse(LiquidGlassShapesLayer.needsClock(visible: true, size: size, animating: true, flat: false, tinting: true))
+        }
+    }
+
+    func testGlassClockNeedsVisibleAreaAndMotion() {
+        func needs(_ visible: Bool, _ size: CGSize, _ animated: Bool, _ flat: Bool, _ tinting: Bool) -> Bool {
+            LiquidGlassShapesLayer.needsClock(visible: visible, size: size, animating: animated, flat: flat, tinting: tinting)
+        }
+        let size = CGSize(width: 10, height: 12)
+        XCTAssertFalse(needs(false, size, true, false, true))
+        XCTAssertFalse(needs(true, .zero, true, false, false))
+        XCTAssertFalse(needs(true, size, true, true, false))
+        XCTAssertFalse(needs(true, size, false, false, false))
+        XCTAssertTrue(needs(true, size, true, false, false))
+        XCTAssertTrue(needs(true, size, false, true, true))
+    }
+
     func testShaderMatchesSubmodule() throws {
         let submodule = try rawSource(Self.submoduleShapesPath + "/Metal/LiquidGlassShapes.metal")
         let actual = try rawSource("packages/SceneEffects/Sources/LiquidGlassShapes/LiquidGlassShapes.metal")

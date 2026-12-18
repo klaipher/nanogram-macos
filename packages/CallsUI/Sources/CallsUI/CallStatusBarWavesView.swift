@@ -123,6 +123,28 @@ final class CallStatusBarWavesView: View {
         }
     }
 
+    var isWindowVisible = false {
+        didSet {
+            if oldValue != self.isWindowVisible {
+                self.updateVisibility()
+            }
+        }
+    }
+
+    private func updateVisibility() {
+        self.shapesLayer?.isOccluded = !self.isWindowVisible || self.isHiddenOrHasHiddenAncestor
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        self.updateVisibility()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        self.updateVisibility()
+    }
+
     var isAnimating: Bool {
         get {
             return self.shapesLayer?.isAnimating ?? false
@@ -157,7 +179,7 @@ final class CallStatusBarWavesView: View {
 
         self.isEventLess = true
         self.backgroundColor = .clear
-        self.shapesLayer?.glassMapScale = CGSize(width: 1.0, height: System.backingScale)
+        self.shapesLayer?.updateBackingScale(System.backingScale, horizontalMapAtOne: true)
         self.shapesLayer?.source = self
         self.shapesLayer?.releasesSurfacesWhenHidden = true
         if let shapesLayer = self.shapesLayer {
@@ -204,12 +226,19 @@ final class CallStatusBarWavesView: View {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let window {
+            self.shapesLayer?.updateBackingScale(window.backingScaleFactor, horizontalMapAtOne: true)
+        }
+        self.updateVisibility()
         self.shapesLayer?.isInWindow = self.window != nil
         self.shapesLayer?.updateColors(self.windowColors(self.colors), animated: false)
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
+        if let window {
+            self.shapesLayer?.updateBackingScale(window.backingScaleFactor, horizontalMapAtOne: true)
+        }
         self.shapesLayer?.updateColors(self.windowColors(self.colors), animated: false)
     }
 

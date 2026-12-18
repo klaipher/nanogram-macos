@@ -130,6 +130,7 @@ public class CallStatusBarBackgroundView: View {
     }
 
     public func updateAnimations() {
+        self.wavesView.isWindowVisible = isCurrentlyInHierarchy
         self.wavesView.isAnimating = isCurrentlyInHierarchy && NSApp.isActive
     }
 }
