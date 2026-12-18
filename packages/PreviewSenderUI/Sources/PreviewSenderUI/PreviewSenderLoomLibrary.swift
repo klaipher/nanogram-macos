@@ -146,35 +146,34 @@ private struct PreviewSenderSendingState: Hashable {
 }
 
 private struct PreviewSenderMediaState: Equatable {
-    let urls: [URL]
+    let selection: PreviewSenderUrlAndState
     let medias: [Media]
-    let currentState: PreviewSenderSendingState
+    var urls: [URL] { selection.urls }
+    var currentState: PreviewSenderSendingState { selection.state }
     let editedData: [URL: OpaqueEditedImageData]
     let renderingPreviews: [URL: CGImage]
 
     init(
-        urls: [URL],
+        selection: PreviewSenderUrlAndState,
         medias: [Media],
-        currentState: PreviewSenderSendingState,
         editedData: [URL: OpaqueEditedImageData],
         renderingPreviews: [URL: CGImage] = [:]
     ) {
-        self.urls = urls
+        self.selection = selection
         self.medias = medias
-        self.currentState = currentState
         self.editedData = editedData
         self.renderingPreviews = renderingPreviews
     }
 
     func withUpdatedEditedData(_ f: ([URL: OpaqueEditedImageData]) -> [URL: OpaqueEditedImageData]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(urls: urls, medias: medias, currentState: currentState, editedData: f(editedData), renderingPreviews: renderingPreviews)
+        PreviewSenderMediaState(selection: selection, medias: medias, editedData: f(editedData), renderingPreviews: renderingPreviews)
     }
 
     func withUpdatedRenderingPreviews(_ f: ([URL: CGImage]) -> [URL: CGImage]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(urls: urls, medias: medias, currentState: currentState, editedData: editedData, renderingPreviews: f(renderingPreviews))
+        PreviewSenderMediaState(selection: selection, medias: medias, editedData: editedData, renderingPreviews: f(renderingPreviews))
     }
 
-    func apply(transition: UpdateTransition<Media>, urls: [URL], state: PreviewSenderSendingState) -> PreviewSenderMediaState {
+    func apply(transition: UpdateTransition<Media>, selection: PreviewSenderUrlAndState) -> PreviewSenderMediaState {
         var medias = self.medias
         for rdx in transition.deleted.reversed() {
             medias.remove(at: rdx)
@@ -185,7 +184,7 @@ private struct PreviewSenderMediaState: Equatable {
         for (idx, item) in transition.updated {
             medias[idx] = item
         }
-        return PreviewSenderMediaState(urls: urls, medias: medias, currentState: state, editedData: editedData, renderingPreviews: renderingPreviews)
+        return PreviewSenderMediaState(selection: selection, medias: medias, editedData: editedData, renderingPreviews: renderingPreviews)
     }
 
     static func == (lhs: PreviewSenderMediaState, rhs: PreviewSenderMediaState) -> Bool {
@@ -197,7 +196,7 @@ private struct PreviewSenderMediaState: Equatable {
                 return false
             }
         }
-        return lhs.urls == rhs.urls && lhs.currentState == rhs.currentState && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
+        return lhs.selection == rhs.selection && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
     }
 }
 
@@ -235,24 +234,20 @@ private final class PreviewSenderPreparedMedia: Comparable, Identifiable {
         lhs.container == rhs.container && lhs.isCollage == rhs.isCollage && lhs.customPreview == rhs.customPreview
     }
 
-    func generateMedia(account: Account, isSecretRelated: Bool, isCollage: Bool, customPreview: String?, runQueue: Queue? = resourcesQueue) -> Media {
-        let semaphore = DispatchSemaphore(value: 0)
-        var generated: Media!
-
-        if let container = container as? ArchiverSenderContainer {
-            for url in container.files {
-                try? FileManager.default.copyItem(atPath: url.path, toPath: container.path + "/" + url.path.nsstring.lastPathComponent)
+    func generateMedia(account: Account, isSecretRelated: Bool, queue: Queue) -> Signal<Media, NoError> {
+        return deferred { [self] in
+            if let archive = container as? ArchiverSenderContainer {
+                for url in archive.files {
+                    try? FileManager.default.copyItem(atPath: url.path, toPath: archive.path + "/" + url.path.nsstring.lastPathComponent)
+                }
+            }
+            return Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: queue)
+            |> map { media, _ in
+                self.media = media
+                return media
             }
         }
-
-        _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: runQueue).start(next: { media, _ in
-            generated = media
-            semaphore.signal()
-        })
-        semaphore.wait()
-
-        self.media = generated
-        return generated
+        |> runOn(queue)
     }
 
     func prepareFinalMedia(account: Account, isSecretRelated: Bool, isCollage: Bool, customPreview: String?, randomId: Int64) -> Media {
@@ -383,36 +378,41 @@ private func buildPreviewMedias(containers: [MediaSenderContainer], savedState: 
     return result
 }
 
-private func generatePreviewMedias(_ items: [PreviewSenderPreparedMedia], account: Account, isSecretRelated: Bool, isCollage: Bool) -> [PreviewSenderPreparedMediaId: Media] {
-    let concurrency = previewSenderMediaQueues.count
-    if items.count < 2 || concurrency < 2 || items.contains(where: { $0.container is ArchiverSenderContainer }) {
-        var result: [PreviewSenderPreparedMediaId: Media] = [:]
-        for item in items {
-            result[item.stableId] = item.generateMedia(account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: item.customPreview)
-        }
-        return result
+func prepareLatestPreview<Input, Output>(_ selections: Signal<Input?, NoError>, prepare: @escaping (Input) -> Signal<Output, NoError>) -> Signal<Output, NoError> {
+    return selections |> mapToSignal { selection -> Signal<Output, NoError> in
+        guard let selection else { return .complete() }
+        return prepare(selection)
     }
-    let lock = NSLock()
-    var result: [PreviewSenderPreparedMediaId: Media] = [:]
-    let limiter = DispatchSemaphore(value: concurrency)
-    let group = DispatchGroup()
-    for (index, item) in items.enumerated() {
-        limiter.wait()
-        group.enter()
-        previewSenderMediaQueues[index % concurrency].async {
-            let media = item.generateMedia(account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: item.customPreview, runQueue: nil)
-            lock.lock()
-            result[item.stableId] = media
-            lock.unlock()
-            limiter.signal()
-            group.leave()
-        }
-    }
-    group.wait()
-    return result
 }
 
-private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [PreviewSenderPreparedMedia], isSecretRelated: Bool, isCollage: Bool, account: Account, placeholderResource: TelegramMediaResource?) -> (UpdateTransition<Media>, [PreviewSenderMediaPreparation]) {
+func previewPreparationBatch<Value>(_ signals: [Signal<Value, NoError>], limit: Int) -> Signal<[Value], NoError> {
+    let width = min(signals.count, max(1, limit))
+    guard width > 0 else { return .single([]) }
+    let lanes = (0 ..< width).map { lane -> Signal<[(Int, Value)], NoError> in
+        let indices = Signal<Int, NoError> { subscriber in
+            for index in stride(from: lane, to: signals.count, by: width) {
+                subscriber.putNext(index)
+            }
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }
+        let ordered = indices |> mapToQueue { index in
+            signals[index] |> take(1) |> map { (index, $0) }
+        }
+        return Signal { subscriber in
+            var results: [(Int, Value)] = []
+            return ordered.start(next: { results.append($0) }, completed: {
+                subscriber.putNext(results)
+                subscriber.putCompletion()
+            })
+        }
+    }
+    return combineLatest(lanes) |> map { lanes in
+        lanes.flatMap { $0 }.sorted { $0.0 < $1.0 }.map { $0.1 }
+    }
+}
+
+private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [PreviewSenderPreparedMedia], isSecretRelated: Bool, account: Account, placeholderResource: TelegramMediaResource?) -> Signal<(UpdateTransition<Media>, [PreviewSenderMediaPreparation]), NoError> {
     let (removed, insertedItems, updatedItems) = proccessEntriesWithoutReverse(left, right: right) { $0 }
     let leftIds = Set(left.map { $0.stableId })
     var pending: [PreviewSenderPreparedMedia] = []
@@ -423,19 +423,30 @@ private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [Pr
         if pendingIds.insert(item.stableId).inserted {
             if let placeholderResource, !leftIds.contains(item.stableId), let (placeholder, randomId) = item.makePlaceholder(resource: placeholderResource) {
                 placeholders[item.stableId] = placeholder
-                preparations.append(PreviewSenderMediaPreparation(item: item, placeholder: placeholder, randomId: randomId, isCollage: isCollage))
+                preparations.append(PreviewSenderMediaPreparation(item: item, placeholder: placeholder, randomId: randomId, isCollage: item.isCollage))
             } else {
                 pending.append(item)
             }
         }
     }
-    var generated = generatePreviewMedias(pending, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage)
-    for (id, placeholder) in placeholders {
-        generated[id] = placeholder
+    let serial = pending.count < 2 || previewSenderMediaQueues.count < 2 || pending.contains(where: { $0.container is ArchiverSenderContainer })
+    let queues = serial ? [resourcesQueue] : previewSenderMediaQueues.map { Queue(queue: $0) }
+    let signals = pending.enumerated().map { index, item in
+        item.generateMedia(account: account, isSecretRelated: isSecretRelated, queue: queues[index % queues.count])
     }
-    let inserted = insertedItems.map { ($0.0, generated[$0.1.stableId]!) }
-    let updated = updatedItems.map { ($0.0, generated[$0.1.stableId]!) }
-    return (UpdateTransition(deleted: removed, inserted: inserted, updated: updated), preparations)
+    return previewPreparationBatch(signals, limit: queues.count)
+    |> deliverOnPrepareQueue
+    |> mapToSignal { values -> Signal<(UpdateTransition<Media>, [PreviewSenderMediaPreparation]), NoError> in
+        guard values.count == pending.count else { return .complete() }
+        var generated = placeholders
+        for (item, value) in zip(pending, values) {
+            generated[item.stableId] = value
+        }
+        let inserted = insertedItems.compactMap { index, item in generated[item.stableId].map { (index, $0) } }
+        let updated = updatedItems.compactMap { index, item in generated[item.stableId].map { (index, $0) } }
+        guard inserted.count == insertedItems.count, updated.count == updatedItems.count else { return .complete() }
+        return .single((UpdateTransition(deleted: removed, inserted: inserted, updated: updated), preparations))
+    }
 }
 
 private struct PreviewSenderUrlAndState: Equatable {
@@ -1107,9 +1118,9 @@ private final class PreviewSenderSession: NSObject {
     private var popoverAnchor: Control?
     private var helperAnchor: View?
 
-    private let urlsAndStateValue = ValuePromise<PreviewSenderUrlAndState>(ignoreRepeated: true)
+    private let urlsAndStateValue = ValuePromise<PreviewSenderUrlAndState?>(ignoreRepeated: true)
     private let statePromise = ValuePromise<PreviewSenderMediaState>(ignoreRepeated: true)
-    private let stateValue = Atomic<PreviewSenderMediaState>(value: PreviewSenderMediaState(urls: [], medias: [], currentState: .init(mode: .media, isCollage: true, isSpoiler: false, sort: .down, payAmount: nil), editedData: [:]))
+    private let stateValue = Atomic<PreviewSenderMediaState>(value: PreviewSenderMediaState(selection: PreviewSenderUrlAndState(urls: [], state: .init(mode: .media, isCollage: true, isSpoiler: false, sort: .down, payAmount: nil), previews: [:]), medias: [], editedData: [:]))
     private let placeholderSuccessorIds = Atomic<[MediaId: MediaId]>(value: [:])
     private let mediaPreparationQueues: [OperationQueue] = previewSenderMediaQueues.map { worker in
         let queue = OperationQueue()
@@ -1188,7 +1199,6 @@ private final class PreviewSenderSession: NSObject {
     deinit {
         cleanup()
         agentCaption?.disposable.dispose()
-        disposable.dispose()
         pasteDisposable.dispose()
         richTextImportDisposable.dispose()
         editorDisposable.dispose()
@@ -1197,7 +1207,6 @@ private final class PreviewSenderSession: NSObject {
         archiverStatusesDisposable.dispose()
         inputSwapDisposable.dispose()
         chatSession.disposeContextQuery()
-        mediaPreparationQueues.forEach { $0.cancelAllOperations() }
         if !sent {
             for url in editedVideos.keys {
                 PendingVideoRenders.shared.cancel(path: url.path)
@@ -1565,7 +1574,7 @@ private final class PreviewSenderSession: NSObject {
                     }
                 }
                 if !changed { return state }
-                return PreviewSenderMediaState(urls: state.urls, medias: medias, currentState: state.currentState, editedData: state.editedData, renderingPreviews: state.renderingPreviews)
+                return PreviewSenderMediaState(selection: state.selection, medias: medias, editedData: state.editedData, renderingPreviews: state.renderingPreviews)
             }
         }
 
@@ -1605,7 +1614,9 @@ private final class PreviewSenderSession: NSObject {
         }
 
         let urlSignal = urlsAndStateValue.get() |> deliverOnPrepareQueue
-        let urlsTransition: Signal<(UpdateTransition<Media>, [URL], PreviewSenderSendingState, [PreviewSenderPreparedMedia], [PreviewSenderMediaPreparation]), NoError> = urlSignal |> map { urlsAndState -> ([PreviewSenderPreparedMedia], [URL], PreviewSenderSendingState) in
+        typealias PreparedTransition = (UpdateTransition<Media>, PreviewSenderUrlAndState, [PreviewSenderPreparedMedia], [PreviewSenderMediaPreparation])
+        let account = self.context.account
+        let urlsTransition = prepareLatestPreview(urlSignal) { urlsAndState -> Signal<PreparedTransition, NoError> in
             let urls = urlsAndState.urls
             let state = urlsAndState.state
             var containers = urls.compactMap { url -> MediaSenderContainer? in
@@ -1625,21 +1636,19 @@ private final class PreviewSenderSession: NSObject {
             }
             let effectiveCollage = state.isCollage && urls.count > 1
             let cacheKey = state.withUpdatedIsCollage(effectiveCollage).preparationKey
-            return (buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[cacheKey] }, isCollage: effectiveCollage, previews: urlsAndState.previews), urls, state)
-        } |> map { [weak self] previews, urls, state in
-            guard let self else {
-                return (UpdateTransition(deleted: [], inserted: [], updated: []), urls, state, previews, [])
+            let previews = buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[cacheKey] }, isCollage: effectiveCollage, previews: urlsAndState.previews)
+            return preparePreviewMedias(left: previousMedias.with { $0 }, right: previews, isSecretRelated: isSecretRelated, account: account, placeholderResource: placeholderResource)
+            |> map { transition, preparations in
+                (transition, urlsAndState, previews, preparations)
             }
-            let effectiveCollage = state.isCollage && urls.count > 1
-            let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, isCollage: effectiveCollage, account: self.context.account, placeholderResource: placeholderResource)
-            return (transition, urls, state, previews, preparations)
         }
 
-        actionsDisposable.add(urlsTransition.start(next: { transition, urls, state, previews, preparations in
+        actionsDisposable.add(urlsTransition.start(next: { transition, selection, previews, preparations in
+            _ = previousMedias.swap(previews)
             updateState {
-                $0.apply(transition: transition, urls: urls, state: state)
+                $0.apply(transition: transition, selection: selection)
             }
-            let cacheState = state.withUpdatedIsCollage(state.isCollage && urls.count > 1)
+            let cacheState = selection.state.withUpdatedIsCollage(selection.state.isCollage && selection.urls.count > 1)
             _ = savedStateMedias.modify { current in
                 var current = current
                 current[cacheState.preparationKey] = previews
@@ -1684,8 +1693,12 @@ private final class PreviewSenderSession: NSObject {
         return available > 0 ? available : nil
     }
 
+    private var currentSelection: PreviewSenderUrlAndState {
+        PreviewSenderUrlAndState(urls: _urls, state: sendingState, previews: previews)
+    }
+
     private func applyMediaState(_ mediaState: PreviewSenderMediaState) {
-        let state = mediaState.currentState
+        guard !cleanedUp, mediaState.selection == currentSelection else { return }
         let medias = mediaState.medias
 
         let archiveResources: [LocalFileArchiveMediaResource] = medias.compactMap { media in
@@ -1706,7 +1719,6 @@ private final class PreviewSenderSession: NSObject {
             }
         }))
 
-        sendingState = state
         let isPreparing = senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
         if !isPreparing {
             flushPendingRenderSend()
@@ -1905,7 +1917,10 @@ private final class PreviewSenderSession: NSObject {
 
     private func setUrls(_ newUrls: [URL]) {
         let uniqueUrls = newUrls.uniqueElements
-        if _urls != uniqueUrls { pendingActions.invalidate() }
+        if _urls != uniqueUrls {
+            pendingActions.invalidate()
+            urlsAndStateValue.set(nil)
+        }
         _urls = uniqueUrls
         sendingState = sendingState.withSpoilerOverrides(keptFor: _urls)
         attachmentEdits.update(_urls)
@@ -2112,9 +2127,8 @@ private final class PreviewSenderSession: NSObject {
     }
 
     private func flushPendingRenderSend() {
-        let medias = stateValue.with { $0.medias }
-        let mediaUrls = stateValue.with { $0.urls }
-        guard !isRenderingEdit, let pending = pendingRenderSend, mediaUrls == _urls, !medias.contains(where: isPreviewPlaceholder) else { return }
+        let preview = stateValue.with { $0 }
+        guard !isRenderingEdit, let pending = pendingRenderSend, preview.selection == currentSelection, !preview.medias.contains(where: isPreviewPlaceholder) else { return }
         pendingRenderSend = nil
         publishStateIfReady()
         pending()
@@ -2689,7 +2703,7 @@ private final class PreviewSenderSession: NSObject {
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
         }
-        if appFile == nil, isRenderingEdit || stateValue.with({ $0.urls }) != _urls {
+        if appFile == nil, isRenderingEdit || stateValue.with({ $0.selection }) != currentSelection {
             pendingRenderSend = {
                 call.send(event, [.string("resend"), .string("")])
             }
@@ -2764,7 +2778,7 @@ private final class PreviewSenderSession: NSObject {
         let preview = stateValue.with { $0 }
         let state = preview.currentState
         let medias = preview.medias
-        if medias.contains(where: isPreviewPlaceholder) {
+        if preview.selection != currentSelection || medias.contains(where: isPreviewPlaceholder) {
             analyticsMediaJourney?.submissionBlocked(.preparation)
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
@@ -3071,6 +3085,8 @@ private final class PreviewSenderSession: NSObject {
     func cleanup() {
         guard !cleanedUp else { return }
         cleanedUp = true
+        disposable.dispose()
+        mediaPreparationQueues.forEach { $0.cancelAllOperations() }
         presentationDisposables.dispose()
         chatSession.disposeContextQuery()
         pendingActions.close()
@@ -3372,7 +3388,7 @@ private final class PreviewSenderSession: NSObject {
         let hasVideoCover = isSingleVideo && (medias.first as? TelegramMediaFile)?.videoCover != nil
         let cachedData = chatSession.cachedData as? CachedChannelData
         let canMakePaid = peer?.isChannel == true && cachedData?.flags.contains(.paidMediaAllowed) == true
-        let isPreparing = !isAppFile && (senderOptionsPending || medias.contains(where: isPreviewPlaceholder))
+        let isPreparing = !isAppFile && (senderOptionsPending || stateValue.with({ $0.selection }) != currentSelection || medias.contains(where: isPreviewPlaceholder))
         let canHaveCaption = isAppFile ? true : (medias.count == 1 ? medias[0].canHaveCaption : (sendingState.isCollage && !medias.isEmpty))
         let captionText = textView.string().trimmed
         let captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)

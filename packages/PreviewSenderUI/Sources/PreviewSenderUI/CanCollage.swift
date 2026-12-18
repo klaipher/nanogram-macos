@@ -16,7 +16,7 @@ public func canCollagesFromUrl(_ urls:[URL]) -> Bool {
     if canCollage {
         for url in urls {
             let mime = MIMEType(url.path)
-            let attrs = mime.hasPrefix("audio/") || mime.hasPrefix("video") ? CollageHooks.shared.fileAttributes(mime, url.path, true, true) : []
+            let attrs = mime.hasPrefix("audio/") ? CollageHooks.shared.fileAttributes(mime, url.path, true, true) : []
             let isGif = attrs.contains(where: { attr -> Bool in
                 switch attr {
                 case .Animated:

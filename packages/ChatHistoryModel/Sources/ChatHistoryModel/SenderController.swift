@@ -22,6 +22,19 @@ import InputView
 
 
 
+func orderedMediaEnqueue<Value>(_ operations: [Signal<[Value], NoError>]) -> Signal<[Value], NoError> {
+    let requests = Signal<Signal<[Value], NoError>, NoError> { subscriber in
+        for operation in operations {
+            subscriber.putNext(operation |> take(1))
+        }
+        subscriber.putCompletion()
+        return EmptyDisposable
+    }
+    return requests
+    |> queue
+    |> reduceLeft(value: [], f: { $0 + $1 })
+}
+
 public class Sender: NSObject {
     
     private static func previewForFile(_ path: String, frame: CGImage?, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
@@ -324,7 +337,7 @@ public class Sender: NSObject {
             }
             let cover: Signal<CGImage?, NoError>
             if !container.isFile, let customPreview, MIMEType(customPreview).hasPrefix("video") {
-                cover = VideoFirstFrameGenerator.signal(path: customPreview, maxSize: CGSize(width: 320, height: 320), mimeType: MIMEType(customPreview))
+                cover = VideoFirstFrameGenerator.cover(path: customPreview, maxSize: CGSize(width: 320, height: 320), mimeType: MIMEType(customPreview))
             } else {
                 cover = .single(nil)
             }
@@ -422,6 +435,8 @@ public class Sender: NSObject {
                     }
                     
                     
+                } else if mimeType.hasPrefix("video"), prepared == nil, PendingVideoRenders.shared.info(for: path) == nil {
+                    media = fileMedia(false)
                 } else if mimeType.hasPrefix("video") {
                     let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage, prepared: prepared)
                     
@@ -675,15 +690,7 @@ public class Sender: NSObject {
             })
         }
         
-        return combineLatest(senders) |> deliverOnMainQueue |> mapToSignal { results -> Signal<[MessageId?], NoError> in
-            
-            let result = results.reduce([], { messageIds, current -> [MessageId?] in
-                return messageIds + current
-            })
-            
-            return .single(result)
-            
-        }  |> take(1) 
+        return orderedMediaEnqueue(senders) |> deliverOnMainQueue
     }
     
     public static func enqueue(media:Media, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, query: String? = nil, collectionId: ItemCollectionId? = nil, customChatContents: ChatCustomContentsProtocol? = nil, sendPaidMessageStars: StarsAmount? = nil) ->Signal<[MessageId?],NoError> {

@@ -316,9 +316,9 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
 public func outgoingVideoThumbnail(resource: MediaResource, path: String, mimeType: String) -> Signal<CGImage?, NoError> {
     let size = CGSize(width: 320, height: 320)
     if requiresIsolatedVideoThumbnail(resource) {
-        return isolatedMediaThumbnail(path: path, maximumSize: size, identity: resource.id.stringRepresentation)
+        return boundedVideoPreparation(isolatedMediaThumbnail(path: path, maximumSize: size, identity: resource.id.stringRepresentation), seconds: 2)
     }
-    return VideoFirstFrameGenerator.signal(path: path, maxSize: size, mimeType: mimeType)
+    return VideoFirstFrameGenerator.cover(path: path, maxSize: size, mimeType: mimeType)
 }
 
 private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: MediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {

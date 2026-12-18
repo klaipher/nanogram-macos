@@ -16,6 +16,13 @@ private final class UncheckedSendableBox<Value>: @unchecked Sendable {
     }
 }
 
+func boundedVideoPreparation<Value>(_ input: Signal<Value?, NoError>, seconds: Double) -> Signal<Value?, NoError> {
+    return input
+    |> then(.single(nil))
+    |> timeout(seconds, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+    |> take(1)
+}
+
 public enum VideoFirstFrameGenerator {
     @available(macOS 14.0, *)
     static func makeAsset(path: String, mimeType: String) -> AVURLAsset {
@@ -52,8 +59,7 @@ public enum VideoFirstFrameGenerator {
     }
 
     @available(macOS 14.0, *)
-    private static func prepare(path: String, mimeType: String) async -> Outgoing? {
-        let asset = makeAsset(path: path, mimeType: mimeType)
+    private static func prepare(_ asset: AVURLAsset) async -> Outgoing? {
         do {
             guard let video = try await asset.loadTracks(withMediaType: .video).first else { return nil }
             let (naturalSize, transform) = try await video.load(.naturalSize, .preferredTransform)
@@ -63,8 +69,7 @@ public enum VideoFirstFrameGenerator {
             guard size.width >= 1, size.height >= 1, size.width <= 65535, size.height <= 65535,
                   duration.isFinite, duration > 0 else { return nil }
             let audio = try await asset.loadTracks(withMediaType: .audio)
-            let frame = await image(asset: asset, maxSize: CGSize(width: 320, height: 320))
-            return Outgoing(image: frame, size: size, duration: duration, hasAudio: !audio.isEmpty)
+            return Outgoing(image: nil, size: size, duration: duration, hasAudio: !audio.isEmpty)
         } catch {
             return nil
         }
@@ -72,7 +77,24 @@ public enum VideoFirstFrameGenerator {
 
     public static func outgoing(path: String, mimeType: String) -> Signal<Outgoing?, NoError> {
         guard #available(macOS 14.0, *) else { return .single(nil) }
-        return request { await prepare(path: path, mimeType: mimeType) }
+        return Signal { subscriber in
+            let asset = UncheckedSendableBox(makeAsset(path: path, mimeType: mimeType))
+            let metadata = request { await prepare(asset.value) }
+            let result = boundedVideoPreparation(metadata, seconds: 12)
+            |> mapToSignal { info -> Signal<Outgoing?, NoError> in
+                guard let info else { return .single(nil) }
+                let frame = request { await image(asset: asset.value, maxSize: CGSize(width: 320, height: 320)) }
+                return boundedVideoPreparation(frame, seconds: 2)
+                |> map { value in
+                    Outgoing(image: value, size: info.size, duration: info.duration, hasAudio: info.hasAudio)
+                }
+            }
+            return result.start(next: subscriber.putNext, completed: subscriber.putCompletion)
+        }
+    }
+
+    public static func cover(path: String, maxSize: CGSize, mimeType: String) -> Signal<CGImage?, NoError> {
+        return boundedVideoPreparation(signal(path: path, maxSize: maxSize, mimeType: mimeType), seconds: 2)
     }
 
     public static func signal(path: String, maxSize: CGSize, mimeType: String) -> Signal<CGImage?, NoError> {
