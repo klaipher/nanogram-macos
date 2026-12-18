@@ -1444,15 +1444,15 @@ final class DeviceBoundAppEncryptionParametersTests: AppEncryptionParametersTest
         XCTAssertEqual(magic(try envelope()), "TGKEY003")
     }
 
-    func testFreshStoreFallsBackToPasscodeEnvelopeWhileDeviceKeyIsUnavailable() throws {
+    func testFreshStoreWaitsForDeviceKeyAndRetriesWithoutWritingAPasscodeOnlyEnvelope() throws {
         keys.force(.unavailable)
-        let original = try bytes(makeParameters())
-        XCTAssertEqual(magic(try envelope()), "TGKEY002")
+        let parameters = makeParameters()
+        XCTAssertNil(parameters.decrypt())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".tempkeyEncrypted.v2").path))
         keys.force(nil)
-        installDeviceKeys(keys)
-        XCTAssertEqual(try bytes(makeParameters()), original)
+        parameters.retryAccess()
+        XCTAssertNotNil(parameters.decrypt())
         XCTAssertEqual(magic(try envelope()), "TGKEY003")
-        XCTAssertTrue(makeParameters().rotationRequested())
     }
 
     func testCommittedJournalFromPasscodeEnvelopeIsPromotedThenMigrated() throws {

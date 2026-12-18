@@ -636,13 +636,28 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.begin")
             #endif
+            if !retireUnprotectedAccountExport(rootPath: rootPath) {
+                Logger.shared.logCritical("DatabaseKey", "Cannot retire legacy account export")
+            }
             let appEncryption = AppEncryptionParameters(path: rootPath)
 
             let accountsMetadataPath = rootPath + "/accounts-metadata"
             var openedAccountManager: AccountManager<TelegramAccountManagerTypes>?
+            var openedMetadata: ValueBoxEncryptionParameters?
             let openAccountManager: () -> AppEncryptionStatus = {
                 if openedAccountManager != nil {
                     return .ok
+                }
+                let key = sharedDatabaseDeviceKey(rootPath: rootPath, create: true)
+                switch key.status {
+                case .available:
+                    break
+                case .missing:
+                    return .deviceKeyMissing
+                case .damaged:
+                    return .deviceKeyDamaged
+                default:
+                    return .deviceKeyUnavailable
                 }
                 DatabaseKeyMigrationExitGuard.shared.enter()
                 let probe = probeAccountsMetadata(rootPath: rootPath, basePath: accountsMetadataPath, owner: true)
@@ -653,19 +668,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                     return appEncryption.status()
                 })
                 Logger.shared.log("DatabaseKey", "accounts metadata: device key \(probe.deviceKey.rawValue), db \(probe.database), guard_db \(probe.guardDatabase), \(access)")
-                let encryptionParameters: ValueBoxEncryptionParameters?
+                let encryptionParameters: ValueBoxEncryptionParameters
                 switch access {
                 case .encrypted:
                     guard let parameters = probe.encryptionParameters else {
                         return .deviceKeyUnavailable
                     }
-                    encryptionParameters = parameters
+                    do {
+                        encryptionParameters = try protectedMetadataParameters(parameters, rootPath: rootPath, owner: true)
+                    } catch {
+                        return .databaseUnavailable
+                    }
                 case .plaintext:
-                    encryptionParameters = nil
+                    return .deviceKeyUnavailable
                 case let .blocked(status):
                     return status
                 }
-                let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters)
+                guard let accountManager = AccountManager<TelegramAccountManagerTypes>.openProtected(basePath: accountsMetadataPath, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters) else {
+                    return .databaseUnavailable
+                }
+                openedMetadata = encryptionParameters
                 openedAccountManager = accountManager
                 self.applyLeanSyncCoreDefault(accountManager: accountManager)
                 #if DEBUG || LOOM_BENCH
@@ -709,10 +731,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 return .ok
             }
             let coldStart = ColdStartLaunchFlow(encryption: appEncryption, openAccountsMetadata: openAccountManager, launch: { unlocked in
-                guard let accountManager = openedAccountManager else {
+                guard let accountManager = openedAccountManager, let openedMetadata else {
                     return .databaseUnavailable
                 }
-                return self.launchAfterUnlock(accountManager: accountManager, databaseKey: unlocked, appEncryption: appEncryption)
+                return self.launchAfterUnlock(accountManager: accountManager, databaseKey: unlocked, appEncryption: appEncryption, metadata: openedMetadata)
             }, passcodeAccepted: { passcode in
                 _ = self.coldStartUnlockedWithPasscode.swap(true)
                 if #available(macOS 10.15, *) {
@@ -873,14 +895,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     private let coldStartUnlockedWithPasscode = Atomic<Bool>(value: false)
     private let databaseKeyRotationLockDisposable = MetaDisposable()
 
-    private func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey unlocked: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters) -> AppEncryptionStatus {
+    private func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey unlocked: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters, metadata: ValueBoxEncryptionParameters) -> AppEncryptionStatus {
         let rootPath = containerUrl!
+        guard databaseEnvelopeVerifiesDeviceKey(rootPath: rootPath, status: .ok) else {
+            return .deviceKeyUnavailable
+        }
         let parameters: ValueBoxEncryptionParameters
         switch prepareDatabaseKeyLaunch(rootPath: rootPath, unlocked: unlocked, rotate: { databaseKeyAfterUnlock(appEncryption, unlocked: $0) }) {
         case let .blocked(status):
             Logger.shared.log("DatabaseKey", "launch blocked: no account database opens with the unlocked key, \(status.rawValue)")
             return status
-        case let .launch(launchParameters):
+        case let .launch(unprotected):
+            guard let launchParameters = protectedDatabaseParameters(unprotected, metadata: metadata, owner: true) else {
+                return .deviceKeyUnavailable
+            }
             #if DEBUG || LOOM_BENCH
             LaunchTimeline.mark("coldStart.databaseKeyReady")
             #endif
@@ -889,7 +917,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             }
             return .ok
         case let .migrate(migrateParameters):
-            parameters = migrateParameters
+            guard let protected = protectedDatabaseParameters(migrateParameters, metadata: metadata, owner: true) else {
+                return .deviceKeyUnavailable
+            }
+            parameters = protected
         }
         let localization = accountManager.transaction { transaction in
             return transaction.getSharedData(SharedDataKeys.localizationSettings)?.get(LocalizationSettings.self)
@@ -1320,16 +1351,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 
               
-                
-                let rawAccounts = sharedContext.activeAccounts
-                    |> map { _, accounts, _ -> [Account] in
-                        return accounts.map({ $0.1 })
-                }
-                let _ = (sharedAccountInfos(accountManager: sharedContext.accountManager, accounts: rawAccounts)
-                    |> deliverOn(Queue())).start(next: { infos in
-                        storeAccountsData(rootPath: rootPath, accounts: infos)
-                    })
-                
                 
                 let notificationsBindings = SharedNotificationBindings(navigateToChat: { account, peerId in
                     if let contextValue =  self.accountContext(for: account.id) {

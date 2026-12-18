@@ -29,6 +29,7 @@ class ShareViewController: NSViewController {
     private var passlock: SEPasslockController? = nil
     private let preparationQueue = Queue(name: "ShareViewController.preparation", qos: .userInitiated)
     private var preparationInProgress = false
+    private var protectedMetadata: ValueBoxEncryptionParameters?
     private var launchStarted = false
     private var cancelled = false
     
@@ -151,9 +152,14 @@ class ShareViewController: NSViewController {
                 self.refuseAccountsMetadata(.deviceKeyUnavailable, containerUrl: containerUrl)
                 return
             }
-            accountsMetadataEncryption = parameters
+            guard let protected = try? protectedMetadataParameters(parameters, rootPath: rootPath, owner: false) else {
+                self.refuseAccountsMetadata(.databaseUnavailable, containerUrl: containerUrl)
+                return
+            }
+            accountsMetadataEncryption = protected
         case .plaintext:
-            accountsMetadataEncryption = nil
+            self.refuseAccountsMetadata(.deviceKeyUnavailable, containerUrl: containerUrl)
+            return
         case let .blocked(status):
             self.refuseAccountsMetadata(status, containerUrl: containerUrl)
             return
@@ -210,6 +216,7 @@ class ShareViewController: NSViewController {
                 applyUILocalization(localization)
             }
             telegramUpdateTheme(updateTheme(with: themeSettings), window: nil, animated: false)
+            controller.protectedMetadata = accountsMetadataEncryption
             controller.presentAccountsMetadata(accountManager: accountManager, appEncryption: appEncryption, requiredLegacyPasscode: requiredLegacyPasscode, parameters: parameters, status: status, passcode: passcode)
         }
     }
@@ -269,9 +276,13 @@ class ShareViewController: NSViewController {
     private func launchExtension(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         
         
-        let extensionContext = self.extensionContext!
-
-        let containerUrl = ApiEnvironment.containerURL!
+        guard let containerUrl = ApiEnvironment.containerURL,
+              let extensionContext = self.extensionContext,
+              let metadata = self.protectedMetadata,
+              let encryptionParameters = protectedDatabaseParameters(encryptionParameters, metadata: metadata, owner: false) else {
+            self.cancelLaunch()
+            return
+        }
         
         let rootPath = containerUrl.path
 
@@ -292,17 +303,6 @@ class ShareViewController: NSViewController {
         
       
 
-        
-        let rawAccounts = sharedContext.activeAccounts
-            |> map { _, accounts, _ -> [Account] in
-                return accounts.map({ $0.1 })
-        }
-        let _ = (sharedAccountInfos(accountManager: sharedContext.accountManager, accounts: rawAccounts)
-            |> deliverOn(Queue())).start(next: { infos in
-                storeAccountsData(rootPath: rootPath, accounts: infos)
-            })
-        
-        
         
         let readyDisposable = MetaDisposable()
         _ = (self.context.get() |> mapToSignal { context -> Signal<AuthorizedApplicationContext?, NoError> in

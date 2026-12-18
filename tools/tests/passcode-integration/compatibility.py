@@ -40,7 +40,7 @@ def check(root, package, environment):
     probe = probe[probe.index('func databaseEncryptionParameters('):probe.index('#if !SHARE')]
     app = (root / 'Telegram-Mac/app/AppDelegate.swift').read_text()
     launch = app[app.index('        let prepareColdStart = Signal<'):app.index('    private func waitForLocalWipeLock(')]
-    dispatch = app[app.index('            DispatchQueue.main.async {', app.index('        case let .launch(launchParameters):')):app.index('        case let .migrate(migrateParameters):')]
+    dispatch = app[app.index('            DispatchQueue.main.async {', app.index('        case let .launch(unprotected):')):app.index('        case let .migrate(migrateParameters):')]
     metadata_start = app.index('            let data = combineLatest(accountManager.transaction {')
     metadata = app[metadata_start:app.index('                if let localization = localization {', metadata_start)]
     support = Path(__file__).with_name('CompatibilitySupport.swift').read_text()

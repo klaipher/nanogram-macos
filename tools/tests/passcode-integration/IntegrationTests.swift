@@ -1035,6 +1035,36 @@ final class DatabaseDeviceKeyProviderTests: XCTestCase {
         return environment
     }
 
+    func testSharedSessionKeyCrossesEditionsWithoutSharingWalletScopes() throws {
+        let keychain = IntegrationDeviceKeychain()
+        let direct = IntegrationDeviceKeys.environment
+        let other = try scopedEnvironment()
+        keychain.dataProtectionEntitled = false
+        XCTAssertEqual(sharedDatabaseDeviceKey(rootPath: root, create: false, environment: other, keychain: keychain.keychain).status, .missing)
+        XCTAssertTrue(keychain.inserts.isEmpty)
+        let owner = sharedDatabaseDeviceKey(rootPath: root, create: true, environment: direct, keychain: keychain.keychain)
+        XCTAssertEqual(owner.status, .available)
+        keychain.dataProtectionEntitled = true
+        let reader = sharedDatabaseDeviceKey(rootPath: root, create: false, environment: other, keychain: keychain.keychain)
+        XCTAssertEqual(reader.key, owner.key)
+        XCTAssertEqual(keychain.inserts.count, 1)
+        XCTAssertEqual(keychain.inserts.first?[kSecAttrSynchronizable as String] as? Bool, false)
+        keychain.copyFailure = errSecInteractionNotAllowed
+        XCTAssertEqual(sharedDatabaseDeviceKey(rootPath: root, create: true, environment: other, keychain: keychain.keychain).status, .unavailable)
+        XCTAssertEqual(keychain.inserts.count, 1)
+    }
+
+    func testMissingEnrolledSessionKeyIsNotReplaced() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data([1]).write(to: directory.appendingPathComponent(".session-enrolled"))
+        let keychain = IntegrationDeviceKeychain()
+        let result = sharedDatabaseDeviceKey(rootPath: directory.path, create: true, environment: IntegrationDeviceKeys.environment, keychain: keychain.keychain)
+        XCTAssertEqual(result.status, .missing)
+        XCTAssertTrue(keychain.inserts.isEmpty)
+    }
+
     func testQueryUsesTheSharedDataProtectionKeychainAndAProfileItem() throws {
         let keychain = IntegrationDeviceKeychain()
         let created = readDatabaseDeviceKey(rootPath: root, create: true, environment: IntegrationDeviceKeys.environment, keychain: keychain.keychain)
@@ -1046,7 +1076,7 @@ final class DatabaseDeviceKeyProviderTests: XCTestCase {
         XCTAssertEqual(insert[kSecUseDataProtectionKeychain as String] as? Bool, true)
         XCTAssertEqual(insert[kSecAttrAccessGroup as String] as? String, group)
         XCTAssertEqual(insert[kSecAttrSynchronizable as String] as? Bool, false)
-        XCTAssertEqual(insert[kSecAttrAccessible as String] as? String, kSecAttrAccessibleAfterFirstUnlock as String)
+        XCTAssertEqual(insert[kSecAttrAccessible as String] as? String, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
         XCTAssertEqual(insert[kSecClass as String] as? String, kSecClassGenericPassword as String)
         for search in keychain.searches {
             if search[kSecUseDataProtectionKeychain as String] as? Bool == true {
@@ -1618,7 +1648,7 @@ final class ColdStartLaunchFlowTests: XCTestCase {
 
     func testTheAppAndTheShareExtensionUseTheTestedDecisions() throws {
         let app = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
-        XCTAssertEqual(app.components(separatedBy: "AccountManager<TelegramAccountManagerTypes>(basePath:").count, 2)
+        XCTAssertEqual(app.components(separatedBy: "AccountManager<TelegramAccountManagerTypes>.openProtected(basePath:").count, 2)
         XCTAssertNotNil(app.range(of: "ColdStartLaunchFlow(encryption: appEncryption, openAccountsMetadata: openAccountManager"))
         XCTAssertNotNil(app.range(of: "switch prepareDatabaseKeyLaunch(rootPath: rootPath, unlocked: unlocked, rotate: { databaseKeyAfterUnlock(appEncryption, unlocked: $0) })"))
         XCTAssertNotNil(app.range(of: "migrateLegacyAccountPasscode(passcode, encryption: appEncryption, migrated: { code in"))
@@ -2112,11 +2142,13 @@ final class LocalWipeTests: XCTestCase {
         XCTAssertEqual(performPendingLocalWipe(rootPath: unreadable, deleteDeviceKey: deleteShared), .wiped(deviceKeyDeleted: false))
         shared.copyFailure = errSecInteractionNotAllowed
         let fallback = AppEncryptionParameters(path: unreadable)
-        let fallbackKey = try XCTUnwrap(fallback.decrypt())
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: unreadable + "/.tempkeyEncrypted.v2")).prefix(8), Data("TGKEY002".utf8))
+        XCTAssertNil(fallback.decrypt())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unreadable + "/.tempkeyEncrypted.v2"))
         XCTAssertEqual(shared.inserts.count, 1)
         shared.copyFailure = nil
-        XCTAssertEqual(AppEncryptionParameters(path: unreadable).decrypt()?.key, fallbackKey.key)
+        fallback.retryAccess()
+        XCTAssertNotNil(fallback.decrypt())
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: unreadable + "/.tempkeyEncrypted.v2")).prefix(8), Data("TGKEY003".utf8))
     }
 
     func testColdStartLogoutShredsAndRelaunchesSoAFreshProfileGetsANewDeviceKey() throws {
@@ -2372,7 +2404,7 @@ final class LocalWipeTests: XCTestCase {
         let release = try offset(of: "releaseLocalWipeLock(lock)", in: source, after: wipe)
         let retry = try offset(of: "guard confirmLocalWipeRetry(rootPath: rootPath) else {", in: source, after: release)
         XCTAssertLessThan(failure, waitLock)
-        for later in ["configureDatabasePasscodeTransactions()", "configureDatabaseDeviceKey()", "AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>(", "removeLocalWipeLeftovers(rootPath: rootPath)"] {
+        for later in ["configureDatabasePasscodeTransactions()", "configureDatabaseDeviceKey()", "AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>.openProtected(", "removeLocalWipeLeftovers(rootPath: rootPath)"] {
             XCTAssertLessThan(retry, try offset(of: later, in: source, after: launch), later)
         }
         let leftovers = try offset(of: "removeLocalWipeLeftovers(rootPath: rootPath)", in: source, after: launch)
@@ -2538,7 +2570,7 @@ final class ProfileDataFormatTests: XCTestCase {
         let check = try XCTUnwrap(app.range(of: "if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {")).lowerBound
         let refusal = app[check...]
         XCTAssertNotNil(refusal.range(of: "refuseNewerProfile()\n                return\n            }\n            recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)"))
-        for later in ["performPendingLocalWipe(rootPath: rootPath, holdingLock: true)", "configureDatabasePasscodeTransactions()\n", "configureDatabaseDeviceKey()\n", "let appEncryption = AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>(basePath:"] {
+        for later in ["performPendingLocalWipe(rootPath: rootPath, holdingLock: true)", "configureDatabasePasscodeTransactions()\n", "configureDatabaseDeviceKey()\n", "let appEncryption = AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>.openProtected(basePath:"] {
             let position = try XCTUnwrap(app.range(of: later), later).lowerBound
             XCTAssertLessThan(check, position, later)
         }

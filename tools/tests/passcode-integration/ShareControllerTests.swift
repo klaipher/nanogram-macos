@@ -188,6 +188,12 @@ private enum SqliteValueBox {
     static func probeDatabaseKeyState(basePath: String, encryptionParameters: ValueBoxEncryptionParameters) -> ValueBoxDatabaseKeyState { .current }
 }
 
+private func protectedMetadataParameters(_ parameters: ValueBoxEncryptionParameters, rootPath: String, owner: Bool) throws -> ValueBoxEncryptionParameters {
+    XCTAssertFalse(owner)
+    XCTAssertFalse(Thread.isMainThread)
+    return parameters
+}
+
 __SHARE_METADATA_PROBE__
 
 private final class ShareViewController: ShareControllerBase {

@@ -487,7 +487,7 @@ static BOOL DatabaseWrite(NSData *data, NSString *path) {
         if (envelope != nil && derivedKey != NULL) { *derivedKey = key; }
         return envelope;
     }
-    if (deviceBound || payload.length != 48) { return nil; }
+    if (databaseDeviceKeyOwner || deviceBound || payload.length != 48) { return nil; }
     return DatabaseSeal(payload, passcode, derivedKey);
 }
 

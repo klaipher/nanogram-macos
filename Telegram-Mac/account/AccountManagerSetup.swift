@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CryptoKit
 import TelegramCore
 import Postbox
 import PasscodeCore
@@ -76,7 +77,7 @@ func databaseDeviceKeyAccess(bundleURL: URL) -> AnyObject? {
         applications.append(application)
     }
     var access: SecAccess?
-    guard SecAccessCreate("Telegram" as CFString, applications as CFArray, &access) == errSecSuccess, let access else {
+    guard SecAccessCreate("Nanogram" as CFString, applications as CFArray, &access) == errSecSuccess, let access else {
         return nil
     }
     return access
@@ -142,9 +143,8 @@ struct DatabaseDeviceKeychain {
         }, add: { query in
             return SecItemAdd(query as CFDictionary, nil)
         }, random: {
-            var key = Data(count: 32)
-            let status = key.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-            return status == errSecSuccess ? key : nil
+            var generator = SystemRandomNumberGenerator()
+            return Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
         }, access: {
             return databaseDeviceKeyAccess(bundleURL: bundleURL)
         }, dataProtectionEntitled: { accessGroup in
@@ -230,7 +230,7 @@ func readDatabaseDeviceKey(service: String, account: String, accessGroup: String
     var insert: [String: Any]
     if entitled {
         insert = dataProtectionQuery
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     } else {
         guard let access = keychain.access() else {
             return DatabaseDeviceKey.unavailable()
@@ -312,12 +312,87 @@ func deleteDatabaseDeviceKey(rootPath: String, environment: PasscodeEnvironment 
 }
 #endif
 
+private func sharedDeviceService(_ group: String) -> String {
+    return "org.nanogram.database.shared.v2." + group
+}
+
+@available(macOS 10.15, *)
+func sharedDatabaseDeviceKey(rootPath: String, create: Bool, environment: PasscodeEnvironment = .shared, keychain: DatabaseDeviceKeychain = .system()) -> DatabaseDeviceKey {
+    guard let group = try? environment.sharedAccessGroup() else {
+        return .unavailable()
+    }
+    let service = sharedDeviceService(group)
+    let account = databaseDeviceKeyAccount(rootPath: rootPath)
+    var shared = keychain
+    shared.dataProtectionEntitled = { _ in false }
+    let current = readDatabaseDeviceKey(service: service, account: account, accessGroup: group, create: false, keychain: shared)
+    guard current.status == .missing else { return current }
+    if databaseEnvelopeVerifiesDeviceKey(rootPath: rootPath, status: .ok) {
+        return readDatabaseDeviceKey(rootPath: rootPath, create: false, environment: environment, keychain: keychain)
+    }
+    guard create else { return .missing() }
+    let marker = (rootPath as NSString).appendingPathComponent(".session-enrolled")
+    guard !FileManager.default.fileExists(atPath: marker) else { return .missing() }
+    return readDatabaseDeviceKey(service: service, account: account, accessGroup: group, create: true, keychain: shared)
+}
+
 func configureDatabaseDeviceKey() {
     guard #available(macOS 10.15, *) else { return }
-    AppEncryptionParameters.setDeviceKeyProvider({ rootPath, _ in
-        return readDatabaseDeviceKey(rootPath: rootPath, create: false)
-    }, owner: false)
+    #if SHARE
+    let owner = false
+    #else
+    let owner = true
+    #endif
+    AppEncryptionParameters.setDeviceKeyProvider({ rootPath, create in
+        return sharedDatabaseDeviceKey(rootPath: rootPath, create: owner && create)
+    }, owner: owner)
 }
+
+#if canImport(TelegramCore) && canImport(Postbox)
+@available(macOS 10.15, *)
+func protectedMetadataParameters(_ parameters: ValueBoxEncryptionParameters, rootPath: String, owner: Bool) throws -> ValueBoxEncryptionParameters {
+    let context = Data("nanogram.mac.session.v1".utf8)
+    let key = Data(HMAC<SHA256>.authenticationCode(for: context, using: SymmetricKey(data: parameters.key.data)))
+    let cipher = try SessionCipher(key: key)
+    let root = URL(fileURLWithPath: rootPath)
+    let marker = root.appendingPathComponent(".session-enrolled")
+    if owner && !FileManager.default.fileExists(atPath: root.appendingPathComponent("accounts-metadata/atomic-state").path) {
+        let members = try FileManager.default.contentsOfDirectory(atPath: rootPath)
+        guard !members.contains(where: { $0.hasPrefix("account-") }) else {
+            throw SessionStorageError.invalid
+        }
+    }
+    let lockFile = root.appendingPathComponent(".session-enrollment.lock")
+    let flags = owner ? O_CREAT | O_RDWR : O_RDONLY
+    let fd = open(lockFile.path, flags | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
+    guard fd >= 0 else { throw SessionStorageError.unavailable }
+    defer { close(fd) }
+    let mode = owner ? LOCK_EX : LOCK_SH
+    guard flock(fd, mode | LOCK_NB) == 0 else { throw SessionStorageError.unavailable }
+    defer { flock(fd, LOCK_UN) }
+    let record: Data
+    do {
+        let attributes = try FileManager.default.attributesOfItem(atPath: marker.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular, let bytes = attributes[.size] as? NSNumber, bytes.intValue <= 1024 else {
+            throw SessionStorageError.invalid
+        }
+        record = try Data(contentsOf: marker)
+    } catch let error as CocoaError where owner && (error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile) {
+        try cipher.migrateAccountFiles(metadataDirectory: root.appendingPathComponent("accounts-metadata"))
+        try cipher.seal(Data([1]), context: context).write(to: marker, options: .atomic)
+        record = try Data(contentsOf: marker)
+    }
+    guard try cipher.open(record, context: context) == Data([1]) else {
+        throw SessionStorageError.invalid
+    }
+    return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: owner, key: parameters.key, salt: parameters.salt, previous: parameters.previous, sessionProtection: cipher)
+}
+
+func protectedDatabaseParameters(_ parameters: ValueBoxEncryptionParameters, metadata: ValueBoxEncryptionParameters, owner: Bool) -> ValueBoxEncryptionParameters? {
+    guard let protection = metadata.sessionProtection else { return nil }
+    return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: owner, key: parameters.key, salt: parameters.salt, previous: parameters.previous, sessionProtection: protection)
+}
+#endif
 
 func migrateLegacyAccountPasscode(_ challenge: PostboxAccessChallengeData, encryption: AppEncryptionParameters, migrated: (String) -> Void = { _ in }) -> Bool {
     let value: String
@@ -916,7 +991,13 @@ func deleteDatabaseDeviceKeyIfSupported(rootPath: String) -> Bool {
     guard #available(macOS 10.15, *) else {
         return true
     }
-    return deleteDatabaseDeviceKey(rootPath: rootPath)
+    guard let group = try? PasscodeEnvironment.shared.sharedAccessGroup() else {
+        return false
+    }
+    var keychain = DatabaseDeviceKeychain.system()
+    keychain.dataProtectionEntitled = { _ in false }
+    let removed = deleteDatabaseDeviceKey(service: sharedDeviceService(group), account: databaseDeviceKeyAccount(rootPath: rootPath), accessGroup: group, keychain: keychain, delete: { SecItemDelete($0 as CFDictionary) })
+    return deleteDatabaseDeviceKey(rootPath: rootPath) && removed
 }
 
 func shredLocalDatabaseKey(rootPath: String, deleteDeviceKey: (String) -> Bool = deleteDatabaseDeviceKeyIfSupported(rootPath:)) -> Bool {

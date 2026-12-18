@@ -109,6 +109,8 @@ func installTelegramThemeHooks() {}
 func initializeAccountManagement() {}
 
 public struct TelegramAccountManagerTypes {}
+func protectedMetadataParameters(_ parameters: ValueBoxEncryptionParameters, rootPath: String, owner: Bool) throws -> ValueBoxEncryptionParameters { parameters }
+func retireUnprotectedAccountExport(rootPath: String) -> Bool { true }
 struct ValueBoxEncryptionParameters {
     struct Key { init?(data: Data) {} }
     struct Salt { init?(data: Data) {} }
@@ -132,6 +134,7 @@ public final class AccountManager<T> {
     let basePath = "/synthetic"
     let mediaBox = MediaBox()
     init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters?) {}
+    static func openProtected(basePath: String, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters) -> AccountManager<T>? { nil }
     static func openReadOnly(basePath: String, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters?) -> AccountManager<T>? { nil }
     func transaction<R>(_ body: @escaping (AccountTransaction) -> R) -> Signal<R, NoError> { .never() }
 }
@@ -173,7 +176,7 @@ final class LaunchFixture {
     let window = NSWindow()
     var rustEngineCrash: RustCrash?
     func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {}
-    func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters) -> AppEncryptionStatus { .ok }
+    func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters, metadata: ValueBoxEncryptionParameters) -> AppEncryptionStatus { .ok }
     func launch(rootPath: String, window: NSWindow) {
 __APP_COLD_START__
     func dispatchLaunch(accountManager: AccountManager<TelegramAccountManagerTypes>, launchParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) -> AppEncryptionStatus {
