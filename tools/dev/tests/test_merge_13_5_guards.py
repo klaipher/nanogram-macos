@@ -37,9 +37,14 @@ class PreviewSenderPlaintextTests(unittest.TestCase):
     def test_a_promoted_app_file_is_exported_not_copied(self):
         text = read("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift")
         start = text.index("private func promoteAppFileAndInsert")
-        body = text[start:start + 2500]
-        self.assertIn("MediaBoxContent.export(path: data.path", body)
-        self.assertNotIn("copyItem(atPath: data.path", body)
+        body = text[start:text.index("func insertAdditionUrls", start)]
+        self.assertIn("PreparedAppAttachment", body)
+        self.assertLess(body.index("deliverOn(resourcesQueue)"), body.index("PreparedAppAttachment"))
+        self.assertLess(body.index("PreparedAppAttachment"), body.index("deliverOnMainQueue"))
+        helper = text[text.index("final class PreparedAppAttachment"):text.index("func prepareLatestPreview")]
+        self.assertIn("data.export(to: url.path)", helper)
+        self.assertNotIn("copyItem(", helper + body)
+        self.assertNotIn("data.path", helper + body)
 
 
 class WalletEditionGateTests(unittest.TestCase):

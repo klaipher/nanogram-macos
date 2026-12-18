@@ -378,6 +378,26 @@ private func buildPreviewMedias(containers: [MediaSenderContainer], savedState: 
     return result
 }
 
+final class PreparedAppAttachment {
+    private var url: URL?
+
+    init?(data: MediaResourceData, url: URL) {
+        guard data.complete, data.export(to: url.path) else { return nil }
+        self.url = url
+    }
+
+    func takeURL() -> URL? {
+        defer { self.url = nil }
+        return self.url
+    }
+
+    deinit {
+        if let url {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
 func prepareLatestPreview<Input, Output>(_ selections: Signal<Input?, NoError>, prepare: @escaping (Input) -> Signal<Output, NoError>) -> Signal<Output, NoError> {
     return selections |> mapToSignal { selection -> Signal<Output, NoError> in
         guard let selection else { return .complete() }
@@ -2016,8 +2036,11 @@ private final class PreviewSenderSession: NSObject {
     private func promoteAppFileAndInsert(_ list: [URL], route: AnalyticsMediaJourney.Spec.Step) {
         guard !pendingActions.isClosed, !sent, let file = appFile, canAcceptAdditionalMedia(), !list.isEmpty else { return }
         let mediaBox = context.account.postbox.mediaBox
-        appFilePromoteDisposable.set((mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
-            guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile != nil else { return }
+        let result = mediaBox.resourceData(file.resource)
+        |> filter { $0.complete }
+        |> take(1)
+        |> deliverOn(resourcesQueue)
+        |> map { data -> PreparedAppAttachment? in
             let ext: String
             if let nameExt = file.fileName?.nsstring.pathExtension, !nameExt.isEmpty {
                 ext = nameExt
@@ -2026,9 +2049,13 @@ private final class PreviewSenderSession: NSObject {
             } else {
                 ext = "mp4"
             }
-            let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_preview_\(file.fileId.id)_\(arc4random()).\(ext)")
-            // The media store keeps files encrypted at rest; export writes the plaintext copy that gets attached.
-            guard MediaBoxContent.export(path: data.storagePath, to: tempUrl.path) else {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("tg_preview_\(UUID().uuidString)").appendingPathExtension(ext)
+            return PreparedAppAttachment(data: data, url: url)
+        }
+        |> deliverOnMainQueue
+        appFilePromoteDisposable.set(result.start(next: { [weak self] attachment in
+            guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile?.fileId == file.fileId else { return }
+            guard let tempUrl = attachment?.takeURL() else {
                 NSSound.beep()
                 return
             }

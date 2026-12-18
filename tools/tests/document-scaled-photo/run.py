@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[3]
 source_path = 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift'
 source = subprocess.check_output(['git', 'show', 'HEAD:' + source_path], cwd=ROOT, text=True) if '--baseline' in sys.argv else (ROOT / source_path).read_text()
 start = source.index('private func cachedScaledPhotoImage(') if 'private func cachedScaledPhotoImage(' in source else source.index('private func fetchCachedScaledImageRepresentation(')
-implementation = source[start:source.index('private func fetchCachedVideoFirstFrameRepresentation(', start)]
+implementation = source[start:source.index('private func fetchCachedScaledVideoFirstFrameRepresentation(', start)]
 implementation = (ROOT / 'packages/DocumentXPC/Sources/DocumentXPC/DocumentReceivedMedia.swift').read_text().replace('import Foundation\n', '') + '\n' + implementation
 consumer = (ROOT / 'packages/TelegramMediaUtils/Sources/TelegramMediaUtils/PhotoImages.swift').read_text().split('private func chatMessagePhotoThumbnailDatas(', 1)[1]
 selection = consumer[consumer.index('        let size = CGSize(width: 160.0, height: 160.0)'):consumer.index('        let signal = maybeFullSize')]

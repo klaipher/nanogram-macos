@@ -1,4 +1,5 @@
 import XCTest
+import Postbox
 import SwiftSignalKit
 @testable import PreviewSenderUI
 
@@ -19,6 +20,34 @@ final class PreviewPreparationTests: XCTestCase {
         func finish(_ value: Int) {
             self.send?(value)
         }
+    }
+
+    func testPromotionExportsEncryptedDataAndOnlyKeepsTheClaimedFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let box = MediaBox(basePath: root.path, isMainProcess: false)
+        defer { withExtendedLifetime(box) {} }
+        let key = try XCTUnwrap(MediaBoxEncryptionKey(id: 2, key: Data(repeating: 4, count: 32)))
+        box.encryptionKeyProvider = { key }
+        box.encryptWrites = true
+        let file = root.appendingPathComponent("video")
+        let bytes = Data([1, 2, 3, 4])
+        XCTAssertTrue(MediaBoxContent.write(bytes, to: file.path))
+        XCTAssertTrue(MediaBoxContent.isEncrypted(path: file.path))
+        let data = MediaResourceData(path: file.path, offset: 0, size: Int64(bytes.count), complete: true)
+        let unused = root.appendingPathComponent("cancelled.mp4")
+        let kept = root.appendingPathComponent("sent.mp4")
+        var first = PreparedAppAttachment(data: data, url: unused)
+        XCTAssertNotNil(first)
+        XCTAssertEqual(try Data(contentsOf: unused), bytes)
+        first = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unused.path))
+        var second = PreparedAppAttachment(data: data, url: kept)
+        XCTAssertEqual(second?.takeURL(), kept)
+        XCTAssertNil(second?.takeURL())
+        second = nil
+        XCTAssertEqual(try Data(contentsOf: kept), bytes)
     }
 
     func testQueuesAreBoundedAndOrderingFollowsSelection() {

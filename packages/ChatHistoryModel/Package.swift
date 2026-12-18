@@ -38,6 +38,7 @@ let package = Package(
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "InlineStickers", package: "InlineStickers"),
+                .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils"),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),

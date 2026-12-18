@@ -8,7 +8,7 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path))
+        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     private func section(_ source: String, from start: String, to end: String) throws -> String {
@@ -64,7 +64,7 @@ final class DocumentPhaseOneIngressTests: XCTestCase {
 
     private func receivedPDFRouteViolations(_ current: String) throws -> [String] {
         let route = try section(current, from: "private func cachedScaledPhotoImage(", to: "private func fetchCachedScaledImageRepresentation(")
-        let caller = try section(current, from: "private func fetchCachedScaledImageRepresentation(", to: "private func fetchCachedVideoFirstFrameRepresentation(")
+        let caller = try section(current, from: "private func fetchCachedScaledImageRepresentation(", to: "private func fetchCachedScaledVideoFirstFrameRepresentation(")
         let compact = route.components(separatedBy: .whitespacesAndNewlines).joined()
         return violations(compact, requiring: [
             "{guardMediaRenderHooks.shared.requiresPDFService(data,isLocal)else{return.single(NSImage(isolatedData:data))}",
