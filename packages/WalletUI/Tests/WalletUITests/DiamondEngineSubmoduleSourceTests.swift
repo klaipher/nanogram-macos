@@ -161,7 +161,7 @@ final class DiamondEngineSubmoduleSourceTests: WalletUITestCase {
         try assertBlocksMatch([
             SourceBlock("InteractiveDiamondLayer.swift", "func update(context: MetalEngineSubjectContext)", [
                 ("let host = self.superlayer?.delegate as? UIView\nlet pixelsPerPoint = host?.nanogramDisplayScale ?? mainWindowDisplayScale", "let display = self.renderingDisplay()\nlet pixelsPerPoint = display.scale"),
-                ("let screen = host?.window?.windowScene?.screen ?? mainWindowScreen\nlet highDynamicRange = screen.potentialEDRHeadroom > 1.0", "let highDynamicRange = display.headroom > 1.0"),
+                ("let screen = host?.window?.windowScene?.screen ?? mainWindowScreen\nlet highDynamicRange = (screen?.potentialEDRHeadroom ?? 1.0) > 1.0", "let highDynamicRange = display.headroom > 1.0"),
                 ("commands: { [weak self] commandBuffer, renderer -> RenderedFrame? in", "commands: { [weak self] commandBuffer, renderer -> MTLTexture? in"),
                 ("return RenderedFrame(texture: targets.color, commandBuffer: commandBuffer)", "return targets.color"),
                 ("inputs: frame, commands: { [weak self] encoder, placement, frame in\nguard let frame else { return }", "inputs: frame, commands: { [weak self] encoder, placement, texture in\nguard let texture else { return }"),
