@@ -117,6 +117,8 @@ private final class AdaptedCallVideoSource: VideoSource {
         
         CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
         
+        let incoming = CallFrameSlot<OngoingGroupCallContext.VideoFrameData>()
+        let ready = CallFrameSlot<Output>()
         self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] videoFrameData in
             guard let self, let textureCache = self.textureCache else {
                 return
@@ -128,65 +130,67 @@ private final class AdaptedCallVideoSource: VideoSource {
                 return
             }
             
-            let rotationAngle: Float
-            switch videoFrameData.deviceRelativeOrientation ?? videoFrameData.orientation {
-            case .rotation0:
-                rotationAngle = 0.0
-            case .rotation90:
-                rotationAngle = Float.pi * 0.5
-            case .rotation180:
-                rotationAngle = Float.pi
-            case .rotation270:
-                rotationAngle = Float.pi * 3.0 / 2.0
-            }
-            
-            let followsDeviceOrientation = videoFrameData.deviceRelativeOrientation != nil
-            
-            var mirrorDirection: Output.MirrorDirection = []
-            
-            var sourceId: Int = 0
-            if videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically {
-                sourceId = 1
-            }
-            
-            if let deviceRelativeOrientation = videoFrameData.deviceRelativeOrientation, deviceRelativeOrientation != videoFrameData.orientation {
-                let shouldMirror = videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically
-                
-                var mirrorHorizontally = false
-                var mirrorVertically = false
-                
-                if shouldMirror {
-                    switch deviceRelativeOrientation {
-                    case .rotation0:
-                        mirrorHorizontally = true
-                    case .rotation90:
-                        mirrorVertically = true
-                    case .rotation180:
-                        mirrorHorizontally = true
-                    case .rotation270:
-                        mirrorVertically = true
-                    }
-                }
-                
-                if mirrorHorizontally {
-                    mirrorDirection.insert(.horizontal)
-                }
-                if mirrorVertically {
-                    mirrorDirection.insert(.vertical)
-                }
-            } else {
-                if videoFrameData.mirrorHorizontally {
-                    mirrorDirection.insert(.horizontal)
-                }
-                if videoFrameData.mirrorVertically {
-                    mirrorDirection.insert(.vertical)
-                }
-            }
-            
+            guard incoming.offer(videoFrameData) else { return }
             queue.async { [weak self] in
-                if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 {
+                guard let videoFrameData = incoming.take(), let self else { return }
+                if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 {
                     return
                 }
+                let rotationAngle: Float
+                switch videoFrameData.deviceRelativeOrientation ?? videoFrameData.orientation {
+                case .rotation0:
+                    rotationAngle = 0.0
+                case .rotation90:
+                    rotationAngle = Float.pi * 0.5
+                case .rotation180:
+                    rotationAngle = Float.pi
+                case .rotation270:
+                    rotationAngle = Float.pi * 3.0 / 2.0
+                }
+
+                let followsDeviceOrientation = videoFrameData.deviceRelativeOrientation != nil
+
+                var mirrorDirection: Output.MirrorDirection = []
+
+                var sourceId: Int = 0
+                if videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically {
+                    sourceId = 1
+                }
+
+                if let deviceRelativeOrientation = videoFrameData.deviceRelativeOrientation, deviceRelativeOrientation != videoFrameData.orientation {
+                    let shouldMirror = videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically
+
+                    var mirrorHorizontally = false
+                    var mirrorVertically = false
+
+                    if shouldMirror {
+                        switch deviceRelativeOrientation {
+                        case .rotation0:
+                            mirrorHorizontally = true
+                        case .rotation90:
+                            mirrorVertically = true
+                        case .rotation180:
+                            mirrorHorizontally = true
+                        case .rotation270:
+                            mirrorVertically = true
+                        }
+                    }
+
+                    if mirrorHorizontally {
+                        mirrorDirection.insert(.horizontal)
+                    }
+                    if mirrorVertically {
+                        mirrorDirection.insert(.vertical)
+                    }
+                } else {
+                    if videoFrameData.mirrorHorizontally {
+                        mirrorDirection.insert(.horizontal)
+                    }
+                    if videoFrameData.mirrorVertically {
+                        mirrorDirection.insert(.vertical)
+                    }
+                }
+
                 let output: Output
                 switch videoFrameData.buffer {
                 case let .argb(nativeBuffer):
@@ -325,10 +329,9 @@ private final class AdaptedCallVideoSource: VideoSource {
                     return
                 }
                 
-                DispatchQueue.main.async {
-                    guard let self else {
-                        return
-                    }
+                guard ready.offer(output) else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let output = ready.take() else { return }
                     if CallVideoTuning.isOptimized && self.onUpdatedListeners.isEmpty {
                         return
                     }

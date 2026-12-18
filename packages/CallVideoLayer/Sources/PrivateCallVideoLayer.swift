@@ -196,6 +196,9 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             return
         }
         
+        context.addCustomCompletion {
+            withExtendedLifetime(videoTextures) {}
+        }
         if !self.blurredLayer.isHidden, let blurredRenderSpec = self.blurredRenderSpec {
             self.updateBlur(context: context, spec: blurredRenderSpec, video: videoTextures)
         }
