@@ -141,6 +141,34 @@ final class VideoFirstFrameGeneratorTests: XCTestCase {
         XCTAssertEqual(completions, 0)
     }
 
+    func testOutgoingPreviewKeepsMetadataAndLimitsOnlyTheThumbnail() throws {
+        let url = try writeClip(side: 640, fileType: .mp4, pathExtension: nil)
+        let image = expectation(description: "metadata and first frame")
+        let done = expectation(description: "completed once")
+        let request = VideoFirstFrameGenerator.outgoing(path: url.path, mimeType: "video/mp4").start(next: { value in
+            XCTAssertEqual(value?.image?.width, 320)
+            XCTAssertEqual(value?.image?.height, 320)
+            XCTAssertEqual(value?.size, CGSize(width: 640, height: 640))
+            XCTAssertEqual(value?.duration ?? 0, 1, accuracy: 0.12)
+            XCTAssertEqual(value?.hasAudio, false)
+            image.fulfill()
+        }, completed: { done.fulfill() })
+        defer { request.dispose() }
+        wait(for: [image, done], timeout: 15, enforceOrder: true)
+    }
+
+    func testUnreadableOutgoingVideoDoesNotBlockTheFile() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let missing = expectation(description: "empty metadata")
+        let done = expectation(description: "can still send as file")
+        let request = VideoFirstFrameGenerator.outgoing(path: url.path, mimeType: "video/mp4").start(next: { value in
+            XCTAssertNil(value)
+            missing.fulfill()
+        }, completed: { done.fulfill() })
+        defer { request.dispose() }
+        wait(for: [missing, done], timeout: 10, enforceOrder: true)
+    }
+
     func testMissingLocalFileDeliversNilAndCompletes() {
         let empty = expectation(description: "missing frame")
         let done = expectation(description: "finished")

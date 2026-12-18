@@ -302,38 +302,24 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
     if requiresIsolatedVideoThumbnail(resource) {
         return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
     }
-    if #available(macOS 14.0, *) {
-        return VideoFirstFrameGenerator.signal(path: resourceData.storagePath, maxSize: CGSize(width: 800.0, height: 800.0), mimeType: "video/mp4")
-        |> castError(FetchVideoFirstFrameError.self)
-        |> deliverOn(cacheThreadPool)
-        |> mapToSignal { image -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> in
-            guard let image, let path = writeFirstFrameJPEG(image) else {
-                return .fail(.generic)
-            }
-            return .single(.temporaryPath(path))
+    return VideoFirstFrameGenerator.signal(path: resourceData.storagePath, maxSize: CGSize(width: 800, height: 800), mimeType: "video/mp4")
+    |> castError(FetchVideoFirstFrameError.self)
+    |> deliverOn(cacheThreadPool)
+    |> mapToSignal { image -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> in
+        guard let image, let path = writeFirstFrameJPEG(image) else {
+            return .fail(.generic)
         }
+        return .single(.temporaryPath(path))
     }
-    return Signal { subscriber in
-        do {
-            let asset = mediaBoxAsset(path: resourceData.storagePath, pathExtension: "mov")
-            let imageGenerator = AVAssetImageGenerator(asset: asset)
-            imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
-            imageGenerator.appliesPreferredTrackTransform = true
-            
-            let fullSizeImage = try imageGenerator.copyCGImage(at: .zero, actualTime: nil)
-            guard let path = writeFirstFrameJPEG(fullSizeImage) else {
-                subscriber.putError(.generic)
-                return EmptyDisposable
-            }
-            subscriber.putNext(.temporaryPath(path))
-            subscriber.putCompletion()
-        } catch {
-            subscriber.putError(.generic)
-        }
-        return EmptyDisposable
-    } |> runOn(cacheThreadPool)
 }
 
+public func outgoingVideoThumbnail(resource: MediaResource, path: String, mimeType: String) -> Signal<CGImage?, NoError> {
+    let size = CGSize(width: 320, height: 320)
+    if requiresIsolatedVideoThumbnail(resource) {
+        return isolatedMediaThumbnail(path: path, maximumSize: size, identity: resource.id.stringRepresentation)
+    }
+    return VideoFirstFrameGenerator.signal(path: path, maxSize: size, mimeType: mimeType)
+}
 
 private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: MediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
    

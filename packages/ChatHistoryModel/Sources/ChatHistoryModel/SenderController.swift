@@ -15,6 +15,7 @@ import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
 import TelegramMediaImages
+import TelegramMediaUtils
 import MediaFetchPolicy
 import MediaSenderTypes
 import InputView
@@ -23,7 +24,7 @@ import InputView
 
 public class Sender: NSObject {
     
-    private static func previewForFile(_ path: String, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
+    private static func previewForFile(_ path: String, frame: CGImage?, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
         var preview:[TelegramMediaImageRepresentation] = []
         
 //        if isDirectory(path) {
@@ -59,11 +60,7 @@ public class Sender: NSObject {
             if let frame = PendingVideoRenders.shared.info(for: path)?.frame, let source = remoteImageSourceCreateWithData(frame as CFData, nil) {
                 fullSizeImage = remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
             } else {
-                let asset = AVAsset(url: URL(fileURLWithPath: path))
-                let imageGenerator = AVAssetImageGenerator(asset: asset)
-                imageGenerator.maximumSize = CGSize(width: 320, height: 320)
-                imageGenerator.appliesPreferredTrackTransform = true
-                fullSizeImage = try? imageGenerator.copyCGImage(at: .zero, actualTime: nil)
+                fullSizeImage = frame
             }
             
             if let image = fullSizeImage {
@@ -311,21 +308,38 @@ public class Sender: NSObject {
     }
     
     public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
-        let signal = Signal<(Media,String), NoError> { (subscriber) in
-            
-            let path = container.path
-            var media:Media!
-            
-            var randomId: Int64 = 0
-            if let preferredRandomId = preferredRandomId {
-                randomId = preferredRandomId
-            } else {
-                arc4random_buf(&randomId, 8)
+        let path = container.path
+        let prepare = Signal<(VideoFirstFrameGenerator.Outgoing?, CGImage?), NoError> { subscriber in
+            let mime = MIMEType(path)
+            guard mime.hasPrefix("video"), !(container is VoiceSenderContainer) else {
+                subscriber.putNext((nil, nil))
+                subscriber.putCompletion()
+                return EmptyDisposable
             }
-            
-            func makeFileMedia(_ isMedia: Bool) {
+            let preview: Signal<VideoFirstFrameGenerator.Outgoing?, NoError>
+            if PendingVideoRenders.shared.info(for: path) != nil {
+                preview = .single(nil)
+            } else {
+                preview = VideoFirstFrameGenerator.outgoing(path: path, mimeType: mime)
+            }
+            let cover: Signal<CGImage?, NoError>
+            if !container.isFile, let customPreview, MIMEType(customPreview).hasPrefix("video") {
+                cover = VideoFirstFrameGenerator.signal(path: customPreview, maxSize: CGSize(width: 320, height: 320), mimeType: MIMEType(customPreview))
+            } else {
+                cover = .single(nil)
+            }
+            return combineLatest(preview, cover).start(next: { result in
+                subscriber.putNext(result)
+            }, completed: subscriber.putCompletion)
+        }
+        let input = runQueue.map { queue in prepare |> runOn(queue) |> deliverOn(queue) } ?? prepare
+        return input |> map { prepared, cover -> (Media, String) in
+            var media: Media?
+            let randomId = preferredRandomId ?? arc4random64()
+
+            func fileMedia(_ isMedia: Bool) -> Media {
                 let mimeType = resolvedMIMEType(for: container)
-                let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: isMedia)
+                let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: isMedia, prepared: prepared)
                 let resource: TelegramMediaResource
                 if path.isDirectory {
                     resource = LocalFileArchiveMediaResource(randomId: randomId, path: path)
@@ -334,7 +348,7 @@ public class Sender: NSObject {
                 } else {
                     resource = LocalFileReferenceMediaResource(localFilePath:path,randomId:randomId, size: fileSize(path))
                 }
-                media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
+                return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, frame: prepared?.image, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
             }
             
             if !container.isFile {
@@ -367,12 +381,12 @@ public class Sender: NSObject {
                     
                     
                     attrs.append(TelegramMediaFileAttribute.Video(duration: Double(container.duration), size: PixelDimensions(container.size), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil))
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
+                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, frame: prepared?.image, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: attrs, alternativeRepresentations: [])
 
                 } else if mimeType.hasPrefix("image/webp") {
                     let resource = LocalFileReferenceMediaResource(localFilePath:path, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
                     
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: fileAttributes(for: mimeType, path: path, isMedia: true), alternativeRepresentations: [])
+                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewForFile(path, frame: prepared?.image, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: fileAttributes(for: mimeType, path: path, isMedia: true), alternativeRepresentations: [])
                 } else if mimeType.hasPrefix("image/") && !mimeType.hasSuffix("gif") {
                     
                     let dimension: CGFloat = FastSettings.photoDimension
@@ -387,7 +401,7 @@ public class Sender: NSObject {
                             let size = image.size
                             
                             if size.width / 10 > size.height || size.height < 40 {
-                                makeFileMedia(true)
+                                media = fileMedia(true)
                             } else {
                                 let data = compressImageToJPEG(image, quality: 0.75)
                                 let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
@@ -401,51 +415,40 @@ public class Sender: NSObject {
                             }
                             
                         } else {
-                            makeFileMedia(true)
+                            media = fileMedia(true)
                         }
                     } else {
-                       makeFileMedia(true)
+                       media = fileMedia(true)
                     }
                     
                     
                 } else if mimeType.hasPrefix("video") {
-                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage)
+                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage, prepared: prepared)
                     
                     let videoCover: TelegramMediaImage?
                     if let customPreview {
-                        let representations = previewForFile(customPreview, isSecretRelated: isSecretRelated, account: account, colorQuality: 1.0)
+                        let representations = previewForFile(customPreview, frame: cover, isSecretRelated: isSecretRelated, account: account, colorQuality: 1.0)
                         videoCover = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                     } else {
                         videoCover = nil
                     }
                     
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileVideoMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], videoCover: videoCover, immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
+                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileVideoMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, frame: prepared?.image, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], videoCover: videoCover, immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
                 } else if mimeType.hasPrefix("image/gif") {
-                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage)
+                    let attrs:[TelegramMediaFileAttribute] = fileAttributes(for:mimeType, path:path, isMedia: true, inCollage: isCollage, prepared: prepared)
                     
-                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileGifMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
+                    media = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: LocalFileGifMediaResource(randomId: randomId, path: container.path), previewRepresentations: previewForFile(path, frame: prepared?.image, isSecretRelated: isSecretRelated, account: account), videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attrs, alternativeRepresentations: [])
                 } else {
-                    makeFileMedia(true)
+                    media = fileMedia(true)
                 }
             } else {
-                makeFileMedia(false)
+                media = fileMedia(false)
             }
-            
-            
-            
-            subscriber.putNext((media,container.caption))
-            subscriber.putCompletion()
-            
-            return EmptyDisposable
-            
-        }
-        if let runQueue = runQueue {
-            return signal |> runOn(runQueue)
-        } else {
-            return signal
+
+            return (media ?? fileMedia(false), container.caption)
         }
     }
-    
+
     static let maxAnimationFileSize: Int64 = 10 * 1024 * 1024
 
     static func isAnimatedVideo(hasAudio: Bool, fileSize: Int64?, inCollage: Bool, isEditedPhoto: Bool) -> Bool {
@@ -456,6 +459,10 @@ public class Sender: NSObject {
     }
     
     public static func fileAttributes(for mime:String, path:String, isMedia:Bool = false, inCollage: Bool = false) -> [TelegramMediaFileAttribute] {
+        return fileAttributes(for: mime, path: path, isMedia: isMedia, inCollage: inCollage, prepared: nil)
+    }
+
+    private static func fileAttributes(for mime: String, path: String, isMedia: Bool, inCollage: Bool = false, prepared: VideoFirstFrameGenerator.Outgoing?) -> [TelegramMediaFileAttribute] {
         var attrs:[TelegramMediaFileAttribute] = []
         
         if mime.hasPrefix("audio/") {
@@ -486,16 +493,26 @@ public class Sender: NSObject {
                 }
                 return attrs
             }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            let video = asset.tracks(withMediaType: AVMediaType.video).first
-            let audio = asset.tracks(withMediaType: AVMediaType.audio).first
-            let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
-            if let video = video {
-                var size = video.naturalSize.applying(video.preferredTransform)
-                size = NSMakeSize(floor(abs(size.width)), floor(abs(size.height)))
-                attrs.append(TelegramMediaFileAttribute.Video(duration: Double(CMTimeGetSeconds(asset.duration)), size: PixelDimensions(size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
+            let metadata: (size: CGSize, duration: Double, hasAudio: Bool)?
+            if let prepared {
+                metadata = (prepared.size, prepared.duration, prepared.hasAudio)
+            } else {
+                let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+                if let video = asset.tracks(withMediaType: .video).first {
+                    let raw = video.naturalSize.applying(video.preferredTransform)
+                    let size = CGSize(width: floor(abs(raw.width)), height: floor(abs(raw.height)))
+                    let duration = asset.duration.seconds
+                    let valid = size.width >= 1 && size.height >= 1 && size.width <= 65535 && size.height <= 65535 && duration.isFinite && duration > 0
+                    metadata = valid ? (size, duration, !asset.tracks(withMediaType: .audio).isEmpty) : nil
+                } else {
+                    metadata = nil
+                }
+            }
+            if let metadata {
+                let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
+                attrs.append(TelegramMediaFileAttribute.Video(duration: metadata.duration, size: PixelDimensions(metadata.size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
                 attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4")))
-                if isAnimatedVideo(hasAudio: audio != nil, fileSize: fileSize(path).map { Int64($0) }, inCollage: inCollage, isEditedPhoto: isEditedPhoto) {
+                if isAnimatedVideo(hasAudio: metadata.hasAudio, fileSize: fileSize(path).map { Int64($0) }, inCollage: inCollage, isEditedPhoto: isEditedPhoto) {
                     attrs.append(TelegramMediaFileAttribute.Animated)
                 }
                 
