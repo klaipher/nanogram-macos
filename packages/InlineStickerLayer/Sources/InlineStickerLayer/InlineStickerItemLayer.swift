@@ -701,9 +701,10 @@ public final class InlineStickerItemLayer : SimpleLayer {
                         layer?.animateContents()
                         layer?.isPreviousPreview = false
                     }
-                    if self?.superview?.window == nil, let registration = self?.contextToken {
+                    if let self, self.superview?.window == nil, self.contextToken != nil {
+                        let revision = self.playbackSlot.revision
                         DispatchQueue.main.async { [weak self] in
-                            guard let self, self.playbackSlot.shouldDetach(registration, hasWindow: self.superview?.window != nil) else { return }
+                            guard let self, self.playbackSlot.shouldDetach(revision, hasWindow: self.superview?.window != nil) else { return }
                             self.stopPlayback()
                         }
                     }

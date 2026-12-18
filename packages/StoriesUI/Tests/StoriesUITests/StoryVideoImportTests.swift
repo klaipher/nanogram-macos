@@ -11,13 +11,11 @@ final class StoryVideoImportTests: XCTestCase {
     }
 
     func testUnrelatedTagsDoNotSupplyLocation() {
-        let metadata = AVMutableMetadataItem()
-        metadata.identifier = .quickTimeMetadataTitle
-        XCTAssertFalse(StoryCreationSourceLocation.isVideoLocation(metadata))
-        metadata.identifier = .quickTimeMetadataLocationISO6709
-        XCTAssertTrue(StoryCreationSourceLocation.isVideoLocation(metadata))
-        metadata.identifier = .quickTimeUserDataLocationISO6709
-        XCTAssertTrue(StoryCreationSourceLocation.isVideoLocation(metadata))
+        XCTAssertFalse(StoryCreationSourceLocation.isVideoLocation(identifier: .quickTimeMetadataTitle, commonKey: .commonKeyTitle))
+        XCTAssertFalse(StoryCreationSourceLocation.isVideoLocation(identifier: nil, commonKey: nil))
+        XCTAssertTrue(StoryCreationSourceLocation.isVideoLocation(identifier: .quickTimeMetadataLocationISO6709, commonKey: nil))
+        XCTAssertTrue(StoryCreationSourceLocation.isVideoLocation(identifier: .quickTimeUserDataLocationISO6709, commonKey: nil))
+        XCTAssertTrue(StoryCreationSourceLocation.isVideoLocation(identifier: nil, commonKey: .commonKeyLocation))
     }
 
     func testEmptyAssetFinishesOnceWithoutFrame() {

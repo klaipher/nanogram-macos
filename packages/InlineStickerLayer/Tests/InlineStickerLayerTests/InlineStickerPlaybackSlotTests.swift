@@ -21,13 +21,27 @@ final class InlineStickerPlaybackSlotTests: XCTestCase {
     func testDeferredDetachRequiresTheSameRegistrationAndNoWindow() {
         var slot = InlineStickerPlaybackSlot<String>()
         slot.replace(with: (7, "one"), remove: { _, _ in XCTFail() })
-        XCTAssertTrue(slot.shouldDetach((7, "one"), hasWindow: false))
-        XCTAssertFalse(slot.shouldDetach((7, "one"), hasWindow: true))
+        let first = slot.revision
+        XCTAssertTrue(slot.shouldDetach(first, hasWindow: false))
+        XCTAssertFalse(slot.shouldDetach(first, hasWindow: true))
         slot.replace(with: (8, "one"), remove: { _, _ in })
-        XCTAssertFalse(slot.shouldDetach((7, "one"), hasWindow: false))
+        XCTAssertFalse(slot.shouldDetach(first, hasWindow: false))
+        let second = slot.revision
         slot.replace(with: (8, "two"), remove: { _, _ in })
-        XCTAssertFalse(slot.shouldDetach((8, "one"), hasWindow: false))
+        XCTAssertFalse(slot.shouldDetach(second, hasWindow: false))
+        let third = slot.revision
         slot.replace(with: nil, remove: { _, _ in })
-        XCTAssertFalse(slot.shouldDetach((8, "two"), hasWindow: false))
+        XCTAssertFalse(slot.shouldDetach(third, hasWindow: false))
+        XCTAssertFalse(slot.shouldDetach(slot.revision, hasWindow: false))
+    }
+
+    func testReusingTheSameKeyAndIdCannotReviveAStaleDetach() {
+        var slot = InlineStickerPlaybackSlot<String>()
+        slot.replace(with: (1, "reuse"), remove: { _, _ in })
+        let old = slot.revision
+        slot.replace(with: nil, remove: { _, _ in })
+        slot.replace(with: (1, "reuse"), remove: { _, _ in })
+        XCTAssertFalse(slot.shouldDetach(old, hasWindow: false))
+        XCTAssertTrue(slot.shouldDetach(slot.revision, hasWindow: false))
     }
 }

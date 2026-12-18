@@ -32,8 +32,12 @@ struct StoryCreationSourceLocation: Codable, Equatable {
     }
 
     static func isVideoLocation(_ item: AVMetadataItem) -> Bool {
-        return item.commonKey == .commonKeyLocation || item.identifier == .quickTimeMetadataLocationISO6709
-            || item.identifier == .quickTimeUserDataLocationISO6709
+        return isVideoLocation(identifier: item.identifier, commonKey: item.commonKey)
+    }
+
+    static func isVideoLocation(identifier: AVMetadataIdentifier?, commonKey: AVMetadataKey?) -> Bool {
+        return commonKey == .commonKeyLocation || identifier == .quickTimeMetadataLocationISO6709
+            || identifier == .quickTimeUserDataLocationISO6709
     }
 
     @available(macOS 12.0, *)
