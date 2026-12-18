@@ -58,6 +58,21 @@ final class StoryVideoNoteCompositor: NSObject, AVVideoCompositing {
 }
 
 struct StoryVideoComposition {
+    static func makeVideo(size: CGSize, compositor: AVVideoCompositing.Type, instructions: [AVVideoCompositionInstructionProtocol]) -> AVVideoComposition {
+        let frameDuration = CMTime(value: 1, timescale: 30)
+        if #available(macOS 26.0, *) {
+            return AVVideoComposition(configuration: .init(customVideoCompositorClass: compositor,
+                frameDuration: frameDuration, instructions: instructions, renderSize: size))
+        } else {
+            let video = AVMutableVideoComposition()
+            video.customVideoCompositorClass = compositor
+            video.frameDuration = frameDuration
+            video.renderSize = size
+            video.instructions = instructions
+            return video
+        }
+    }
+
     let asset: AVComposition
     let video: AVVideoComposition
     let originalAudio: [AVCompositionTrack]
@@ -213,15 +228,11 @@ struct StoryCreationVideoNote {
             }
         }
 
-        let output = AVMutableVideoComposition()
-        output.customVideoCompositorClass = StoryVideoNoteCompositor.self
-        output.frameDuration = CMTime(value: 1, timescale: 30)
-        output.renderSize = processor.size
         let noteEndTime = noteOffset + noteDuration
         let startTime = sourceRange.start.seconds
         let baseStart = baseTrack.timeRange.start.seconds
         let insetTimeOffset = startTime - timing.start + timing.trimStart
-        output.instructions = [(CMTime.zero, noteOffset, false), (noteOffset, noteEndTime, true), (noteEndTime, sourceRange.duration, false)].compactMap { from, to, includesNote in
+        let instructions: [AVVideoCompositionInstructionProtocol] = [(CMTime.zero, noteOffset, false), (noteOffset, noteEndTime, true), (noteEndTime, sourceRange.duration, false)].compactMap { from, to, includesNote in
             guard to > from else { return nil }
             return StoryVideoNoteInstruction(range: CMTimeRange(start: from, end: to), base: baseLayer.trackID,
                 note: includesNote ? noteID : nil, baseTransform: baseTrack.preferredTransform, noteTransform: noteTransform, notePlacement: timing.placement ?? .init(), renderBase: { image, time, note in
@@ -233,16 +244,26 @@ struct StoryCreationVideoNote {
                     return processor.render(image, time + startTime, note)
                 })
         }
+        let output = StoryVideoComposition.makeVideo(size: processor.size, compositor: StoryVideoNoteCompositor.self, instructions: instructions)
         return StoryVideoComposition(asset: asset, video: output, originalAudio: originalAudio,
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: sourceRange.start.seconds...sourceRange.end.seconds) ?? [:])
     }
 
     static func insertAudio(from asset: AVAsset, range: CMTimeRange, in composition: AVMutableComposition, at time: CMTime) -> [AVCompositionTrack] {
-        return asset.tracks(withMediaType: .audio).compactMap { track in
-            let clip = CMTimeRangeGetIntersection(track.timeRange, otherRange: range)
-            guard clip.duration > .zero,
+        return insertAudio(tracks: asset.tracks(withMediaType: .audio), range: range, in: composition, at: time)
+    }
+
+    static func audioClip(source: CMTimeRange, range: CMTimeRange, at time: CMTime) -> (range: CMTimeRange, position: CMTime)? {
+        let clip = CMTimeRangeGetIntersection(source, otherRange: range)
+        guard clip.duration > .zero else { return nil }
+        return (clip, time + clip.start - range.start)
+    }
+
+    static func insertAudio(tracks: [AVAssetTrack], range: CMTimeRange, in composition: AVMutableComposition, at time: CMTime) -> [AVCompositionTrack] {
+        return tracks.compactMap { track in
+            guard let clip = audioClip(source: track.timeRange, range: range, at: time),
                   let layer = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
-                  (try? layer.insertTimeRange(clip, of: track, at: time + clip.start - range.start)) != nil else { return nil }
+                  (try? layer.insertTimeRange(clip.range, of: track, at: clip.position)) != nil else { return nil }
             return layer
         }
     }

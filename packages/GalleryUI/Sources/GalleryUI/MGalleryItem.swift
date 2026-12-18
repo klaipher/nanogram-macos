@@ -19,6 +19,7 @@ import MessageUtils
 import ColorPalette
 import InAppSettings
 import FoundationUtils
+import LoomNative
 import ObjcUtils
 import InlineStickerLayer
 
@@ -423,7 +424,7 @@ private final class MGalleryItemView : NSView {
                 self.sampleBuffer = cmBuffer
             }
             if let sampleBuffer = self.sampleBuffer {
-                self.captureProtectedContentLayer?.enqueue(sampleBuffer)
+                self.captureProtectedContentLayer?.videoSink.enqueue(sampleBuffer)
             }
             let preventsCapture = self.preventsCapture
             self.preventsCapture = preventsCapture
@@ -461,7 +462,7 @@ private final class MGalleryItemView : NSView {
                 }
                 if self.captureProtectedContentLayer == nil, let cmSampleBuffer = self.sampleBuffer {
                     let captureProtectedContentLayer = CaptureProtectedContentLayer()
-                    captureProtectedContentLayer.enqueue(cmSampleBuffer)
+                    captureProtectedContentLayer.videoSink.enqueue(cmSampleBuffer)
                     self.layer?.contents = nil
 
                     captureProtectedContentLayer.frame = self.bounds

@@ -1,3 +1,4 @@
+import MediaDecodeXPC
 import Foundation
 import CoreVideo
 import VideoToolbox
@@ -70,10 +71,7 @@ public final class ContentFilterVideoFrames {
     }
 
     static func isHighDynamicRange(_ buffer: CVPixelBuffer) -> Bool {
-        guard let transfer = CVBufferGetAttachment(buffer, kCVImageBufferTransferFunctionKey, nil)?.takeUnretainedValue() as? String else {
-            return false
-        }
-        return transfer == (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String) || transfer == (kCVImageBufferTransferFunction_ITU_R_2100_HLG as String)
+        return MediaDecodeVideoColor.isHighDynamicRange(buffer)
     }
 
     private func scaledChroma(_ source: CVPixelBuffer, format: OSType, saturation: Double, wide: Bool) -> CVPixelBuffer? {

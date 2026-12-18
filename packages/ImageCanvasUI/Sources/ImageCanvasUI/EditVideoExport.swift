@@ -4,6 +4,7 @@ import AudioToolbox
 import CoreImage
 import SwiftSignalKit
 import TelegramMediaImages
+import VideoTrimming
 
 public enum EditVideoTool: String, CaseIterable, Equatable {
     case enhance
@@ -609,23 +610,18 @@ public enum EditVideoExport {
             }
             let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
             let path = NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max))." + (fileType == .mp4 ? "mp4" : "mov")
-            session.outputURL = URL(fileURLWithPath: path)
-            session.outputFileType = fileType
+            let url = URL(fileURLWithPath: path)
             session.shouldOptimizeForNetworkUse = true
-            session.exportAsynchronously {
-                if session.status == .completed {
-                    subscriber.putNext(URL(fileURLWithPath: path))
+            let cancel = exportVideoSession(session, to: url, as: fileType) { success in
+                if success {
+                    subscriber.putNext(url)
                 } else {
                     try? FileManager.default.removeItem(atPath: path)
                     subscriber.putNext(nil)
                 }
                 subscriber.putCompletion()
             }
-            return ActionDisposable {
-                if session.status == .waiting || session.status == .exporting {
-                    session.cancelExport()
-                }
-            }
+            return ActionDisposable(action: cancel)
         } |> runOn(.concurrentDefaultQueue())
     }
 

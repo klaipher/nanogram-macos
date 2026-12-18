@@ -2880,7 +2880,7 @@ private func agentAppSettings() -> [LocalAgentAppSetting] {
         })
     }
     func devices(_ type: AVMediaType) -> [AVCaptureDevice] {
-        return AVCaptureDevice.devices(for: type)
+        return captureDevices(for: type)
     }
     func device(_ key: String, _ title: String, type: AVMediaType, get: @escaping (VoiceCallSettings) -> String?, set: @escaping (VoiceCallSettings, String?) -> VoiceCallSettings) -> LocalAgentAppSetting {
         return LocalAgentAppSetting(key: key, group: "Calls", title: title, options: { ["default"] + devices(type).map(\.localizedName) }, read: { context in

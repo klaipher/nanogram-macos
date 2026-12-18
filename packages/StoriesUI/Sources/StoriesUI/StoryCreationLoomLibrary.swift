@@ -948,12 +948,11 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
             playback.player?.pause()
         }
         collageTrimIndex = index
-        if let playback = collagePlaybackLayers[index] {
-            let asset = AVURLAsset(url: tile.file.url)
-            let item = AVPlayerItem(asset: asset)
+        if let playback = collagePlaybackLayers[index], let source = tile.source {
+            let item = AVPlayerItem(asset: source.asset)
             let player = AVPlayer(playerItem: item)
             collageTrimPlayer = player
-            collageEditAudioTracks = asset.tracks(withMediaType: .audio)
+            collageEditAudioTracks = source.audioTracks
             playback.player = player
             updateCollageVolume(tile.playbackVolume)
             collagePlaybackSync = VideoTrimPlaybackSync(player: player, time: { [weak player] in
@@ -2254,15 +2253,15 @@ private final class StoryCreationSession {
                 source = Source(file: file, frame: photo, videoDuration: nil,
                                 location: adjustments.sourceLocation ?? StoryCreationSourceLocation.photo(at: file.url))
             } else {
-                let asset = AVURLAsset(url: file.url)
-                let duration = asset.duration.seconds
-                if duration.isFinite, duration > 0, let frame = StoryCreationRendering.videoPreview(asset, at: adjustments.coverTime ?? 0) ?? StoryCreationRendering.videoPreview(asset) {
-                    source = Source(file: file, frame: frame, videoDuration: duration,
-                                    location: adjustments.sourceLocation ?? StoryCreationSourceLocation.video(asset),
-                                    videoStart: asset.tracks(withMediaType: .video).first?.timeRange.start.seconds ?? 0)
-                } else {
-                    source = nil
+                let cancel = StoryVideoImport.start(asset: AVURLAsset(url: file.url), coverTime: adjustments.coverTime ?? 0, location: adjustments.sourceLocation) { result in
+                    let video = result.map {
+                        Source(file: file, frame: $0.frame, videoDuration: $0.duration, location: $0.location,
+                               imported: imported, cameraCapture: cameraCapture, videoStart: $0.startTime)
+                    }
+                    subscriber.putNext((video, restored, restoredAudio))
+                    subscriber.putCompletion()
                 }
+                return ActionDisposable(action: cancel)
             }
             source?.imported = imported
             source?.cameraCapture = cameraCapture
@@ -3674,15 +3673,15 @@ private final class StoryCreationSession {
             self.playbackComposition = updated
             updatePlaybackMute()
         }
-        updatePhotoSoundtrackVolume(audio.volume)
+        updatePhotoSoundtrackVolume(audio)
         publishState()
     }
 
     private func installPhotoSoundtrack(_ audio: StoryCreationAudioTrack) {
-        let item = AVPlayerItem(url: audio.file.url)
+        let item = AVPlayerItem(asset: audio.asset)
         let player = AVPlayer(playerItem: item)
         photoAudioPlayer = player
-        updatePhotoSoundtrackVolume(audio.volume)
+        updatePhotoSoundtrackVolume(audio)
         photoAudioSync = VideoTrimPlaybackSync(player: player, time: { [weak player] in
             return player?.currentTime().seconds ?? 0
         }, isActive: { [weak self, weak player] in
@@ -3712,12 +3711,12 @@ private final class StoryCreationSession {
         photoAudioPlayer = nil
     }
 
-    private func updatePhotoSoundtrackVolume(_ volume: Float) {
-        guard let item = photoAudioPlayer?.currentItem else { return }
+    private func updatePhotoSoundtrackVolume(_ audio: StoryCreationAudioTrack) {
+        guard let item = photoAudioPlayer?.currentItem, item.asset === audio.asset else { return }
         let mix = AVMutableAudioMix()
-        mix.inputParameters = item.asset.tracks(withMediaType: .audio).map { track in
+        mix.inputParameters = audio.tracks.map { track in
             let parameters = AVMutableAudioMixInputParameters(track: track)
-            parameters.setVolume(volume, at: .zero)
+            parameters.setVolume(audio.volume, at: .zero)
             return parameters
         }
         item.audioMix = mix

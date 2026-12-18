@@ -5,6 +5,32 @@ import CoreVideo
 @testable import MediaDecodeXPC
 
 final class MediaDecodeVideoColorTests: XCTestCase {
+    func testAttachmentOwnershipAndTransferFunctionChanges() throws {
+        var created: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_32BGRA, nil, &created), kCVReturnSuccess)
+        let pixel = try XCTUnwrap(created)
+        let sourceKey = "org.telegram.MediaDecode.sourceSize" as CFString
+        let hiddenKey = "org.telegram.MediaDecode.privateTest" as CFString
+        XCTAssertFalse(MediaDecodeVideoColor.isHighDynamicRange(pixel))
+        XCTAssertNil(MediaDecodeImages.thumbnailSourceSize(pixel))
+        CVBufferSetAttachment(pixel, sourceKey, [1280.0, 720.0] as CFArray, .shouldPropagate)
+        CVBufferSetAttachment(pixel, hiddenKey, "hidden" as CFString, .shouldNotPropagate)
+        XCTAssertEqual(MediaDecodeImages.thumbnailSourceSize(pixel), CGSize(width: 1280, height: 720))
+        for transfer in [kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferTransferFunction_ITU_R_2100_HLG] {
+            CVBufferSetAttachment(pixel, kCVImageBufferTransferFunctionKey, transfer, .shouldPropagate)
+            XCTAssertTrue(MediaDecodeVideoColor.isHighDynamicRange(pixel))
+        }
+        let held = try XCTUnwrap(MediaDecodeImages.attachment(pixel, key: sourceKey) as? [Double])
+        let propagated = try XCTUnwrap(MediaDecodeImages.propagatedAttachments(pixel) as? [String: Any])
+        CVBufferRemoveAllAttachments(pixel)
+        XCTAssertNil(MediaDecodeImages.thumbnailSourceSize(pixel))
+        XCTAssertEqual(held, [1280, 720])
+        XCTAssertNil(propagated[hiddenKey as String])
+        XCTAssertEqual(propagated[sourceKey as String] as? [Double], held)
+        CVBufferSetAttachment(pixel, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
+        XCTAssertFalse(MediaDecodeVideoColor.isHighDynamicRange(pixel))
+    }
+
     private let grays: [CGFloat] = [0, 0.099, 0.25, 0.5, 0.75, 1]
     private let colors: [(CGFloat, CGFloat, CGFloat)] = [(0.75, 0, 0), (0, 0.75, 0), (0, 0, 0.75), (0.8, 0.6, 0.5), (0, 0.75, 0.75), (0.1, 0.05, 0.2)]
     private let patch = 16

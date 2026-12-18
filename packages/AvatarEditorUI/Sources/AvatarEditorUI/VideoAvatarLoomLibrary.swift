@@ -23,20 +23,26 @@ struct VideoAvatarLoomLibrary {
 
     static func present(context: any AccountContextProtocol, path: String, caption: String, quality: String, signal: (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: Confirmation?) {
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        guard let prepared = prepareEditedAvatarVideo(asset),
-              canStartAvatarVideo(duration: prepared.composition.duration.seconds),
-              let composition = editedAvatarVideoComposition(track: prepared.track, duration: prepared.composition.duration) else {
-            signal(.single(.error))
-            return
+        let preparation = Signal<PreparedAvatarVideo?, NoError> { subscriber in
+            let cancel = PreparedAvatarVideo.prepare(asset) { prepared in
+                subscriber.putNext(prepared)
+                subscriber.putCompletion()
+            }
+            return ActionDisposable(action: cancel)
         }
-        let session = VideoAvatarLoomSession(asset: prepared.composition, track: prepared.track, holder: asset, composition: composition, quality: quality, confirm: confirm)
-        guard let configuration = make(context: context, session: session, caption: caption, videoSize: composition.renderSize, duration: prepared.composition.duration.seconds),
-              let controller = videoAvatarLoomController(context: context, configuration: configuration) else {
-            signal(.single(.error))
-            return
-        }
-        showModal(with: controller, for: context.window)
-        signal(session.result.get())
+        signal(preparation |> deliverOnMainQueue |> mapToSignal { [weak context] prepared -> Signal<VideoAvatarGeneratorState, NoError> in
+            guard let context, let prepared, canStartAvatarVideo(duration: prepared.composition.duration.seconds),
+                  let composition = editedAvatarVideoComposition(track: prepared.track, geometry: prepared.geometry, duration: prepared.composition.duration) else {
+                return .single(.error)
+            }
+            let session = VideoAvatarLoomSession(prepared: prepared, holder: asset, composition: composition, quality: quality, confirm: confirm)
+            guard let configuration = make(context: context, session: session, caption: caption, videoSize: composition.renderSize, duration: prepared.composition.duration.seconds),
+                  let controller = videoAvatarLoomController(context: context, configuration: configuration) else {
+                return .single(.error)
+            }
+            showModal(with: controller, for: context.window)
+            return session.result.get()
+        })
     }
 
     private static func make(context: any AccountContextProtocol, session: VideoAvatarLoomSession, caption: String, videoSize: CGSize, duration: Double) -> Configuration? {
@@ -121,7 +127,7 @@ private final class VideoAvatarLoomSession {
     let images = VideoAvatarLoomImages()
     private let item: AVPlayerItem
     private let asset: AVComposition
-    private let track: AVAssetTrack
+    private let prepared: PreparedAvatarVideo
     private let holder: AVAsset
     private let quality: String
     private let confirm: VideoAvatarLoomLibrary.Confirmation?
@@ -136,13 +142,13 @@ private final class VideoAvatarLoomSession {
     private var endObserver: NSObjectProtocol?
     private var pendingExport: (request: Int, signal: Promise<VideoAvatarGeneratorState>)?
 
-    init(asset: AVComposition, track: AVAssetTrack, holder: AVAsset, composition: AVVideoComposition, quality: String, confirm: VideoAvatarLoomLibrary.Confirmation?) {
-        self.asset = asset
-        self.track = track
+    init(prepared: PreparedAvatarVideo, holder: AVAsset, composition: AVVideoComposition, quality: String, confirm: VideoAvatarLoomLibrary.Confirmation?) {
+        self.asset = prepared.composition
+        self.prepared = prepared
         self.holder = holder
         self.quality = quality
         self.confirm = confirm
-        item = AVPlayerItem(asset: asset)
+        item = AVPlayerItem(asset: prepared.composition)
         item.videoComposition = composition
         player = AVPlayer(playerItem: item)
     }
@@ -196,7 +202,7 @@ private final class VideoAvatarLoomSession {
     }
 
     private func composition(_ crop: VideoAvatarLoomLibrary.Crop) -> AVVideoComposition? {
-        editedAvatarVideoComposition(track: track, duration: asset.duration, selection: crop.rect, viewSize: crop.size)
+        editedAvatarVideoComposition(track: prepared.track, geometry: prepared.geometry, duration: asset.duration, selection: crop.rect, viewSize: crop.size)
     }
 
     func thumbnails(crop: VideoAvatarLoomLibrary.Crop, count: Int) {

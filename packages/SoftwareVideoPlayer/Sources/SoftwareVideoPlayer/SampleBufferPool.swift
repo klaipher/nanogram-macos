@@ -1,6 +1,7 @@
 import Cocoa
 import Foundation
 import AVFoundation
+import LoomNative
 import SwiftSignalKit
 
 
@@ -30,13 +31,9 @@ public final class SampleBufferLayer {
 }
 
 public func takeSampleBufferLayer() -> SampleBufferLayer {
-    var layer: AVSampleBufferDisplayLayer?
-    if layer == nil {
-        layer = SampleBufferLayerImpl()
-    }
-    return SampleBufferLayer(layer: layer!, enqueue: { layer in
+    return SampleBufferLayer(layer: SampleBufferLayerImpl(), enqueue: { layer in
         Queue.mainQueue().async {
-            layer.flushAndRemoveImage()
+            layer.discardDisplayedFrame()
             layer.setAffineTransform(CGAffineTransform.identity)
         }
     })

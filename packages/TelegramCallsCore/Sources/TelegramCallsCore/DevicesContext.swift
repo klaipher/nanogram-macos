@@ -47,7 +47,7 @@ private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         
         var videoDevices = DALDevices()
-        var audioDevices = AVCaptureDevice.devices(for: .audio)
+        var audioDevices = captureDevices(for: .audio)
         
         if !videoDevices.isEmpty, let device = defVideoDevice {
             videoDevices.removeAll(where: { $0.uniqueID == device.uniqueID})
@@ -151,7 +151,26 @@ private func incrementSampleIndex() {
     sampleUpdater.set(index)
 }
 
+final class DeviceChangeObservation {
+    private let center: NotificationCenter
+    private let tokens: [NSObjectProtocol]
+
+    init(center: NotificationCenter = .default, names: [Notification.Name], changed: @escaping @Sendable (Notification) -> Void) {
+        self.center = center
+        self.tokens = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: nil, using: changed)
+        }
+    }
+
+    deinit {
+        for token in self.tokens {
+            self.center.removeObserver(token)
+        }
+    }
+}
+
 public final class DevicesContext : NSObject {
+    private var deviceObservation: DeviceChangeObservation?
     private var _signal: Promise<IODevices> = Promise()
     public var signal: Signal<IODevices, NoError> {
         return _signal.get()
@@ -228,36 +247,21 @@ public final class DevicesContext : NSObject {
         
 
     
-        NotificationCenter.default.addObserver(forName: NSNotification.Name.AVCaptureDeviceWasConnected, object: nil, queue: nil, using: { [weak self] _ in
+        self.deviceObservation = DeviceChangeObservation(names: [
+            AVCaptureDevice.wasConnectedNotification,
+            AVCaptureDevice.wasDisconnectedNotification,
+            AudioNotification.audioDevicesDidChange.notificationName,
+            AudioNotification.audioOutputDeviceDidChange.notificationName,
+            AudioNotification.audioInputDeviceDidChange.notificationName,
+            AudioNotification.mixStereo.notificationName
+        ]) { [weak self] _ in
             self?.update()
-        })
-        NotificationCenter.default.addObserver(forName: NSNotification.Name.AVCaptureDeviceWasDisconnected, object: nil, queue: nil, using: { [weak self] _ in
-            self?.update()
-        })
+        }
         devicesQueue.async {
             AudioListener.retainOutputListener()
             AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.inputDevice, AudioListener.input, nil)
             AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &AudioAddress.devices, AudioListener.devices, nil)
         }
-        
-        NotificationCenter.default.addObserver(forName: AudioNotification.audioDevicesDidChange.notificationName, object: nil, queue: nil, using: { [weak self] _ in
-            self?.update()
-        })
-
-        
-        NotificationCenter.default.addObserver(forName: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil, queue: nil, using: { [weak self] _ in
-            self?.update()
-        })
-        
-        NotificationCenter.default.addObserver(forName: AudioNotification.audioInputDeviceDidChange.notificationName, object: nil, queue: nil, using: { [weak self] _ in
-            self?.update()
-        })
-        
-        NotificationCenter.default.addObserver(forName: AudioNotification.mixStereo.notificationName, object: nil, queue: nil, using: { [weak self] _ in
-            self?.update()
-        })
-        
-        
         
         let currentCameraId = self._currentCameraId
         let currentMicroId = self._currentMicroId
@@ -387,7 +391,7 @@ public final class DevicesContext : NSObject {
     }
     
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        self.deviceObservation = nil
         // The listeners are added on devicesQueue (init), so they are removed there too: the serial queue
         // runs the removal after a registration that has not run yet, which would otherwise outlive us.
         devicesQueue.async {
@@ -408,7 +412,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: AudioObjectPropertySelector(kAudioDevicePropertyStreams),
                 mScope: AudioObjectPropertyScope(kAudioDevicePropertyScopeOutput),
-                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMaster))
+                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMain))
             
             _ = AudioObjectGetPropertyDataSize(deviceID, &propertyAddress, 0, nil, &propertySize)
             
@@ -419,7 +423,7 @@ private extension DevicesContext {
             var transportAddress = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyTransportType,
                 mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMaster)
+                mElement: kAudioObjectPropertyElementMain)
             var transportType: UInt32 = 0
             var size = UInt32(MemoryLayout<UInt32>.size)
             guard AudioObjectGetPropertyData(deviceID, &transportAddress, 0, nil, &size, &transportType) == noErr, transportType == kAudioDeviceTransportTypeAggregate else {
@@ -428,7 +432,7 @@ private extension DevicesContext {
             var compositionAddress = AudioObjectPropertyAddress(
                 mSelector: kAudioAggregateDevicePropertyComposition,
                 mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMaster)
+                mElement: kAudioObjectPropertyElementMain)
             var composition: Unmanaged<CFDictionary>?
             size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
             guard AudioObjectGetPropertyData(deviceID, &compositionAddress, 0, nil, &size, &composition) == noErr, let dictionary = composition?.takeRetainedValue() as? [String: Any] else {
@@ -444,7 +448,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: AudioObjectPropertySelector(kAudioHardwarePropertyDefaultOutputDevice),
                 mScope: AudioObjectPropertyScope(kAudioObjectPropertyScopeGlobal),
-                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMaster))
+                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMain))
             
             AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propertyAddress, 0, nil, &propertySize, &deviceID)
             
@@ -457,7 +461,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: AudioObjectPropertySelector(kAudioHardwarePropertyDevices),
                 mScope: AudioObjectPropertyScope(kAudioObjectPropertyScopeGlobal),
-                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMaster))
+                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMain))
             
             _ = AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propertyAddress, 0, nil, &propertySize)
             
@@ -470,7 +474,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: AudioObjectPropertySelector(kAudioDevicePropertyDeviceNameCFString),
                 mScope: AudioObjectPropertyScope(kAudioObjectPropertyScopeGlobal),
-                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMaster))
+                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMain))
             
             var result: CFString = "" as CFString
             
@@ -484,7 +488,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyDeviceUID,
                 mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMaster)
+                mElement: kAudioObjectPropertyElementMain)
             
             var deviceUid: CFString = "" as CFString
             AudioObjectGetPropertyData(deviceId, &propertyAddress, 0, nil, &propertySize, &deviceUid)
@@ -499,7 +503,7 @@ private extension DevicesContext {
             var propertyAddress = AudioObjectPropertyAddress(
                 mSelector: AudioObjectPropertySelector(kAudioHardwarePropertyDevices),
                 mScope: AudioObjectPropertyScope(kAudioObjectPropertyScopeGlobal),
-                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMaster))
+                mElement: AudioObjectPropertyElement(kAudioObjectPropertyElementMain))
             
             var devicesSize = devicesCount * UInt32(MemoryLayout<UInt32>.size)
             

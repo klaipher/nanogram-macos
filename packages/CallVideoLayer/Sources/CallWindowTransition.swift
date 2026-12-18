@@ -236,8 +236,6 @@ public final class CallWindowTransition {
             return nil
         }
         let transition = CallWindowTransition(frame: transitionFrame(rect, frame, screen), level: window.level, backgroundColor: window.backgroundColor, appearance: window.appearance)
-        transition.transitionWindow.disableScreenUpdatesUntilFlush()
-        source?.control?.window?.disableScreenUpdatesUntilFlush()
         transition.transitionWindow.allowsKey = true
         transition.transitionWindow.orderFrontRegardless()
         transition.transitionWindow.makeKey()
@@ -251,7 +249,6 @@ public final class CallWindowTransition {
                 return
             }
             finished = true
-            window.disableScreenUpdatesUntilFlush()
             content.removeFromSuperview()
             attach()
             if content.window === window {
@@ -304,7 +301,6 @@ public final class CallWindowTransition {
         }
         let transition = CallWindowTransition(frame: transitionFrame(rect, frame, screen), level: window.level, backgroundColor: window.backgroundColor, appearance: window.appearance)
         transition.transitionWindow.orderFrontRegardless()
-        transition.transitionWindow.disableScreenUpdatesUntilFlush()
         if window.contentView === content {
             window.contentView = nil
         }

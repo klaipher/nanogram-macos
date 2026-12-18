@@ -470,10 +470,10 @@ open class TransformImageView: NSView, TransformImageRenderHost {
 
     private func enqueueProtected(_ image: CGImage?, sampleBuffer: CMSampleBuffer?, in layer: CaptureProtectedContentLayer) {
         if let sampleBuffer = sampleBuffer ?? image?.cmSampleBuffer {
-            layer.flush()
-            layer.enqueue(sampleBuffer)
+            layer.videoSink.flush()
+            layer.videoSink.enqueue(sampleBuffer)
         } else {
-            layer.flushAndRemoveImage()
+            layer.discardDisplayedFrame()
         }
     }
 
@@ -649,10 +649,10 @@ public final class TransformImageLayer: SimpleLayer, TransformImageRenderHost {
 
     private func enqueueProtected(_ image: CGImage?, in layer: CaptureProtectedContentLayer) {
         if let sampleBuffer = image?.cmSampleBuffer {
-            layer.flush()
-            layer.enqueue(sampleBuffer)
+            layer.videoSink.flush()
+            layer.videoSink.enqueue(sampleBuffer)
         } else {
-            layer.flushAndRemoveImage()
+            layer.discardDisplayedFrame()
         }
     }
 

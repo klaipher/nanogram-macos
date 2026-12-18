@@ -178,7 +178,7 @@ open class LocalRecordingPreviewView: TransformImageView {
                     return
                 }
             
-                layer.requestMediaDataWhenReady(on: localRecordingSampleBufferQueue, using: {
+                layer.videoSink.requestMediaDataWhenReady(on: localRecordingSampleBufferQueue, using: {
                     guard currentGeneration.with({ $0 }) == generation else {
                         return
                     }
@@ -203,11 +203,11 @@ open class LocalRecordingPreviewView: TransformImageView {
                             layer.setAffineTransform(affineTransform)
                         }
                     
-                        while layer.isReadyForMoreMediaData, currentGeneration.with({ $0 }) == generation {
+                        while layer.videoSink.isReadyForMoreMediaData, currentGeneration.with({ $0 }) == generation {
                             if !stopRequesting.with({ $0 }) {
                             
                                 if readerValue.status == .reading, let sampleBuffer = outputValue.copyNextSampleBuffer() {
-                                    layer.enqueue(sampleBuffer)
+                                    layer.videoSink.enqueue(sampleBuffer)
                                     continue
                                 }
                                 _ = stopRequesting.modify { _ in _data.with { $0 } == nil }
@@ -234,7 +234,7 @@ open class LocalRecordingPreviewView: TransformImageView {
                                 }
                                 let result = restartReading(_reader: reader, _asset: asset, _track: track, _output: output, _needReset: reset, _timer: timer, layer: layer, _timebase: timebase)
                                 if result {
-                                    layer.flush()
+                                    layer.videoSink.flush()
                                 } else {
                                     finishFailure()
                                 }
@@ -244,7 +244,7 @@ open class LocalRecordingPreviewView: TransformImageView {
                         let result = restartReading(_reader: reader, _asset: asset, _track: track, _output: output, _needReset: reset, _timer: timer, layer: layer, _timebase: timebase)
                    
                         if result {
-                            layer.flush()
+                            layer.videoSink.flush()
                         } else {
                             finishFailure()
                         }
@@ -266,9 +266,9 @@ open class LocalRecordingPreviewView: TransformImageView {
                 return
             }
             if resetImage {
-                layer.flushAndRemoveImage()
+                layer.discardDisplayedFrame()
             } else {
-                layer.flush()
+                layer.videoSink.flush()
             }
             _ = swapNext.swap(true)
             _ = currentTimebase.swap(timebase)
@@ -307,7 +307,7 @@ open class LocalRecordingPreviewView: TransformImageView {
 
 private func stopReading(reader: Atomic<AVAssetReader?>, asset: Atomic<AVURLAsset?>, track: Atomic<AVAssetTrack?>, output: Atomic<AVAssetReaderTrackOutput?>, reset: Atomic<Bool>, timer: Atomic<CFRunLoopTimer?>, layer: AVSampleBufferDisplayLayer, timebase: Atomic<CMTimebase?>, stopRequesting: Atomic<Bool>, swapNext: Atomic<Bool>) {
     _ = stopRequesting.swap(true)
-    layer.stopRequestingMediaData()
+    layer.videoSink.stopRequestingMediaData()
     if let current = timer.swap(nil) {
         if let controlTimebase = layer.controlTimebase {
             CMTimebaseRemoveTimer(controlTimebase, timer: current)
@@ -315,7 +315,7 @@ private func stopReading(reader: Atomic<AVAssetReader?>, asset: Atomic<AVURLAsse
         CFRunLoopTimerInvalidate(current)
     }
     layer.controlTimebase = nil
-    layer.flushAndRemoveImage()
+    layer.discardDisplayedFrame()
     _ = output.swap(nil)
     _ = asset.swap(nil)
     _ = track.swap(nil)

@@ -129,7 +129,7 @@ public final class GIFPlayerSurface {
                             return
                         }
                         playback.source = source
-                        layer.requestMediaDataWhenReady(on: sampleBufferQueue, using: {
+                        layer.videoSink.requestMediaDataWhenReady(on: sampleBufferQueue, using: {
                             guard isCurrent() else {
                                 return
                             }
@@ -152,9 +152,9 @@ public final class GIFPlayerSurface {
                 return
             }
             if resetImage {
-                layer.flushAndRemoveImage()
+                layer.discardDisplayedFrame()
             } else {
-                layer.flush()
+                layer.videoSink.flush()
             }
             _ = swapNext.swap(true)
             playback.timebase = timebase
@@ -321,10 +321,10 @@ private func removeLoopTimer(_ playback: GIFPlaybackState, layer: AVSampleBuffer
 
 private func stopPlayback(_ playback: GIFPlaybackState, layer: AVSampleBufferDisplayLayer, reset: Atomic<Bool>, swapNext: Atomic<Bool>) {
     playback.stopped = true
-    layer.stopRequestingMediaData()
+    layer.videoSink.stopRequestingMediaData()
     removeLoopTimer(playback, layer: layer)
     layer.controlTimebase = nil
-    layer.flushAndRemoveImage()
+    layer.discardDisplayedFrame()
     playback.source = nil
     playback.timebase = nil
     playback.ended = false
@@ -342,14 +342,14 @@ private func feedPlayback(_ playback: GIFPlaybackState, layer: AVSampleBufferDis
             failure()
             return
         }
-        layer.flush()
+        layer.videoSink.flush()
     }
-    while !playback.ended, layer.isReadyForMoreMediaData {
+    while !playback.ended, layer.videoSink.isReadyForMoreMediaData {
         switch source.takeFrame(loop: false) {
         case let .value(frame):
             playback.consumed = true
             if let sampleBuffer = isolatedMediaTrackFrame(frame, filterFrames: source.filterFrames, formats: source.formats)?.sampleBuffer {
-                layer.enqueue(sampleBuffer)
+                layer.videoSink.enqueue(sampleBuffer)
             }
         case .waiting:
             return
@@ -374,7 +374,7 @@ private func feedPlayback(_ playback: GIFPlaybackState, layer: AVSampleBufferDis
             failure()
             return
         }
-        layer.flush()
+        layer.videoSink.flush()
     }
 }
 

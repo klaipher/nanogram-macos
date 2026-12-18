@@ -92,9 +92,51 @@ fileprivate func proccessEntries<T,R>(_ reverse:Bool = true, _ left:[R]?,right:[
 
 
 
+@available(macOS 10.15, *)
+func captureDeviceTypes(for mediaType: AVMediaType) -> [AVCaptureDevice.DeviceType] {
+    var types: [AVCaptureDevice.DeviceType]
+    if #available(macOS 14.0, *) {
+        switch mediaType {
+        case .audio:
+            return [.microphone, .external]
+        case .video:
+            types = [.builtInWideAngleCamera, .external, .continuityCamera]
+        case .muxed:
+            return [.external]
+        default:
+            return []
+        }
+    } else {
+        switch mediaType {
+        case .audio:
+            return [.builtInMicrophone, .externalUnknown]
+        case .video:
+            types = [.builtInWideAngleCamera, .externalUnknown]
+        case .muxed:
+            return [.externalUnknown]
+        default:
+            return []
+        }
+    }
+    if #available(macOS 13.0, *) {
+        types.append(.deskViewCamera)
+    }
+    return types
+}
+
+public func captureDevices(for mediaType: AVMediaType) -> [AVCaptureDevice] {
+    if #available(macOS 10.15, *) {
+        let types = captureDeviceTypes(for: mediaType)
+        guard !types.isEmpty else { return [] }
+        return AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: mediaType, position: .unspecified).devices
+    } else {
+        return AVCaptureDevice.devices(for: mediaType)
+    }
+}
+
 public func DALDevices() -> [AVCaptureDevice] {
-    let video = AVCaptureDevice.devices(for: .video)
-    let muxed:[AVCaptureDevice] = AVCaptureDevice.devices(for: .muxed) //[]//
+    let video = captureDevices(for: .video)
+    let muxed:[AVCaptureDevice] = captureDevices(for: .muxed) //[]//
     // && $0.hasMediaType(.video)
     
     

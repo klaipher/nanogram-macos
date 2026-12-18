@@ -130,7 +130,7 @@ private final class StickerToMp4Context {
             self.finish(path: nil)
             return
         }
-        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbPath) as CFURL, kUTTypeJPEG, 1, nil) else {
+        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbPath) as CFURL, MediaImageTypeID.jpeg, 1, nil) else {
             self.finish(path: nil)
             return
         }

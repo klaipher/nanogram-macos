@@ -10,6 +10,8 @@ struct StoryCreationAudioTrack {
     }
 
     let file: StoryDraftFile
+    let asset: AVURLAsset
+    let tracks: [AVAssetTrack]
     let title: String
     let duration: Double
     let sourceStart: Double
@@ -17,11 +19,15 @@ struct StoryCreationAudioTrack {
 
     init?(file: StoryDraftFile, start: Double = 0, maximumDuration: Double, title: String? = nil) {
         let asset = AVURLAsset(url: file.url)
-        guard let track = asset.tracks(withMediaType: .audio).first else { return nil }
-        let duration = track.timeRange.duration.seconds
-        let sourceStart = track.timeRange.start.seconds
+        let tracks = asset.tracks(withMediaType: .audio)
+        guard let track = tracks.first else { return nil }
+        let timeRange = track.timeRange
+        let duration = timeRange.duration.seconds
+        let sourceStart = timeRange.start.seconds
         guard duration.isFinite, duration > 0, sourceStart.isFinite, maximumDuration > 0 else { return nil }
         self.file = file
+        self.asset = asset
+        self.tracks = tracks
         self.duration = duration
         self.sourceStart = sourceStart
         self.title = title ?? asset.commonMetadata.first { $0.commonKey == .commonKeyTitle }?.stringValue
@@ -43,17 +49,15 @@ struct StoryCreationAudioTrack {
         let start = max(storyRange.lowerBound, timing.start)
         let end = min(storyRange.upperBound, timing.start + selectedDuration)
         guard end > start else { return [:] }
-        let source = AVURLAsset(url: file.url)
         let from = CMTime(seconds: sourceStart + timing.trim.lowerBound + start - timing.start, preferredTimescale: 600)
         let range = CMTimeRange(start: from, duration: CMTime(seconds: end - start, preferredTimescale: 600))
         let destination = CMTime(seconds: start - storyRange.lowerBound, preferredTimescale: 600)
-        let tracks = StoryCreationVideoNote.insertAudio(from: source, range: range, in: asset, at: destination)
+        let tracks = StoryCreationVideoNote.insertAudio(tracks: self.tracks, range: range, in: asset, at: destination)
         return Dictionary(uniqueKeysWithValues: tracks.map { ($0.trackID, volume) })
     }
 
     func waveform() -> [CGImage] {
-        let asset = AVURLAsset(url: file.url)
-        guard let track = asset.tracks(withMediaType: .audio).first,
+        guard let track = tracks.first,
               let reader = try? AVAssetReader(asset: asset) else { return [] }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1,

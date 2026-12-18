@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import TelegramUtils
 import SwiftSignalKit
 import TGUIKit
 
@@ -164,7 +165,7 @@ final class StoryCreationCamera: NSObject {
 
     func start() {
         queue.async {
-            self.devices = AVCaptureDevice.devices(for: .video).filter { device in
+            self.devices = captureDevices(for: .video).filter { device in
                 if #available(macOS 13.0, *) {
                     return !device.isContinuityCamera && device.deviceType != .deskViewCamera
                 }

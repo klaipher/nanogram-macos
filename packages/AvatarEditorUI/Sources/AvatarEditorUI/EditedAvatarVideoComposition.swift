@@ -37,33 +37,80 @@ struct EditedAvatarVideoGeometry {
     }
 }
 
-func editedAvatarVideoComposition(track: AVAssetTrack, duration: CMTime, selection: CGRect? = nil, viewSize: CGSize? = nil) -> AVVideoComposition? {
-    guard duration.isNumeric, duration > .zero, var geometry = EditedAvatarVideoGeometry(naturalSize: track.naturalSize, transform: track.preferredTransform) else { return nil }
+func editedAvatarVideoComposition(track: AVCompositionTrack, geometry source: EditedAvatarVideoGeometry, duration: CMTime, selection: CGRect? = nil, viewSize: CGSize? = nil) -> AVVideoComposition? {
+    guard duration.isNumeric, duration > .zero else { return nil }
+    var geometry = source
     if let selection {
-        guard let viewSize, let cropped = geometry.cropped(selection: selection, viewSize: viewSize) else { return nil }
+        guard let viewSize, let cropped = source.cropped(selection: selection, viewSize: viewSize) else { return nil }
         geometry = cropped
     }
-    let composition = AVMutableVideoComposition()
-    composition.renderSize = geometry.size
-    composition.frameDuration = CMTime(value: 1, timescale: 30)
-    let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-    layer.setTransform(geometry.transform, at: .zero)
-    let instruction = AVMutableVideoCompositionInstruction()
-    instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
-    instruction.layerInstructions = [layer]
-    composition.instructions = [instruction]
-    return composition
+    let range = CMTimeRange(start: .zero, duration: duration)
+    let frameDuration = CMTime(value: 1, timescale: 30)
+    if #available(macOS 26.0, *) {
+        var layer = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
+        layer.setTransform(geometry.transform, at: .zero)
+        let instruction = AVVideoCompositionInstruction(configuration: .init(
+            layerInstructions: [AVVideoCompositionLayerInstruction(configuration: layer)], timeRange: range))
+        return AVVideoComposition(configuration: .init(frameDuration: frameDuration, instructions: [instruction], renderSize: geometry.size))
+    } else {
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = geometry.size
+        composition.frameDuration = frameDuration
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        layer.setTransform(geometry.transform, at: .zero)
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = range
+        instruction.layerInstructions = [layer]
+        composition.instructions = [instruction]
+        return composition
+    }
 }
 
-func prepareEditedAvatarVideo(_ asset: AVAsset) -> (composition: AVMutableComposition, track: AVMutableCompositionTrack)? {
-    guard asset.duration.isNumeric, asset.duration > .zero, let source = asset.tracks(withMediaType: .video).first, EditedAvatarVideoGeometry(naturalSize: source.naturalSize, transform: source.preferredTransform) != nil else { return nil }
-    let composition = AVMutableComposition()
-    guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
-    do {
-        try track.insertTimeRange(CMTimeRange(start: .zero, duration: asset.duration), of: source, at: .zero)
-        track.preferredTransform = source.preferredTransform
-        return (composition, track)
-    } catch {
-        return nil
+struct PreparedAvatarVideo {
+    let composition: AVComposition
+    let track: AVCompositionTrack
+    let geometry: EditedAvatarVideoGeometry
+
+    init?(source: AVAssetTrack, duration: CMTime, naturalSize: CGSize, transform: CGAffineTransform) {
+        guard duration.isNumeric, duration > .zero,
+              let geometry = EditedAvatarVideoGeometry(naturalSize: naturalSize, transform: transform) else { return nil }
+        let composition = AVMutableComposition()
+        guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        do {
+            try track.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: source, at: .zero)
+        } catch {
+            return nil
+        }
+        track.preferredTransform = transform
+        self.composition = composition
+        self.track = track
+        self.geometry = geometry
+    }
+
+    @available(macOS 12.0, *)
+    static func load(_ asset: AVAsset) async throws -> PreparedAvatarVideo? {
+        try Task.checkCancellation()
+        guard let source = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let duration = try await asset.load(.duration)
+        let (size, transform) = try await source.load(.naturalSize, .preferredTransform)
+        try Task.checkCancellation()
+        return PreparedAvatarVideo(source: source, duration: duration, naturalSize: size, transform: transform)
+    }
+
+    static func prepare(_ asset: AVAsset, completion: @escaping (PreparedAvatarVideo?) -> Void) -> () -> Void {
+        if #available(macOS 12.0, *) {
+            let task = Task {
+                let result = try? await load(asset)
+                if !Task.isCancelled {
+                    completion(result)
+                }
+            }
+            return { task.cancel() }
+        } else if let source = asset.tracks(withMediaType: .video).first {
+            completion(PreparedAvatarVideo(source: source, duration: asset.duration, naturalSize: source.naturalSize, transform: source.preferredTransform))
+        } else {
+            completion(nil)
+        }
+        return {}
     }
 }

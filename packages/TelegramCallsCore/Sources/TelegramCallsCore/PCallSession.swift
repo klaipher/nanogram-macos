@@ -463,7 +463,7 @@ public class PCallSession {
         self.isVideo = initialState?.type == .video
         self.isVideo = self.isVideo || startWithVideo
         
-        let devices = AVCaptureDevice.devices(for: .video).filter({ $0.isConnected && !$0.isSuspended })
+        let devices = captureDevices(for: .video).filter({ $0.isConnected && !$0.isSuspended })
         
         self.isVideoPossible = isVideoPossible && !devices.isEmpty
         

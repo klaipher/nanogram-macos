@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import TelegramUtils
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -25,7 +26,7 @@ enum DesktopCapturerLoomLibrary {
     }
 
     static func canPresent(_ mode: VideoSourceMacMode) -> Bool {
-        mode != .video || AVCaptureDevice.devices(for: .video).contains { $0.isConnected && !$0.isSuspended }
+        mode != .video || captureDevices(for: .video).contains { $0.isConnected && !$0.isSuspended }
     }
 
     static func permissionText(_ text: String) -> Value {

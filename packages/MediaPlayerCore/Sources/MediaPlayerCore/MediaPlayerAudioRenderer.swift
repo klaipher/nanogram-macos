@@ -96,8 +96,8 @@ private func rendererInputProcPlayer(refCon: UnsafeMutableRawPointer, ioActionFl
                     
                     if !didSetRate {
                         context.state = .playing(rate: rate, didSetRate: true)
-                        let masterClock: CMClockOrTimebase = CMTimebaseGetMaster(context.timebase)!
-                        CMTimebaseSetRateAndAnchorTime(context.timebase, rate: rate, anchorTime: CMTimeMake(value: sampleIndex, timescale: mediaPlayerAudioTimescale), immediateMasterTime: CMSyncGetTime(masterClock))
+                        let sourceClock = CMTimebaseCopySource(context.timebase)
+                        CMTimebaseSetRateAndAnchorTime(context.timebase, rate: rate, anchorTime: CMTimeMake(value: sampleIndex, timescale: mediaPlayerAudioTimescale), immediateSourceTime: CMSyncGetTime(sourceClock))
                         updatedRate = context.updatedRate
                     } else {
                         context.renderTimestampTick += 1
@@ -733,20 +733,20 @@ func audioRendererNativeStreamDescription() -> AudioStreamBasicDescription {
 public struct AudioAddress {
     public static var outputDevice = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                          mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMaster)
+                                                         mElement: kAudioObjectPropertyElementMain)
     
     public static var nominalSampleRates = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamFormat,
                                                          mScope: kAudioObjectPropertyScopeOutput,
-                                                         mElement: kAudioObjectPropertyElementMaster)
+                                                         mElement: kAudioObjectPropertyElementMain)
 
     
     public static var inputDevice = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                                          mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMaster)
+                                                         mElement: kAudioObjectPropertyElementMain)
     
     public static var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                                          mScope: kAudioObjectPropertyScopeGlobal,
-                                                         mElement: kAudioObjectPropertyElementMaster)
+                                                         mElement: kAudioObjectPropertyElementMain)
 
 }
 
@@ -819,7 +819,7 @@ public final class MediaPlayerAudioRenderer {
         var audioClock: CMClock?
         
         var deviceId:AudioDeviceID = AudioDeviceID()
-        var deviceIdRequest:AudioObjectPropertyAddress  = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMaster)
+        var deviceIdRequest:AudioObjectPropertyAddress  = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var deviceIdSize:UInt32 = UInt32(MemoryLayout<AudioDeviceID>.size)
         
          _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &deviceIdRequest, 0, nil, &deviceIdSize, &deviceId)

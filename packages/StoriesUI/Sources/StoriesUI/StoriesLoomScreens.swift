@@ -11,9 +11,9 @@ import TelegramTheme
 
 public enum StoriesLoomScreens {
     public static func register() {
-        LoomScreenRegistry.register("stories.stealthmode", bundle: .module) { context, _ in
+        LoomScreenRegistry.register("stories.stealthmode", bundle: .module, makeLibraries: { context, _ in
             StoryStealthModeLoomLibrary.make(context: context)
-        }
+        })
         AppActions.register(.featurePreloadStoryMedia) { context, info in
             preloadStoryMedia(context: context, info: info)
         }

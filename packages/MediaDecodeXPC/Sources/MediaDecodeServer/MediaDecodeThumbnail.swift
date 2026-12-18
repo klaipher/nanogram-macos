@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Foundation
 import AVFoundation
 import Darwin
@@ -139,7 +140,11 @@ final class MediaDecodeThumbnailInput: NSObject, AVAssetResourceLoaderDelegate {
             if snapshot.pathExtension != ext, rename(snapshot.path, url.path) == 0 { self.snapshot = url }
             return AVURLAsset(url: self.snapshot ?? snapshot)
         }
-        contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
+        if #available(macOS 11.0, *) {
+            contentType = ext.isEmpty ? nil : UTType(filenameExtension: ext)?.identifier
+        } else {
+            contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
+        }
         let asset = AVURLAsset(url: URL(string: "tgmedia://local/media." + ext)!)
         asset.resourceLoader.setDelegate(self, queue: queue)
         return asset

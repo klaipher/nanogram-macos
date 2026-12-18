@@ -7,7 +7,22 @@ struct StoryCollageTile {
         var frame: (time: Double, image: CGImage)?
     }
 
+    struct Source {
+        let asset: AVURLAsset
+        let track: AVAssetTrack
+        let timeRange: CMTimeRange
+        let transform: CGAffineTransform
+        let audioTracks: [AVAssetTrack]
+    }
+
+    static func trackRange(_ timeRange: CMTimeRange, trim: ClosedRange<Double>) -> CMTimeRange {
+        let start = timeRange.start + CMTime(seconds: trim.lowerBound, preferredTimescale: 600)
+        let end = min(timeRange.end, timeRange.start + CMTime(seconds: trim.upperBound, preferredTimescale: 600))
+        return CMTimeRange(start: start, end: end)
+    }
+
     private let cache = PosterCache()
+    let source: Source?
     let file: StoryDraftFile
     let poster: CGImage
     let videoDuration: Double?
@@ -15,7 +30,7 @@ struct StoryCollageTile {
     var trim: ClosedRange<Double>?
     var framing = StoryCollageFraming()
     var volume: Float = 1
-    let hasAudio: Bool
+    var hasAudio: Bool { source?.audioTracks.isEmpty == false }
 
     var displaySize: CGSize { CGSize(width: poster.width, height: poster.height) }
 
@@ -29,16 +44,18 @@ struct StoryCollageTile {
             self.poster = photo
             self.videoDuration = nil
             self.videoStart = 0
-            self.hasAudio = false
+            self.source = nil
         } else {
             let asset = AVURLAsset(url: file.url)
-            guard let track = asset.tracks(withMediaType: .video).first,
-                  track.timeRange.duration.seconds.isFinite, track.timeRange.duration.seconds > 0,
-                  let frame = StoryCreationRendering.videoPreview(asset, at: track.timeRange.start.seconds) else { return nil }
+            guard let track = asset.tracks(withMediaType: .video).first else { return nil }
+            let range = track.timeRange
+            guard range.duration.seconds.isFinite, range.duration.seconds > 0, range.start.seconds.isFinite,
+                  let frame = StoryCreationRendering.videoPreview(asset, at: range.start.seconds) else { return nil }
             self.poster = frame
-            self.videoDuration = track.timeRange.duration.seconds
-            self.videoStart = track.timeRange.start.seconds
-            self.hasAudio = !asset.tracks(withMediaType: .audio).isEmpty
+            self.videoDuration = range.duration.seconds
+            self.videoStart = range.start.seconds
+            self.source = Source(asset: asset, track: track, timeRange: range,
+                                 transform: track.preferredTransform, audioTracks: asset.tracks(withMediaType: .audio))
         }
     }
 
@@ -160,12 +177,12 @@ struct StoryVideoCollage {
                 inputs.append((StoryCollageVideoCell(frame: rect, trackId: nil, transform: .identity, poster: CIImage(cgImage: tile.poster), framing: tile.framing), .zero))
                 continue
             }
-            let source = AVURLAsset(url: tile.file.url)
-            guard let track = source.tracks(withMediaType: .video).first else { return nil }
-            let tileStart = track.timeRange.start + CMTime(seconds: tileRange.lowerBound, preferredTimescale: 600)
-            let tileEnd = min(track.timeRange.end, track.timeRange.start + CMTime(seconds: tileRange.upperBound, preferredTimescale: 600))
+            guard let source = tile.source else { return nil }
+            let trackRange = StoryCollageTile.trackRange(source.timeRange, trim: tileRange)
+            let tileStart = trackRange.start
+            let tileEnd = trackRange.end
             let lastFrameTime = max(tileStart.seconds, tileEnd.seconds - 1.0 / 30.0)
-            let poster = CIImage(cgImage: tile.finalPoster(for: source, at: lastFrameTime))
+            let poster = CIImage(cgImage: tile.finalPoster(for: source.asset, at: lastFrameTime))
             let start = tileStart + CMTime(seconds: range.lowerBound, preferredTimescale: 600)
             let end = min(tileEnd, tileStart + CMTime(seconds: range.upperBound, preferredTimescale: 600))
             guard end > start else {
@@ -174,15 +191,15 @@ struct StoryVideoCollage {
             }
             let clip = CMTimeRange(start: start, end: end)
             guard let output = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-                  (try? output.insertTimeRange(clip, of: track, at: .zero)) != nil else { return nil }
-            let tracks = StoryCreationVideoNote.insertAudio(from: source, range: clip, in: asset, at: .zero)
+                  (try? output.insertTimeRange(clip, of: source.track, at: .zero)) != nil else { return nil }
+            let tracks = StoryCreationVideoNote.insertAudio(tracks: source.audioTracks, range: clip, in: asset, at: .zero)
             originalAudio += tracks
             if tile.playbackVolume != 1 {
                 for track in tracks {
                     audioLevels[track.trackID] = tile.playbackVolume
                 }
             }
-            inputs.append((StoryCollageVideoCell(frame: rect, trackId: output.trackID, transform: track.preferredTransform,
+            inputs.append((StoryCollageVideoCell(frame: rect, trackId: output.trackID, transform: source.transform,
                 poster: poster, framing: tile.framing), clip.duration))
         }
         var noteSegment: (trackId: CMPersistentTrackID, transform: CGAffineTransform, placement: StoryCreationVideoNote.Placement, start: CMTime, end: CMTime)?
@@ -211,11 +228,7 @@ struct StoryVideoCollage {
         }
         let sorted = boundaries.sorted()
         guard sorted.count > 1 else { return nil }
-        let video = AVMutableVideoComposition()
-        video.renderSize = processor.size
-        video.frameDuration = CMTime(value: 1, timescale: 30)
-        video.customVideoCompositorClass = StoryCollageVideoCompositor.self
-        video.instructions = zip(sorted, sorted.dropFirst()).map { start, end in
+        let instructions: [AVVideoCompositionInstructionProtocol] = zip(sorted, sorted.dropFirst()).map { start, end in
             let cells = inputs.map { cell, duration in
                 if start >= duration {
                     return cell.frozen
@@ -229,6 +242,7 @@ struct StoryVideoCollage {
                 processor.render(image, time + range.lowerBound, note)
             }
         }
+        let video = StoryVideoComposition.makeVideo(size: processor.size, compositor: StoryCollageVideoCompositor.self, instructions: instructions)
         return StoryVideoComposition(asset: asset, video: video, originalAudio: originalAudio, audioLevels: audioLevels,
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: range) ?? [:])
     }

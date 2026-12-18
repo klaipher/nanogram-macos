@@ -7,6 +7,7 @@ import ImageIO
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import VideoTrimming
 
 struct StoryCreationColorSettings: Codable {
     enum Tool: String, CaseIterable {
@@ -664,14 +665,12 @@ enum StoryCreationRendering {
             })
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
             let rendered = StoryDraftFile(url, owned: true)
-            export.outputURL = url
-            export.outputFileType = .mov
-            export.exportAsynchronously {
-                subscriber.putNext(export.status == .completed ? rendered : nil)
+            let cancel = exportVideoSession(export, to: url, as: .mov) { success in
+                subscriber.putNext(success ? rendered : nil)
                 subscriber.putCompletion()
                 _ = file
             }
-            return ActionDisposable { export.cancelExport() }
+            return ActionDisposable(action: cancel)
         } |> runOn(queue)
     }
 
@@ -686,15 +685,13 @@ enum StoryCreationRendering {
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
             let file = StoryDraftFile(url, owned: true)
-            export.outputURL = url
-            export.outputFileType = .mov
             export.videoComposition = composition
-            export.exportAsynchronously {
-                subscriber.putNext(export.status == .completed ? file : nil)
+            let cancel = exportVideoSession(export, to: url, as: .mov) { success in
+                subscriber.putNext(success ? file : nil)
                 subscriber.putCompletion()
                 _ = segments
             }
-            return ActionDisposable { export.cancelExport() }
+            return ActionDisposable(action: cancel)
         } |> runOn(queue)
     }
 
@@ -938,8 +935,6 @@ enum StoryCreationRendering {
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
             let result = StoryDraftFile(url, owned: true)
-            export.outputURL = url
-            export.outputFileType = .mp4
             export.shouldOptimizeForNetworkUse = true
             export.videoComposition = composition
             if let assembled {
@@ -957,8 +952,8 @@ enum StoryCreationRendering {
                 export.timeRange = CMTimeRange(start: CMTime(seconds: range.lowerBound, preferredTimescale: 600),
                                                duration: CMTime(seconds: duration, preferredTimescale: 600))
             }
-            export.exportAsynchronously {
-                if export.status == .completed {
+            let cancel = exportVideoSession(export, to: url, as: .mp4) { success in
+                if success {
                     let outputAsset = AVURLAsset(url: url)
                     let selectedCover = coverTime.map { max(0, min($0 - range.lowerBound, duration - 0.1)) }
                     if let preview = videoPreview(outputAsset, at: selectedCover ?? 0) ?? videoPreview(outputAsset) {
@@ -972,7 +967,7 @@ enum StoryCreationRendering {
                 subscriber.putCompletion()
                 _ = (file, note, collage, soundtrack)
             }
-            return ActionDisposable { export.cancelExport() }
+            return ActionDisposable(action: cancel)
         } |> runOn(queue)
     }
 

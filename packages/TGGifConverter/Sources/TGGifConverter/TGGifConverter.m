@@ -46,7 +46,7 @@
     }
     writer.shouldOptimizeForNetworkUse = YES;
     NSDictionary *settings = @{
-        AVVideoCodecKey: AVVideoCodecH264,
+        AVVideoCodecKey: AVVideoCodecTypeH264,
         AVVideoWidthKey: @(size.width),
         AVVideoHeightKey: @(size.height),
         AVVideoCompressionPropertiesKey: @{

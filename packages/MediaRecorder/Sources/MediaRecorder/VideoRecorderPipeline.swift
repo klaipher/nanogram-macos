@@ -230,8 +230,8 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         
         
-        var videoDevices = AVCaptureDevice.devices(for: .video).filter({ $0.isConnected && !$0.isSuspended })
-        var audioDevices = AVCaptureDevice.devices(for: .audio)
+        var videoDevices = captureDevices(for: .video).filter({ $0.isConnected && !$0.isSuspended })
+        var audioDevices = captureDevices(for: .audio)
 
         if !videoDevices.isEmpty, let device = defVideoDevice {
             videoDevices.insert(device, at: 0)
@@ -793,7 +793,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         guard !self.isDiscarded, self.audioDevice?.uniqueID == uniqueID else {
             return
         }
-        let fallback = AVCaptureDevice.default(for: .audio).flatMap { $0.uniqueID != uniqueID && $0.isConnected && !$0.isSuspended ? $0 : nil } ?? AVCaptureDevice.devices(for: .audio).first(where: { $0.uniqueID != uniqueID && $0.isConnected && !$0.isSuspended })
+        let fallback = AVCaptureDevice.default(for: .audio).flatMap { $0.uniqueID != uniqueID && $0.isConnected && !$0.isSuspended ? $0 : nil } ?? captureDevices(for: .audio).first(where: { $0.uniqueID != uniqueID && $0.isConnected && !$0.isSuspended })
         guard let fallback else {
             return
         }

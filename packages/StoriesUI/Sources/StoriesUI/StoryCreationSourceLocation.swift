@@ -31,12 +31,19 @@ struct StoryCreationSourceLocation: Codable, Equatable {
                     longitude: longitudeRef?.uppercased() == "W" ? -abs(longitude) : longitude)
     }
 
-    static func video(_ asset: AVAsset) -> Self? {
-        for format in asset.availableMetadataFormats {
-            for item in asset.metadata(forFormat: format) {
-                guard item.commonKey == .commonKeyLocation || item.identifier == .quickTimeMetadataLocationISO6709
-                        || item.identifier == .quickTimeUserDataLocationISO6709,
-                      let value = item.stringValue, let location = Self(iso6709: value) else { continue }
+    static func isVideoLocation(_ item: AVMetadataItem) -> Bool {
+        return item.commonKey == .commonKeyLocation || item.identifier == .quickTimeMetadataLocationISO6709
+            || item.identifier == .quickTimeUserDataLocationISO6709
+    }
+
+    @available(macOS 12.0, *)
+    static func video(_ asset: AVAsset) async -> Self? {
+        guard let formats = try? await asset.load(.availableMetadataFormats) else { return nil }
+        for format in formats {
+            guard !Task.isCancelled else { return nil }
+            guard let items = try? await asset.loadMetadata(for: format) else { continue }
+            for item in items where isVideoLocation(item) {
+                guard let value = try? await item.load(.stringValue), let location = Self(iso6709: value) else { continue }
                 return location
             }
         }

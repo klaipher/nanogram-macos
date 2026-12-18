@@ -10,6 +10,11 @@ public enum MediaDecodeVideoColor {
     static let transfers: [CFString] = [kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferTransferFunction_sRGB, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferTransferFunction_ITU_R_2100_HLG]
     static let displayTransferIndex = 1
 
+    public static func isHighDynamicRange(_ buffer: CVPixelBuffer) -> Bool {
+        guard let transfer = MediaDecodeImages.attachment(buffer, key: kCVImageBufferTransferFunctionKey) as? String else { return false }
+        return isHighDynamicRange(transfer: transfer as CFString)
+    }
+
     static func isHighDynamicRange(transfer: CFString?) -> Bool {
         guard let transfer else { return false }
         return CFEqual(transfer, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ) || CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_2100_HLG)
@@ -54,6 +59,30 @@ public enum MediaDecodeVideoColor {
 }
 
 public enum MediaDecodeImages {
+    static func attachment(_ buffer: CVPixelBuffer, key: CFString) -> CFTypeRef? {
+        if #available(macOS 12.0, *) {
+            return CVBufferCopyAttachment(buffer, key, nil)
+        } else {
+            return CVBufferGetAttachment(buffer, key, nil)?.takeUnretainedValue()
+        }
+    }
+
+    private static func hasAttachment(_ buffer: CVPixelBuffer, key: CFString) -> Bool {
+        if #available(macOS 12.0, *) {
+            return CVBufferHasAttachment(buffer, key)
+        } else {
+            return attachment(buffer, key: key) != nil
+        }
+    }
+
+    static func propagatedAttachments(_ buffer: CVPixelBuffer) -> CFDictionary? {
+        if #available(macOS 12.0, *) {
+            return CVBufferCopyAttachments(buffer, .shouldPropagate)
+        } else {
+            return CVBufferGetAttachments(buffer, .shouldPropagate)
+        }
+    }
+
     private static let context = CIContext(options: [.cacheIntermediates: false])
 
     private static let thumbnailColorSpaces: [CFString] = [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.itur_709, CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.linearSRGB, CGColorSpace.itur_2020, CGColorSpace.genericRGBLinear]
@@ -94,7 +123,7 @@ public enum MediaDecodeImages {
     }
 
     public static func thumbnailSourceSize(_ buffer: CVPixelBuffer) -> CGSize? {
-        guard let value = CVBufferGetAttachment(buffer, "org.telegram.MediaDecode.sourceSize" as CFString, nil)?.takeUnretainedValue() as? [Double],
+        guard let value = MediaDecodeImages.attachment(buffer, key: "org.telegram.MediaDecode.sourceSize" as CFString) as? [Double],
               value.count == 2 else { return nil }
         return validatedSourceSize(CGSize(width: value[0], height: value[1]))
     }
@@ -123,7 +152,7 @@ public enum MediaDecodeImages {
             return nil
         }
         var colorSpace = CGColorSpaceCreateDeviceRGB()
-        if let value = CVBufferGetAttachment(buffer, kCVImageBufferCGColorSpaceKey, nil)?.takeUnretainedValue(), CFGetTypeID(value) == CGColorSpace.typeID {
+        if let value = MediaDecodeImages.attachment(buffer, key: kCVImageBufferCGColorSpaceKey), CFGetTypeID(value) == CGColorSpace.typeID {
             colorSpace = unsafeBitCast(value, to: CGColorSpace.self)
         }
         return CGImage(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
@@ -171,10 +200,10 @@ public enum MediaDecodeImages {
                 (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
                 (kCVImageBufferYCbCrMatrixKey, width >= 1280 || height > 576 ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4)
             ]
-            for (key, value) in defaults where CVBufferGetAttachment(buffer, key, nil) == nil {
+            for (key, value) in defaults where !MediaDecodeImages.hasAttachment(buffer, key: key) {
                 CVBufferSetAttachment(buffer, key, value, .shouldPropagate)
             }
-            guard let attachments = CVBufferGetAttachments(buffer, .shouldPropagate),
+            guard let attachments = MediaDecodeImages.propagatedAttachments(buffer),
                   let colorSpace = MediaDecodeVideoColor.displayColorSpace(attachments: attachments) ?? CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue() else { return nil }
             var transferSource = buffer
             if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -225,7 +254,7 @@ public enum MediaDecodeImages {
               CVPixelBufferGetPlaneCount(buffer) == 2 else { return nil }
         let sourceWidth = CVPixelBufferGetWidth(buffer), sourceHeight = CVPixelBufferGetHeight(buffer)
         let chromaWidth = CVPixelBufferGetWidthOfPlane(buffer, 1), chromaHeight = CVPixelBufferGetHeightOfPlane(buffer, 1)
-        let horizontalChroma = CVBufferGetAttachment(buffer, "org.telegram.MediaDecode.thumbnailChroma422" as CFString, nil)?.takeUnretainedValue() as? Bool == true
+        let horizontalChroma = MediaDecodeImages.attachment(buffer, key: "org.telegram.MediaDecode.thumbnailChroma422" as CFString) as? Bool == true
         let unscaled = width == sourceWidth && height == sourceHeight
         let shift: Float = (rotated || unscaled) && !horizontalChroma ? 0 : 0.25
         let columns = (0 ..< width).map { column -> (SamplePosition, SamplePosition) in
@@ -263,7 +292,7 @@ public enum MediaDecodeImages {
                 }
             }
         }
-        if let attachments = CVBufferGetAttachments(buffer, .shouldPropagate) { CVBufferSetAttachments(output, attachments, .shouldPropagate) }
+        if let attachments = MediaDecodeImages.propagatedAttachments(buffer) { CVBufferSetAttachments(output, attachments, .shouldPropagate) }
         return output
     }
 

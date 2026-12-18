@@ -1255,10 +1255,11 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         audioIsRequestingMediaData = false
         if #available(macOS 14.0, *) {
             videoRenderer.sampleBufferRenderer.stopRequestingMediaData()
+            videoRenderer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
         } else {
             videoRenderer.stopRequestingMediaData()
+            videoRenderer.flushAndRemoveImage()
         }
-        videoRenderer.flushAndRemoveImage()
         audioRenderer?.stopRequestingMediaData()
         audioRenderer?.flush()
         partsStateDisposable?.dispose()
