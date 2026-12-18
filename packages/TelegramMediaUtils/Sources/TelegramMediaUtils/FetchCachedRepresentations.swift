@@ -320,7 +320,7 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
             imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
             imageGenerator.appliesPreferredTrackTransform = true
             
-            let fullSizeImage = try imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
+            let fullSizeImage = try imageGenerator.copyCGImage(at: .zero, actualTime: nil)
             
             
             var randomId: Int64 = 0
@@ -587,7 +587,7 @@ private func fetchCachedVideoFirstFrameRepresentation(account: Account, resource
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
         imageGenerator.appliesPreferredTrackTransform = true
-        let fullSizeImage = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
+        let fullSizeImage = try? imageGenerator.copyCGImage(at: .zero, actualTime: nil)
         
         var randomId: Int64 = 0
         arc4random_buf(&randomId, 8)

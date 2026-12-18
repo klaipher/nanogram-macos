@@ -1416,7 +1416,7 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
                                     if let associated = theme.wallpaper.associated, let cloud = associated.cloud {
                                         switch cloud {
                                         case let .file(values):
-                                            if values.slug == values.slug && values.settings == settings {
+                                            if values.slug == slug && values.settings == settings {
                                                 wallpaper = .single(cloud)
                                             } else {
                                                 wallpaper = getWallpaper(network: context.account.network, slug: slug) |> map(Optional.init)

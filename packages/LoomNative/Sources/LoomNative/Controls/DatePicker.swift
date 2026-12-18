@@ -14,7 +14,7 @@ public final class DatePickerOption<T> : ValueEquatable where T: Equatable {
     public func isValueEqual(to rhs: DatePickerOption<T>) -> Bool {
     
         let lhs = self
-        return lhs.name == rhs.name && rhs.value == rhs.value
+        return lhs.name == rhs.name && lhs.value == rhs.value
     }
     
 }

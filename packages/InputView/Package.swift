@@ -35,6 +35,6 @@ let package = Package(
             ]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView"]),
+            dependencies: ["InputView", .product(name: "LoomNative", package: "LoomNative")]),
     ]
 )

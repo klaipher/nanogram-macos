@@ -583,7 +583,7 @@ private final class ChatListFilterStore {
                         peers.append(peer)
                     }
                 }
-                return !peers.filter({ environment.peerCanBeSharedInFolder($0) }).isEmpty
+                return peers.contains(where: { environment.peerCanBeSharedInFolder($0) })
             } |> deliverOnMainQueue
             self.actionsDisposable.add((combineLatest(folderLimits, canCreateLink) |> deliverOnMainQueue).start(next: { [weak self] limits, canCreateLink in
                 guard let self else { return }

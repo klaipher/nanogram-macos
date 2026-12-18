@@ -489,7 +489,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         for attribute in attributes {
             switch attribute {
             case let .animated(range, _, _, _, _):
-                if range.lowerBound == r.lowerBound && range.upperBound == range.upperBound {
+                if range.lowerBound == r.lowerBound && range.upperBound == r.upperBound {
                     return true
                 }
             default:

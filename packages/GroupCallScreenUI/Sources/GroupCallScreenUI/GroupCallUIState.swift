@@ -206,7 +206,7 @@ public final class GroupCallUIState : ValueEquatable {
         if isVideoEnabled {
             return false
         }
-        return (!videoJoined) && !memberDatas.filter({ $0.videoEndpointId != nil || $0.presentationEndpointId != nil }).isEmpty
+        return !videoJoined && memberDatas.contains(where: { $0.videoEndpointId != nil || $0.presentationEndpointId != nil })
     }
     
     

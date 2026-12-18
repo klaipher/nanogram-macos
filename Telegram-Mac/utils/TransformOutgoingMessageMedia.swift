@@ -89,7 +89,7 @@ private func makeTransformedOutgoingFileSignal(postbox: Postbox, file: TelegramM
             let imageGenerator = AVAssetImageGenerator(asset: asset)
             imageGenerator.maximumSize = CGSize(width: 320, height: 320)
             imageGenerator.appliesPreferredTrackTransform = true
-            thumbImage = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
+            thumbImage = try? imageGenerator.copyCGImage(at: .zero, actualTime: nil)
         }
         if let image = thumbImage {
             let options = NSMutableDictionary()
