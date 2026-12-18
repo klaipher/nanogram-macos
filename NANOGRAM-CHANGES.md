@@ -623,3 +623,8 @@ Upstream Telegram-Mac has no shared display link. Ours is one link per display (
 
 - У ChatListFolderDragPresentation (1bf74f52) знімок для перетягування обчислюється синхронно зі збереженням масштабу й графічного стану. Порожні замінники PresentationTheme і EmojiTextAttachment не захоплюють контекст. Ранній UIClock пропускає зведення до встановлення логера (6627f688).
 - Після оновлення з upstream перевірити ChatListFolderDragMotionTests і тінь перетягування на 1× та 2×. Спільне ядро GraphCore та SwiftMath надходить з iOS main 25851cc4c6 через ae539593. Міграція NSImage придатна і для upstream, діагностика стосується Nanogram.
+
+### Зміна дисплея та прозорості під час анімації
+
+- Зміни середовища AppKit оновлюють голосові ефекти без повторного відкриття екрана (90408655). Diamond отримує масштаб і запас яскравості від вікна шару (0e03599a). Під час імпорту upstream звірити джерела даних у DiamondEngineSubmoduleSourceTests та підписки в ChatRecordingBlobSubmoduleCompatibilityTests.
+- Мітки тексту, тести та ModalMorphLab перейшли на явні бітмапи або NSImage з обробником малювання (96d3acf8, cfb383e3). Перевірити прозорість міток і кольори тестових знімків на 1× та 2×. Зміни придатні для upstream, спільне ядро береться з iOS main 8a0c22f334 (d8c4956f).
