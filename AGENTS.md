@@ -148,11 +148,13 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 - `BETA`/`STABLE`/`ALPHA`/`APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` sets them
 - App extensions such as `Peer.isForum` and `Peer.displayLetters` shadow TelegramCore members; in a package, call them through hooks
 
-## Apple API compatibility
+## Apple platform planning and API compatibility
 
-- Always use the newest applicable stable public Apple API as the primary implementation for new and modernized code. Check the current SDK and platform availability.
-- Keep an older implementation only as a fallback for supported systems or hardware where the newer API is unavailable or cannot perform the required operation. Guard the boundary with `#available` and capability checks as appropriate. Remove the fallback once the deployment floor covers it.
-- Preserve the project's minimum OS unless the owner explicitly changes it. Test both branches for equivalent output, cancellation, and resource lifetime. Measure performance separately and report any unverified conditions or regressions.
+- Before planning any fix or feature on an Apple platform, consult the current [Apple Developer Documentation](https://developer.apple.com/documentation/) and Apple's best practices for the specific use case. Check relevant SDK declarations, deprecations, replacements and release notes. For UI work consult the [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/). For optimization follow [Apple's performance guidance](https://developer.apple.com/documentation/xcode/improving-your-app-s-performance).
+- Base the implementation and test plan on that evidence. Record the relevant Apple references and how they informed the choice in the plan or review. If a source is unavailable, state what could be verified against the installed SDK and what remains uncertain.
+- Review existing calls on the affected path. Migrate superseded APIs to the newest applicable stable public API, including newer OS capabilities. Make it the primary path. Explain any remaining legacy use and the concrete constraint that requires it.
+- Preserve the deployment floor unless the owner explicitly changes it. Follow [Apple's availability guidance](https://developer.apple.com/documentation/xcode/running-code-on-a-specific-version). Use `#available` and capability checks where needed. Keep older implementations only where a supported OS or device cannot use the primary API for the required operation. Remove obsolete fallbacks and switches once that constraint goes away.
+- For a bug, reproduce it with a failing test or measurement before fixing it whenever feasible. Test the primary path and any fallback for output, cancellation, errors and resource lifetime. Measure performance separately and report any unverified conditions or regressions.
 
 ## Experimental controls
 
