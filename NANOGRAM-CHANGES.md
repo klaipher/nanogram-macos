@@ -10,6 +10,18 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Apple API migration and document lifetime
+- What: use typed content identifiers, current window and device APIs, media composition and cancellation,
+  and explicit lifetime management for notifications, document rasters and export files.
+- Why: prevent retaining scratch images, rejecting valid file extensions, accumulating observers and
+  reading tracks again during editing. Preserve the service boundary for untrusted input.
+- Where: OCR and DocumentXPC (0b4e7cfd), video, recording, calls and stories (f7fe1ee4), UI, utilities,
+  importers, closures and checks (27335f3d).
+- Upstream: partly. SwiftPM deployment settings and the Loom hosts are fork-specific.
+- Sync: run tg check, DocumentNativeParsingTests, AvatarVideoExportTests, StoryVideoImportTests,
+  DeviceChangeObservationTests and MediaImageIdentifierTests. Check visual behavior of standard and
+  compact title bars, captures and avatar crops on supported hardware.
+
 ### Collage eligibility and protected wallpaper detection
 - What: group audio files together, allow silent videos and GIFs in albums and exclude WebP without
   inspecting tracks. Validate the duration before converting to seconds. Use MediaBox for wallpaper bytes.

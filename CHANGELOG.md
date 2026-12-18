@@ -4,6 +4,19 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Document recognition (0b4e7cfd). Balance scratch memory and Core Graphics image references
+  on success and error. Check geometry before allocation, cover the single-row edge case and
+  reject invalid models. Keep the public recognition entry point.
+- Video, audio and capture (f7fe1ee4). Use AVFoundation composition configurations and asynchronous
+  export where supported. Preserve rotation, clipping, color and audio timing. Dispose abandoned
+  avatar requests, retain one source per story clip and use current device discovery. Route timed
+  and protected video through the layer renderer, remove device observers and use current audio
+  and Core Video APIs.
+- System API maintenance (27335f3d). Use current AppKit window controls and key modifiers, MapKit
+  address lookup and type identifiers. Check importer aliases, palette parsing, locale behavior,
+  toolbar options and link ranges. Label ambiguous Swift closure arguments. Four scoped lint reviews
+  cover failable hexadecimal text initializers.
+
 - Collage and wallpaper checks (1a384501). Use the same media types for collage eligibility without
   opening files on the main thread. Guard invalid and out-of-range audio durations. Read four
   bytes through MediaBox when detecting a PNG wallpaper so encrypted files keep the correct MIME type.
