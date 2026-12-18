@@ -230,12 +230,8 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
             })
         }
-        
-        context.addCustomCompletion {
-            let _ = videoTextures
-        }
     }
-    
+
     private func updateBlur(context: MetalEngineSubjectContext, spec: RenderLayerSpec, video videoTextures: VideoSource.Output) {
         if self.downscaledTexture == nil {
             self.downscaledTexture = MetalEngine.shared.pooledTexture(spec: TextureSpec(width: 128, height: 128, pixelFormat: .rgba8UnsignedNormalized))
