@@ -208,8 +208,8 @@ not re-verified against the code; correct them on the next change in that area.
 - Where. Telegram-Mac/account/AccountManagerSetup.swift, Telegram-Mac/app/AppDelegate.swift,
   TelegramShare/ShareViewController.swift, packages/TelegramUtils and submodules/BuildConfig.
 - Upstream applicability. The export removal and storage protection are reusable. Profile naming and
-  the cross-edition ACL policy are specific to Nanogram. SharedCore needs the matching TelegramCore
-  and Postbox changes from sec/ios-session-protection before building.
+  the cross-edition ACL policy are specific to Nanogram. SharedCore consumes the matching TelegramCore
+  and Postbox interfaces from iOS main at 31b8ed4ea (5eff9dd6).
 - Apple references. [Keychain access groups](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps/)
   and [TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
   explain the entitlement constraint. Re-evaluate use of the file Keychain once both editions and Share
