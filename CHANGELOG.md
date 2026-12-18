@@ -4,6 +4,17 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Sending video (8e07022f). Load orientation, duration and audio tracks with AVAsset async properties.
+  Keep full dimensions for the message and request a 320 px preview. Cancel unused thumbnail tasks
+  and preserve pending render frames. Route nonlocal video thumbnails through the media service.
+  The synchronous collage hook can still request metadata directly.
+- Core (77c7b9d5, iOS 33ab63218). Preserve local pinned chat reorders across delayed server answers.
+  Resolve empty cache requests for future retries, validate HTTP media, keep URL escapes and count
+  useful bytes after range alignment. Retain encryption when staging a direct download.
+- Verification (263e4cdc, 4f33f153). Run the shared offline checks for each pushed revision. Match
+  reviewed findings by path, rule, line and source context. Use the current Apple API and SDK guidance
+  for planning and include availability and cancellation in the review.
+
 - Developer controls (37615140). Remove the empty graphics action and the emoji preference with
   no reader. Remove the unused rows, resource keys and callbacks and keep the mock in sync.
 - Local video previews (25206694). Use cancellable AVFoundation requests by default. Keep the

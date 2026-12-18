@@ -10,6 +10,17 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Outgoing video, pinned chat synchronization and shared verification
+- What: use the asynchronous AVFoundation path for local video, XPC for external previews and
+  the new core for transfer, representation and pinned order fixes. Use its committed lint scripts.
+- Why: keep synchronous decoding off shared queues, prevent late replies from undoing a drag and
+  keep original URL escapes. Do not decode untrusted video in the application.
+- Where: SenderController, TransformOutgoingMessageMedia and TelegramMediaUtils (8e07022f),
+  core pin 77c7b9d5 and tools/dev/lint (263e4cdc).
+- Upstream: partly. The core pin and service boundary are fork-specific.
+- Sync: run VideoFirstFrameGeneratorTests, tg parity --release, tg quality and tg lint. Check
+  cancellation and preview sizes for local, protected, pending and missing videos.
+
 ### Asynchronous thumbnails and Developer controls
 - What: request local first frames asynchronously on supported Macs. Keep untrusted decoding in XPC.
   Retire Async video thumbnails, Native Graphic Context and Animate Input Emoji. Register one completion
