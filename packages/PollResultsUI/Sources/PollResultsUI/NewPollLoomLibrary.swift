@@ -12,6 +12,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages
+import TelegramMediaResources
 import MediaSenderTypes
 import FoundationUtils
 import Strings
@@ -609,7 +610,7 @@ private final class NewPollSession {
         let options = MKMapSnapshotter.Options()
         options.region = MKCoordinateRegion(center: CLLocationCoordinate2DMake(latitude, longitude), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
         options.size = NSMakeSize(48, 48)
-        options.showsPointsOfInterest = false
+        configurePlainMapSnapshot(options)
         let snapshotter = MKMapSnapshotter(options: options)
         snapshotter.start(with: .global()) { result, _ in
             DispatchQueue.main.async {

@@ -1561,7 +1561,7 @@ extension LoomParityLab {
             let ids = list.items.compactMap { $0.renderedPeer.peer?.id }.filter { $0.namespace != Namespaces.Peer.SecretChat }
             return postbox.transaction { transaction -> (Message?, Message?, Int64?) in
                 var photo: Message?, file: Message?, emoji: Int64?
-                func complete(_ resource: MediaResource) -> Bool { postbox.mediaBox.completedResourcePath(resource) != nil }
+                func complete(_ resource: MediaResource) -> Bool { postbox.mediaBox.completedResourceStoragePath(resource) != nil }
                 for id in ids {
                     transaction.scanTopMessages(peerId: id, namespace: Namespaces.Message.Cloud, limit: 400) { message in
                         for media in message.media {

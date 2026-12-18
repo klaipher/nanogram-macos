@@ -1,6 +1,7 @@
 #if DEBUG
 import Cocoa
 import AVFoundation
+import LoomNative
 import CoreMedia
 import ScreenCaptureKit
 import TGUIKit
@@ -139,7 +140,7 @@ private final class ScreenCaptureKitPipeline: NSObject, ScreenCaptureLabPipeline
             return
         }
         _ = self.frameCounter.modify { $0 + 1 }
-        self.displayLayer.enqueue(sampleBuffer)
+        self.displayLayer.videoSink.enqueue(sampleBuffer)
     }
 }
 

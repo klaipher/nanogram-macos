@@ -5,6 +5,20 @@ import TelegramCore
 import MapKit
 import SwiftSignalKit
 
+public func configurePlainMapSnapshot(_ options: MKMapSnapshotter.Options) {
+    if #available(macOS 14.0, *) {
+        let configuration = MKStandardMapConfiguration()
+        configuration.pointOfInterestFilter = .excludingAll
+        options.preferredConfiguration = configuration
+        return
+    }
+    if #available(macOS 10.15, *) {
+        options.pointOfInterestFilter = .excludingAll
+    } else {
+        options.showsPointsOfInterest = false
+    }
+}
+
 public struct MapSnapshotMediaResourceId {
     public let latitude: Double
     public let longitude: Double
@@ -115,8 +129,7 @@ public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Sign
             let options = MKMapSnapshotter.Options()
             let latitude = adjustGMapLatitude(resource.latitude, offset: -10, zoom: Int(resource.zoom))
             options.region = MKCoordinateRegion(center: CLLocationCoordinate2DMake(latitude, resource.longitude), span: MKCoordinateSpan(latitudeDelta: 0.003, longitudeDelta: 0.003))
-            options.mapType = .standard
-            options.showsPointsOfInterest = false
+            configurePlainMapSnapshot(options)
             options.showsBuildings = true
             options.size = CGSize(width: CGFloat(resource.width + 1), height: CGFloat(resource.height + 24))
            // options.scale = 2.0

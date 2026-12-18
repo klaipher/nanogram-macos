@@ -6,7 +6,7 @@ import RangeSet
 import CoreMedia
 import TelegramMediaPlayer
 import TelegramMediaResources
-import ManagedFile
+import Postbox
 
 private func FFMpegLookaheadReader_readPacketCallback(userData: UnsafeMutableRawPointer?, buffer: UnsafeMutablePointer<UInt8>?, bufferSize: Int32) -> Int32 {
     let context = Unmanaged<FFMpegLookaheadReader>.fromOpaque(userData!).takeUnretainedValue()
@@ -21,7 +21,7 @@ private func FFMpegLookaheadReader_readPacketCallback(userData: UnsafeMutableRaw
             return FFMPEG_CONSTANT_AVERROR_EOF
         }
         let count = min(readCount, completeFile.size - context.readingOffset)
-        let readBytes = completeFile.file.read(buffer, Int(count), at: context.readingOffset)
+        let readBytes = completeFile.file.read(buffer, count: Int(count), at: context.readingOffset)
         if readBytes <= 0 {
             return FFMPEG_CONSTANT_AVERROR_EOF
         }
@@ -101,7 +101,7 @@ private final class FFMpegLookaheadReader {
     var isCancelled: Bool = false
     var isEnded: Bool = false
     
-    private var completeFile: (file: ManagedFile, size: Int64)?
+    private var completeFile: (file: MediaBoxFileReader, size: Int64)?
     private var didTryOpeningCompleteFile: Bool = false
     
     private var currentFetchRange: Range<Int64>?
@@ -201,7 +201,7 @@ private final class FFMpegLookaheadReader {
         self.currentFetchDisposable?.dispose()
     }
     
-    func completeFileIfAvailable() -> (file: ManagedFile, size: Int64)? {
+    func completeFileIfAvailable() -> (file: MediaBoxFileReader, size: Int64)? {
         if let completeFile = self.completeFile {
             return completeFile
         }
@@ -212,8 +212,8 @@ private final class FFMpegLookaheadReader {
             return nil
         }
         self.didTryOpeningCompleteFile = true
-        if let path = self.params.completedResourcePath(), let file = ManagedFile(queue: nil, path: path, mode: .read), let size = file.getSize() {
-            self.completeFile = (file, size)
+        if let path = self.params.completedResourcePath(), let file = MediaBoxContent.reader(path: path) {
+            self.completeFile = (file, file.contentSize)
         }
         return self.completeFile
     }
@@ -722,7 +722,7 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
             },
             availableRanges: self.availableRanges,
             completedResourcePath: {
-                return resource.postbox.mediaBox.completedResourcePath(id: resource.reference.resource.id)
+                return resource.postbox.mediaBox.completedResourceStoragePath(id: resource.reference.resource.id)
             },
             size: resourceSize
         )
