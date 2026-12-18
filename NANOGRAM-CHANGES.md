@@ -10,6 +10,16 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Ownership of asynchronous callbacks and protected reads
+- What: take each pending export once, verify the sticker registration revision and pin single-owner
+  HTTP replies. Use current map configuration and the MediaBox reader for cached video.
+- Why: late replies and reused identifiers must not be applied to different registrations.
+- Where: VideoTrimming, StoriesUI and InlineStickerLayer (98ea6096), maps, capture lab and
+  ChunkMediaPlayer (aa767859), TelegramCore via adb69b54.
+- Upstream: partly. MediaBox and shared pins use Nanogram-specific storage.
+- Sync: run HttpMediaResponseTests, InlineStickerPlaybackSlotTests, StoryVideoImportTests,
+  MapSnapshotStyleTests and VideoSessionExportTests. Check warning counts per package.
+
 ### File promotion during preview
 - What: export a completed resource on the worker queue. Only the matching active preview can claim
   the plaintext URL. Release abandoned temporary exports.

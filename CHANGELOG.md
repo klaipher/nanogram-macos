@@ -4,6 +4,15 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Final core pin (adb69b54, iOS fba499801). HTTP cancellation and delivery now compete for a
+  single recipient. If a request has already been disposed, its late result is not staged.
+- Video and animation lifetime (98ea6096). Transfer each export and callback to a single owner.
+  Check a registration revision before deferred sticker detachment, including reused IDs. Exercise
+  the location identifier checks with independent values, without mutating a metadata item's key.
+- Maps and cached media (aa767859). Use the current standard map configuration for poll and chat
+  thumbnails. Prefer the sample renderer in the capture lab. Read completed video data through the
+  MediaBox reader so protected files have the correct bytes and logical length.
+
 - Attachment promotion (1847323c). Run the MediaBox plaintext export on resourcesQueue and discard
   unclaimed files. Confirm the preview still corresponds to the original media before adopting it.
   Check PDF isolation at the current function boundary. Add the runtime TelegramMediaUtils dependency
