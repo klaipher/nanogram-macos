@@ -22,6 +22,13 @@ import InputView
 
 
 
+func audioFileDuration(_ time: CMTime) -> Int {
+    guard time.isNumeric else { return 0 }
+    let seconds = time.seconds
+    guard seconds.isFinite, seconds > 0, let value = Int32(exactly: seconds.rounded(.towardZero)) else { return 0 }
+    return Int(value)
+}
+
 func orderedMediaEnqueue<Value>(_ operations: [Signal<[Value], NoError>]) -> Signal<[Value], NoError> {
     let requests = Signal<Signal<[Value], NoError>, NoError> { subscriber in
         for operation in operations {
@@ -497,7 +504,7 @@ public class Sender: NSObject {
                 defaultTitle = "Untitled"
                 defaultPerformer = "Unknown Artist"
             }
-            attrs.append(.Audio(isVoice: false, duration: Int(CMTimeGetSeconds(asset.duration)), title: defaultTitle, performer: defaultPerformer, waveform: nil))
+            attrs.append(.Audio(isVoice: false, duration: audioFileDuration(asset.duration), title: defaultTitle, performer: defaultPerformer, waveform: nil))
         }
         if mime.hasPrefix("video"), isMedia {
             if let pending = PendingVideoRenders.shared.info(for: path) {

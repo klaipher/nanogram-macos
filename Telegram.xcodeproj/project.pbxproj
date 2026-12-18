@@ -454,7 +454,6 @@
 		FC6DA3E019879CD7FF502816 /* MediaRecorderUI in Frameworks */ = {isa = PBXBuildFile; productRef = B5516C3124BC15611C3D1FE8 /* MediaRecorderUI */; };
 		26D5FF85FC09466CBB96E878 /* MediaRecorder in Frameworks */ = {isa = PBXBuildFile; productRef = 6A3F78D8BED243BCAD927466 /* MediaRecorder */; };
 		FDA4FC924BDA299C4503B404 /* GalleryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8F57D417EDD4204FC90F62B7 /* GalleryUI */; };
-		FDE34138BF59E0DD0C79DE00 /* CollageHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDCF724D46ECA49786B658C /* CollageHooksInstall.swift */; };
 		FEC28EF2562E0139C8135CDE /* PremiumUI in Frameworks */ = {isa = PBXBuildFile; productRef = E3D50C47F0CC1126057A48C2 /* PremiumUI */; };
 		D9E0DA0B83CC5223B8B53978 /* ChatExportUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5980108DE38941CC025A4DB2 /* ChatExportUI */; };
 		B8E866BC1A347FF65CA22F95 /* SessionsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0F0EAA893216DB1A83C05075 /* SessionsUI */; };
@@ -1575,7 +1574,6 @@
 		88022DB623A44EDBA022ED83 /* InstantPageRendering */ = {isa = PBXFileReference; lastKnownFileType = folder; name = InstantPageRendering; path = packages/InstantPageRendering; sourceTree = "<group>"; };
 		7AD0D55E31358C5FFD43F7B3 /* MediaRenderHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaRenderHooksInstall.swift; sourceTree = "<group>"; };
 		7C5491C4FE33FAE9B28F310C /* ChangePhoneNumberUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChangePhoneNumberUI; path = packages/ChangePhoneNumberUI; sourceTree = "<group>"; };
-		7CDCF724D46ECA49786B658C /* CollageHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CollageHooksInstall.swift; sourceTree = "<group>"; };
 		8419BFAE02FB01038EBA5E3F /* TelegramUtils */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramUtils; path = packages/TelegramUtils; sourceTree = "<group>"; };
 		84DFBA1EB404DA53CD22A9AD /* TelegramMediaResources */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramMediaResources; path = packages/TelegramMediaResources; sourceTree = "<group>"; };
 		85D7BB2C3B124A0F863F1660 /* InputDataUIHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputDataUIHooksInstall.swift; sourceTree = "<group>"; };
@@ -3608,7 +3606,6 @@
 				899E2E79C1BCA9EB1310CC2E /* WidgetEngineInstall.swift */,
 				C46867846617ED724AC19C18 /* ChatPanelsHooksInstall.swift */,
 				B9015F12CCB6A7B8ABB58C3B /* ChatUIHooksInstall.swift */,
-				7CDCF724D46ECA49786B658C /* CollageHooksInstall.swift */,
 				03C84FC453A9567B520444AA /* DataUsageHooksInstall.swift */,
 				2D9C86F158B54DAB8A40AD7B /* DeveloperHooksInstall.swift */,
 				58E26B9CD13A45F2ABBB5E32 /* ChatAppIntentsHooksInstall.swift */,
@@ -5252,7 +5249,6 @@
 				3449B5D70C01135DD4256764 /* BrowserHooksInstall.swift in Sources */,
 				7212AC04ED29591041120B0D /* LiteModeGlobal.swift in Sources */,
 				12E4F1FFC0B560D36DF1AA05 /* ChatInteractionPermissions.swift in Sources */,
-				FDE34138BF59E0DD0C79DE00 /* CollageHooksInstall.swift in Sources */,
 				937ADAB292FE6D34D00CB063 /* LottieRenderHooksInstall.swift in Sources */,
 				36D81971401C8EA12F05F694 /* MediaRenderHooksInstall.swift in Sources */,
 				370101C68805D67166055805 /* InputTextViewHooksInstall.swift in Sources */,

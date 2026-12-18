@@ -41,23 +41,6 @@ final class PreviewSenderLoomScreensTests: XCTestCase {
     }
 
     func testCanCollagesAllowsSilentVideoOrGifInMediaAlbumWhenInCollageOmitsAnimated() {
-        var attributeReads: [String] = []
-        CollageHooks.install(CollageHooks(fileAttributes: { mime, path, isMedia, inCollage in
-            attributeReads.append(path)
-            if mime.hasPrefix("audio/") {
-                XCTAssertTrue(isMedia)
-                XCTAssertTrue(inCollage)
-                return [.Audio(isVoice: false, duration: 3, title: nil, performer: nil, waveform: nil)]
-            }
-            guard isMedia, mime.hasPrefix("video") else { return [] }
-            var attrs: [TelegramMediaFileAttribute] = [
-                .Video(duration: 2, size: PixelDimensions(width: 320, height: 240), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil)
-            ]
-            if !inCollage {
-                attrs.append(.Animated)
-            }
-            return attrs
-        }))
         let photo = URL(fileURLWithPath: "/tmp/photo.jpg")
         let mp4Gif = URL(fileURLWithPath: "/tmp/clip.mp4")
         let gif = URL(fileURLWithPath: "/tmp/anim.gif")
@@ -71,8 +54,10 @@ final class PreviewSenderLoomScreensTests: XCTestCase {
         XCTAssertTrue(canCollagesFromUrl([gif, photo]))
         XCTAssertTrue(canCollagesFromUrl([photo, gif]))
         XCTAssertTrue(canCollagesFromUrl([mp4Gif, movie]))
-        XCTAssertTrue(attributeReads.isEmpty)
+        XCTAssertFalse(canCollagesFromUrl([]))
         XCTAssertFalse(canCollagesFromUrl([movie, track]))
-        XCTAssertEqual(attributeReads, [track.path])
+        XCTAssertTrue(canCollagesFromUrl([track, track]))
+        XCTAssertFalse(canCollagesFromUrl([photo, track]))
+        XCTAssertFalse(canCollagesFromUrl([photo, photo.appendingPathExtension("webp")]))
     }
 }

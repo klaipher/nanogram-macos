@@ -374,12 +374,11 @@ extension SettingsAgentAppearance {
         }
     }
 
-    private static func mimeType(_ postbox: Postbox, _ resource: MediaResource) -> String {
-        guard let path = postbox.mediaBox.completedResourcePath(resource), let handle = FileHandle(forReadingAtPath: path) else {
+    static func wallpaperMimeType(path: String?) -> String {
+        guard let path, let prefix = MediaBoxContent.read(path: path, offset: 0, count: 4) else {
             return "image/jpeg"
         }
-        defer { handle.closeFile() }
-        return handle.readData(ofLength: 4) == Data([0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg"
+        return prefix == Data([0x89, 0x50, 0x4e, 0x47]) ? "image/png" : "image/jpeg"
     }
 
     public static func createTheme<Context: AccountContextProtocol>(context: Context, spec: SettingsAgentNewTheme) -> Signal<(theme: SettingsAgentTheme?, error: String?), NoError> {
@@ -437,7 +436,7 @@ extension SettingsAgentAppearance {
             switch wallpaper {
             case let .image(representations, settings):
                 if let largest = largestImageRepresentation(representations) {
-                    line = uploadWallpaper(account: account, resource: largest.resource, mimeType: mimeType(account.postbox, largest.resource), settings: settings, forChat: false)
+                    line = uploadWallpaper(account: account, resource: largest.resource, mimeType: wallpaperMimeType(path: account.postbox.mediaBox.completedResourceStoragePath(largest.resource)), settings: settings, forChat: false)
                         |> map { status -> String? in
                             if case let .complete(uploaded) = status, case let .file(file) = uploaded, !file.slug.isEmpty {
                                 return "https://t.me/bg/\(file.slug)" + (settings.blur ? "?mode=blur" : "")

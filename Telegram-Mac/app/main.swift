@@ -88,7 +88,6 @@ installLottieRenderHooks()
 DispatchQueue.global(qos: .userInitiated).async {
     ImageDecodeClient.shared.prewarm()
 }
-installCollageHooks()
 installMessagePermissionsHooks()
 installMessageTextUtilsHooks()
 installInstantPageUIHooks()

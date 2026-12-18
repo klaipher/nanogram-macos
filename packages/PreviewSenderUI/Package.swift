@@ -49,7 +49,6 @@ let package = Package(
             exclude: ["Loom"],
             sources: [
                 "CanCollage.swift",
-                "CollageHooks.swift",
                 "MediaGroupPreviewRowItem.swift",
                 "MediaPaidPriceLoomLibrary.swift",
                 "MediaPreviewEditControl.swift",
