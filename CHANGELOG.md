@@ -4,6 +4,11 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Lint review (bc07a4f7). Compare the actual wallpaper slug and the requested animated emoji's
+  entire range. Distinguish date options that share a label. Group call and shared folder checks
+  stop at the first match. Request the first video thumbnail at zero without reading the full
+  asset duration. ValueIdentityTests exercise the range and date regressions.
+
 - Call video (fc9f1331). Keep only the newest waiting input and output per live source. Preserve
   suspension, listener and first-frame gates. Hold the submitted frame, including its CVMetalTexture
   mappings, through the Metal engine's completion. CallFrameSlotTests cover replacement and release.

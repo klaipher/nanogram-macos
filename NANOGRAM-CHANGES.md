@@ -10,6 +10,13 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Value identity and short-circuiting (bc07a4f7)
+
+- AccountContext matches wallpapers by requested slug and settings. InputView checks both
+  selection bounds, and DatePickerOption compares the two option values. Use a first-match
+  query for participant video and folder eligibility. Several video thumbnail paths avoid
+  loading duration metadata to construct a zero timestamp. Upstream candidates.
+
 ### Live video hand-off (fc9f1331)
 
 - CallVideoLayer coalesces superseded input and output on the two asynchronous queue boundaries.
