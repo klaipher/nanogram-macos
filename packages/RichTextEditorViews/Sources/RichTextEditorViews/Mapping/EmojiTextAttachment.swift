@@ -13,11 +13,7 @@ final class EmojiTextAttachment: NSTextAttachment {
     /// matching how the chat's InstantPage rendering draws emoji larger than the run font
     /// (`ascender − descender + 4·pointSize/17`).
     let renderBoost: CGFloat
-    private static let spacerImage: NSImage = {
-        let img = NSImage(size: CGSize(width: 1, height: 1))
-        img.lockFocus(); NSColor.clear.set(); NSBezierPath(rect: CGRect(x: 0, y: 0, width: 1, height: 1)).fill(); img.unlockFocus()
-        return img
-    }()
+    private static let spacerImage = NSImage(size: CGSize(width: 1, height: 1), flipped: false) { _ in true }
     init(ref: EmojiRef, scale: CGFloat, renderBoost: CGFloat = 0) {
         self.ref = ref; self.scale = scale; self.renderBoost = renderBoost
         super.init(data: nil, ofType: nil)

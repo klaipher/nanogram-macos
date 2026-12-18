@@ -15,6 +15,14 @@ final class DragMotionTests: XCTestCase {
         let avatar = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: avatarElement))
         let mark = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: markElement))
         let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: avatar, decorations: [mark], shadowColor: .clear, backgroundColor: .clear))
+        let originalContext = NSGraphicsContext.current
+        let preview = presentation.draggingImage
+        XCTAssertTrue(NSGraphicsContext.current === originalContext)
+        XCTAssertEqual(preview.size, NSSize(width: 66, height: 66))
+        let bitmap = try XCTUnwrap(preview.representations.first as? NSBitmapImageRep)
+        XCTAssertTrue(bitmap.hasAlpha)
+        XCTAssertEqual(bitmap.colorAt(x: 0, y: 0)?.alphaComponent, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)).alphaComponent, 0)
         let layers = try [avatarElement, markElement].map { try XCTUnwrap($0.renderObject as? CALayer) }
         let opacity = layers.map(\.opacity)
         presentation.lift()

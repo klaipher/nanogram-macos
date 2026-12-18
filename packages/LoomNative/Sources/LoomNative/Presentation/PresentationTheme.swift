@@ -14,12 +14,7 @@ private func defaultPresentationImage(_ name: String) -> NSImage {
     if let image = NSImage(named: name) {
         return image
     }
-    let image = NSImage(size: NSSize(width: 1, height: 1))
-    image.lockFocus()
-    NSColor.clear.setFill()
-    NSRect(x: 0, y: 0, width: 1, height: 1).fill()
-    image.unlockFocus()
-    return image
+    return NSImage(size: NSSize(width: 1, height: 1), flipped: false) { _ in true }
 }
 
 private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, defaultPresentationImage("Icon_SearchField").precomposed(), defaultPresentationImage("Icon_SearchClear").precomposed(), {localizedString("SearchField.Search")}, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: NSColor.accent), icon: defaultPresentationImage("Icon_Quote"), collapse: defaultPresentationImage("Icon_Quote_Collapse"), expand: defaultPresentationImage("Icon_Quote_Expand")), indicatorColor: NSColor.accent, backgroundColor: NSColor.grayBackground, selectingColor: NSColor.selectText, textColor: NSColor.textColor, accentColor: NSColor.accent, grayTextColor: NSColor.grayText, fontSize: 13))

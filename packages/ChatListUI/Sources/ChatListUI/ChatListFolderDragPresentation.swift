@@ -194,15 +194,32 @@ final class ChatListFolderDragPresentation: NSObject, CAAnimationDelegate {
 
     var draggingImage: NSImage {
         let inset: CGFloat = 8
-        let result = NSImage(size: NSSize(width: size.width + inset * 2, height: size.height + inset * 2))
-        result.lockFocus()
+        let canvas = NSSize(width: size.width + inset * 2, height: size.height + inset * 2)
+        guard let source = image.representations.first else { return image }
+        let scale = max(1, (CGFloat(source.pixelsWide) / size.width).rounded())
+        let width = ceil(canvas.width * scale)
+        let height = ceil(canvas.height * scale)
+        guard width > 0, height > 0, width * height <= 16_777_216,
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+                                           bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            return image
+        }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.cgContext.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.cgContext.scaleBy(x: scale, y: scale)
         let shadow = NSShadow()
         shadow.shadowColor = shadowColor
         shadow.shadowBlurRadius = 5
         shadow.shadowOffset = NSSize(width: 0, height: -2)
         shadow.set()
         image.draw(in: NSRect(origin: NSPoint(x: inset, y: inset), size: size))
-        result.unlockFocus()
+        bitmap.size = canvas
+        let result = NSImage(size: canvas)
+        result.addRepresentation(bitmap)
         return result
     }
 

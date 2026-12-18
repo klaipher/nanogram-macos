@@ -211,15 +211,6 @@ public enum DrawingContextBltMode {
     case Alpha
 }
 
-private extension NSImage {
-    convenience init(size: CGSize, actions: (CGContext) -> Void) {
-        self.init(size: size)
-        lockFocusFlipped(false)
-        actions(NSGraphicsContext.current!.cgContext)
-        unlockFocus()
-    }
-}
-
 public func getSharedDevideGraphicsContextSettings(context: CGContext?) -> DeviceGraphicsContextSettings {
     struct OpaqueSettings {
         let rowAlignment: Int
