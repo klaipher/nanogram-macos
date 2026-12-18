@@ -4,6 +4,12 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+## 13.5.0 (202612182005) — 2026-12-18 — ae661170 (direct release, GitHub klaipher/nanogram-releases v13.5.0-202612182005)
+
+- Verified on the published core fba499801. The pre-push run checked 64 packages, 4,794 tests
+  including 12 skips and no failures. Signed distribution and notarization passed for both app and
+  DMG. Verified SHA-256 and length against both assets downloaded from the public release.
+
 - Final core pin (adb69b54, iOS fba499801). HTTP cancellation and delivery now compete for a
   single recipient. If a request has already been disposed, its late result is not staged.
 - Video and animation lifetime (98ea6096). Transfer each export and callback to a single owner.
