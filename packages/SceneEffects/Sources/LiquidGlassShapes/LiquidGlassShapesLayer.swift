@@ -46,6 +46,50 @@ struct LiquidGlassRenderScale: Equatable {
     }
 }
 
+final class LiquidGlassEnvironmentObservation {
+    static let settingChanged = systemLiquidGlassDidChange
+
+    static func current() -> (Bool, Bool) {
+        (System.liquidGlass, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    }
+
+    private let app: NotificationCenter
+    private let workspace: NotificationCenter
+    private let read: () -> (Bool, Bool)
+    private let changed: (Bool) -> Void
+    private var settingToken: NSObjectProtocol?
+    private var accessibilityToken: NSObjectProtocol?
+    private(set) var enabled: Bool
+
+    init(app: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter, read: @escaping () -> (Bool, Bool) = LiquidGlassEnvironmentObservation.current, changed: @escaping (Bool) -> Void) {
+        self.app = app
+        self.workspace = workspace
+        self.read = read
+        self.changed = changed
+        let (allowed, reduced) = read()
+        self.enabled = allowed && !reduced
+        self.settingToken = app.addObserver(forName: Self.settingChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.refresh()
+        }
+        self.accessibilityToken = workspace.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refresh()
+        }
+    }
+
+    private func refresh() {
+        let (allowed, reduced) = self.read()
+        let next = allowed && !reduced
+        guard next != self.enabled else { return }
+        self.enabled = next
+        self.changed(next)
+    }
+
+    deinit {
+        if let settingToken { self.app.removeObserver(settingToken) }
+        if let accessibilityToken { self.workspace.removeObserver(accessibilityToken) }
+    }
+}
+
 public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     enum Constants {
         static let glassBlurRadius: CGFloat = 1.0
@@ -85,6 +129,17 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     public var isInWindow: Bool = false {
         didSet {
             if self.isInWindow != oldValue {
+                if self.isInWindow {
+                    let observation = LiquidGlassEnvironmentObservation { [weak self] enabled in
+                        guard let self, self.isInWindow, !self.isFlat else { return }
+                        self.updateStyle(glassEnabled: enabled)
+                        self.requestRender()
+                    }
+                    self.environment = observation
+                    self.updateStyle(glassEnabled: observation.enabled)
+                } else {
+                    self.environment = nil
+                }
                 if self.surfaceReleasePolicy.update(isInWindow: self.isInWindow) {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.surfaceReleasePolicy.releasesNow else {
@@ -164,6 +219,7 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     private var targetColors: (SIMD4<Float>, SIMD4<Float>)
     private var colorTransition: ColorTransition?
 
+    private var environment: LiquidGlassEnvironmentObservation?
     private var displayLink: SharedDisplayLinkDriver.Link?
     private var lastTimestamp: Double?
 
@@ -240,10 +296,11 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
         self.backdropLayers?.displacementMapLayer.releaseSurface()
     }
 
-    private func updateStyle() {
+    private func updateStyle(glassEnabled: Bool? = nil) {
         let bounds = CGRect(origin: CGPoint(), size: self.bounds.size)
 
-        let wantsGlass = System.liquidGlass && !self.isFlat
+        let wantsGlass = !self.isFlat && (glassEnabled ?? self.environment?.enabled ?? (System.liquidGlass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency))
+        guard wantsGlass != self.usesGlass else { return }
         if wantsGlass {
             if self.backdropLayers == nil, let backdropLayers = LiquidGlassBackdropLayers(blurRadius: Constants.glassBlurRadius, scale: Constants.backdropScale) {
                 backdropLayers.containerLayer.rasterizationScale = self.renderScale.content.width

@@ -17,6 +17,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomNative", path: "../LoomNative"),
     ],
     targets: [
         .target(
@@ -28,6 +29,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomNative", package: "LoomNative"),
             ],
             path: "Sources"),
     ]

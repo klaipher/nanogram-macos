@@ -233,6 +233,37 @@ final class ChatRecordingBlobSubmoduleCompatibilityTests: XCTestCase {
             .trimmingCharacters(in: .whitespaces)
     }
 
+    @MainActor
+    func testGlassEnvironmentRefreshesOnlyEffectiveChangesAndReleasesObservers() {
+        let app = NotificationCenter()
+        let workspace = NotificationCenter()
+        var enabled = true
+        var reduceTransparency = false
+        var changes: [Bool] = []
+        weak var released: LiquidGlassEnvironmentObservation?
+        do {
+            let observation = LiquidGlassEnvironmentObservation(app: app, workspace: workspace, read: {
+                (enabled, reduceTransparency)
+            }, changed: { changes.append($0) })
+            released = observation
+            XCTAssertTrue(observation.enabled)
+            reduceTransparency = true
+            workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+            enabled = false
+            app.post(name: LiquidGlassEnvironmentObservation.settingChanged, object: nil)
+            reduceTransparency = false
+            workspace.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+            enabled = true
+            app.post(name: LiquidGlassEnvironmentObservation.settingChanged, object: nil)
+            XCTAssertTrue(observation.enabled)
+            XCTAssertEqual(changes, [false, true])
+        }
+        XCTAssertNil(released)
+        enabled = false
+        app.post(name: LiquidGlassEnvironmentObservation.settingChanged, object: nil)
+        XCTAssertEqual(changes, [false, true])
+    }
+
     func testRenderingTracksWindowResolutionAndMapShape() {
         let blob = LiquidGlassRenderScale(backing: 2, horizontalMapAtOne: false)
         let waves = LiquidGlassRenderScale(backing: 2, horizontalMapAtOne: true)
