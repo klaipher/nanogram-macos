@@ -4,10 +4,16 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Attachment preparation (90c66f1d). Enqueue messages in selection order. Limit preview preparation
+  to four lanes and cancel work on selection changes or dismissal. Remove semaphore and dispatch
+  group waits. Allow two seconds for optional covers and thumbnails, preserving ready metadata on
+  a missed frame. A local video without readable metadata after twelve seconds can still be sent as
+  a file. Avoid re-reading video tracks on the main thread when checking collage eligibility.
+
 - Sending video (8e07022f). Load orientation, duration and audio tracks with AVAsset async properties.
   Keep full dimensions for the message and request a 320 px preview. Cancel unused thumbnail tasks
   and preserve pending render frames. Route nonlocal video thumbnails through the media service.
-  The synchronous collage hook can still request metadata directly.
+  Collage eligibility no longer has to load video attributes.
 - Core (77c7b9d5, iOS 33ab63218). Preserve local pinned chat reorders across delayed server answers.
   Resolve empty cache requests for future retries, validate HTTP media, keep URL escapes and count
   useful bytes after range alignment. Retain encryption when staging a direct download.

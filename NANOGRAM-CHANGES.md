@@ -10,6 +10,15 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Attachment order and preparation lifetime
+- What: commit completed selections in order, dispose superseded work, and bound the wait for a
+  missing thumbnail independently of the video's metadata.
+- Why: a later file could enter the outbox before an earlier movie. A busy decoder could stall the queue.
+- Where: PreviewSenderUI, TelegramMediaUtils and ChatHistoryModel (90c66f1d).
+- Upstream: partly. The XPC services and render placeholders differ.
+- Sync: run PreviewPreparationTests, OrderedMediaEnqueueTests, PreviewSenderLoomScreensTests
+  and VideoFirstFrameCacheTests. Check order at enqueue time and cancellation during selection changes.
+
 ### Outgoing video, pinned chat synchronization and shared verification
 - What: use the asynchronous AVFoundation path for local video, XPC for external previews and
   the new core for transfer, representation and pinned order fixes. Use its committed lint scripts.
