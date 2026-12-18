@@ -4,6 +4,10 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Call video (fc9f1331). Keep only the newest waiting input and output per live source. Preserve
+  suspension, listener and first-frame gates. Hold the submitted frame, including its CVMetalTexture
+  mappings, through the Metal engine's completion. CallFrameSlotTests cover replacement and release.
+
 - Inline animated stickers (817e6be6). Replacing a layer's playback token unregisters the previous handler
   while preserving any other targets of the shared player. A deferred detach checks that both the token
   and key still match and the layer remains outside its window. Detach retains the source for reapplication.

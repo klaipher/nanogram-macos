@@ -10,6 +10,12 @@ Format: [docs/fork-records.md](docs/fork-records.md). Last checked against `git 
 First version, assembled from NANOGRAM.md, docs/local-development.md and the CHANGELOG. Entries marked (check) were
 not re-verified against the code; correct them on the next change in that area.
 
+### Live video hand-off (fc9f1331)
+
+- CallVideoLayer coalesces superseded input and output on the two asynchronous queue boundaries.
+  The renderer retains mapped Core Video textures until the GPU completes the frame. The existing
+  format, orientation and thermal policies remain in effect. Upstream candidate for the Mac viewer.
+
 ### Inline sticker ownership (817e6be6)
 
 - InlineStickerLayer uses one playback registration per layer. A repeated apply or a replacement resource
