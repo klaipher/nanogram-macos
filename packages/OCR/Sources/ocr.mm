@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include "fast-edge.h"
 #include "genann.h"
 #import <CoreGraphics/CoreGraphics.h>
 
@@ -17,322 +16,43 @@
 #define min(a, b) (a<b ? a : b)
 #endif
 
-namespace ocr{
-	struct line{
-		double theta;
-		double r;
-	};
-
-	std::vector<line> detectLines(struct image* img, int threshold){
-		// The size of the neighbourhood in which to search for other local maxima
-		const int neighbourhoodSize = 4;
-
-		// How many discrete values of theta shall we check?
-		const int maxTheta = 180;
-
-		// Using maxTheta, work out the step
-		const double thetaStep = M_PI / maxTheta;
-
-		int width=img->width;
-		int height=img->height;
-		// Calculate the maximum height the hough array needs to have
-		int houghHeight = (int) (sqrt(2.0) * max(height, width)) / 2;
-
-		// Double the height of the hough array to cope with negative r values
-		int doubleHeight = 2 * houghHeight;
-
-		// Create the hough array
-		int* houghArray = new int[maxTheta*doubleHeight];
-		memset(houghArray, 0, sizeof(int)*maxTheta*doubleHeight);
-
-		// Find edge points and vote in array
-		int centerX = width / 2;
-		int centerY = height / 2;
-
-		// Count how many points there are
-		int numPoints = 0;
-
-		// cache the values of sin and cos for faster processing
-		double* sinCache = new double[maxTheta];
-		double* cosCache = new double[maxTheta];
-		for (int t = 0; t < maxTheta; t++) {
-			double realTheta = t * thetaStep;
-			sinCache[t] = sin(realTheta);
-			cosCache[t] = cos(realTheta);
-		}
-
-		// Now find edge points and update the hough array
-		for (int x = 0; x < width; x++) {
-			for (int y = 0; y < height; y++) {
-				// Find non-black pixels
-				if ((img->pixel_data[y*width+x] & 0x000000ff) != 0) {
-					// Go through each value of theta
-					for (int t = 0; t < maxTheta; t++) {
-
-						//Work out the r values for each theta step
-						int r = (int) (((x - centerX) * cosCache[t]) + ((y - centerY) * sinCache[t]));
-
-						// this copes with negative values of r
-						r += houghHeight;
-
-						if (r < 0 || r >= doubleHeight) continue;
-
-						// Increment the hough array
-						houghArray[t*doubleHeight+r]++;
-
-					}
-
-					numPoints++;
-				}
-			}
-		}
-
-		// Initialise the vector of lines that we'll return
-		std::vector<line> lines;
-
-		// Only proceed if the hough array is not empty
-		if (numPoints == 0){
-			delete[] houghArray;
-			delete[] sinCache;
-			delete[] cosCache;
-			return lines;
-		}
-
-		// Search for local peaks above threshold to draw
-		for (int t = 0; t < maxTheta; t++) {
-			//loop:
-			for (int r = neighbourhoodSize; r < doubleHeight - neighbourhoodSize; r++) {
-
-				// Only consider points above threshold
-				if (houghArray[t*doubleHeight+r] > threshold) {
-
-					int peak = houghArray[t*doubleHeight+r];
-
-					// Check that this peak is indeed the local maxima
-					for (int dx = -neighbourhoodSize; dx <= neighbourhoodSize; dx++) {
-						for (int dy = -neighbourhoodSize; dy <= neighbourhoodSize; dy++) {
-							int dt = t + dx;
-							int dr = r + dy;
-							if (dt < 0) dt = dt + maxTheta;
-							else if (dt >= maxTheta) dt = dt - maxTheta;
-							if (houghArray[dt*doubleHeight+dr] > peak) {
-								// found a bigger point nearby, skip
-								goto loop;
-							}
-						}
-					}
-
-					// calculate the true value of theta
-					double theta = t * thetaStep;
-
-					// add the line to the vector
-					line l={theta, (double)r-houghHeight};
-					lines.push_back(l);
-
-				}
-				loop:
-				continue;
-			}
-		}
-
-		delete[] houghArray;
-		delete[] sinCache;
-		delete[] cosCache;
-		return lines;
-	}
-}
-
-NSDictionary *findCornerPoints(CGImage *bitmap) {
-    CGImageRef imageRef = bitmap;
-    uint32_t width = (uint32_t)CGImageGetWidth(imageRef);
-    uint32_t height = (uint32_t)CGImageGetHeight(imageRef);
-	
-	struct ocr::image imgIn, imgOut;
-	imgIn.width = imgOut.width = width;
-	imgIn.height = imgOut.height = height;
-	imgIn.pixel_data = (uint8_t *)malloc(width * height);
-	imgOut.pixel_data = (uint8_t *)calloc(width * height, 1);
-    
-    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-    uint8_t *bitmapPixels = (uint8_t *)calloc(height * width * 4, sizeof(unsigned char));
-    NSUInteger bytesPerPixel = 4;
-    NSUInteger bytesPerRow = bytesPerPixel * width;
-    NSUInteger bitsPerComponent = 8;
-    CGContextRef context = CGBitmapContextCreate(bitmapPixels, width, height, bitsPerComponent, bytesPerRow, colorSpace, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
-    CGColorSpaceRelease(colorSpace);
-    
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), imageRef);
-    
-    CGContextRelease(context);
-    
-	for(unsigned int y=0;y<height;y++){
-		for(unsigned int x=0;x<width;x++){
-			uint32_t px = bitmapPixels[(bytesPerRow * y) + x];
-			imgIn.pixel_data[width*y+x]=(unsigned char) (((px & 0xFF) + ((px & 0xFF00) >> 8) + ((px & 0xFF0000) >> 16))/3);
-		}
-	}
-    
-	ocr::canny_edge_detect(&imgIn, &imgOut);
-
-	std::vector<ocr::line> lines=ocr::detectLines(&imgOut, 100);
-	for(NSUInteger i = 0; i < width * height; i++) {
-		imgOut.pixel_data[i]/=2;
-	}
-	std::vector<std::vector<ocr::line>> parallelGroups;
-	for(int i = 0; i < 36; i++) {
-		parallelGroups.emplace_back();
-	}
-	ocr::line *left = NULL;
-	ocr::line *right = NULL;
-	ocr::line *top = NULL;
-	ocr::line *bottom = NULL;
-    for(std::vector<ocr::line>::iterator l = lines.begin(); l!= lines.end();) {
-		// remove lines at irrelevant angles
-		if(!(l->theta>M_PI*0.4 && l->theta<M_PI*0.6) && !(l->theta<M_PI*0.1 || l->theta>M_PI*0.9)){
-			l=lines.erase(l);
-			continue;
-		}
-		// remove vertical lines close to the middle of the image
-		if((l->theta<M_PI*0.1 || l->theta>M_PI*0.9) && (uint32_t)abs((int)l->r) < height / 4){
-			l=lines.erase(l);
-			continue;
-		}
-		// find the leftmost and rightmost lines
-		if(l->theta<M_PI*0.1 || l->theta>M_PI*0.9){
-			double rk=l->theta<0.5 ? 1.0 : -1.0;
-			if(!left || left->r>l->r*rk){
-				left=&*l;
-			}
-			if(!right || right->r<l->r*rk){
-				right=&*l;
-			}
-		}
-		// group parallel-ish lines with 5-degree increments
-		parallelGroups[(uint32_t)floor(l->theta / M_PI * 36)].push_back(*l);
-		++l;
-	}
-
-	// the text on the page tends to produce a lot of parallel lines - so we assume the top & bottom edges of the page
-	// are topmost & bottommost lines in the largest group of horizontal lines
-	std::vector<ocr::line>& largestParallelGroup=parallelGroups[0];
-	for(std::vector<std::vector<ocr::line>>::iterator group=parallelGroups.begin();group!=parallelGroups.end();++group){
-		if(largestParallelGroup.size()<group->size())
-			largestParallelGroup=*group;
-	}
-
-	for(std::vector<ocr::line>::iterator l=largestParallelGroup.begin();l!=largestParallelGroup.end();++l){
-		// If the image is horizontal, we assume it's just the data page or an ID card so we're going for the topmost line.
-		// If it's vertical, it likely contains both the data page and the page adjacent to it so we're going for the line that is closest to the center of the image.
-		// Nobody in their right mind is going to be taking vertical pictures of ID cards, right?
-		if(width>height){
-			if(!top || top->r>l->r){
-				top=&*l;
-			}
-		}else{
-			if(!top || fabs(l->r)<fabs(top->r)){
-				top=&*l;
-			}
-		}
-		if(!bottom || bottom->r<l->r){
-			bottom=&*l;
-		}
-	}
-    
-    bool foundTopLeft=false, foundTopRight=false, foundBottomLeft=false, foundBottomRight=false;
-    NSMutableDictionary *points = [[NSMutableDictionary alloc] init];
-    
-	if(top && bottom && left && right){
-		//LOGI("bottom theta %f", bottom->theta);
-		if(bottom->theta>1.65 || bottom->theta<1.55){
-			//LOGD("left: %f, right: %f\n", left->r, right->r);
-			double centerX=width/2.0;
-			double centerY=height/2.0;
-			double ltsin=sin(left->theta);
-			double ltcos=cos(left->theta);
-			double rtsin=sin(right->theta);
-			double rtcos=cos(right->theta);
-			double ttsin=sin(top->theta);
-			double ttcos=cos(top->theta);
-			double btsin=sin(bottom->theta);
-			double btcos=cos(bottom->theta);
-			for (int y = -((int)height)/4; y < (int)height; y++) {
-				int lx = (int) (((left->r - ((y - centerY) * ltsin)) / ltcos) + centerX);
-				int ty = (int) (((top->r - ((lx - centerX) * ttcos)) / ttsin) + centerY);
-				if(ty==y){
-					points[@0]=@(lx);
-					points[@1]=@(y);
-					foundTopLeft=true;
-					if(foundTopRight)
-						break;
-				}
-				int rx = (int) (((right->r - ((y - centerY) * rtsin)) / rtcos) + centerX);
-				ty = (int) (((top->r - ((rx - centerX) * ttcos)) / ttsin) + centerY);
-				if(ty==y){
-					points[@2]=@(rx);
-					points[@3]=@(y);
-					foundTopRight=true;
-					if(foundTopLeft)
-						break;
-				}
-			}
-			for (int y = height+height/3; y>=0; y--) {
-				int lx = (int) (((left->r - ((y - centerY) * ltsin)) / ltcos) + centerX);
-				int by = (int) (((bottom->r - ((lx - centerX) * btcos)) / btsin) + centerY);
-				if(by==y){
-					points[@4]=@(lx);
-					points[@5]=@(y);
-					foundBottomLeft=true;
-					if(foundBottomRight)
-						break;
-				}
-				int rx = (int) (((right->r - ((y - centerY) * rtsin)) / rtcos) + centerX);
-				by = (int) (((bottom->r - ((rx - centerX) * btcos)) / btsin) + centerY);
-				if(by==y){
-					points[@6]=@(rx);
-					points[@7]=@(y);
-					foundBottomRight=true;
-					if(foundBottomLeft)
-						break;
-				}
-			}
-		}else{
-			//LOGD("No perspective correction needed");
-		}
-	}
-
-	free(imgIn.pixel_data);
-	free(imgOut.pixel_data);
-    
-    if(foundTopLeft && foundTopRight && foundBottomLeft && foundBottomRight) {
-        return points;
-    }
-    return nil;
-}
-
-#define Mask8(x) ( (x) & 0xFF )
-#define R(x) ( Mask8(x) )
-#define G(x) ( Mask8(x >> 8 ) )
-#define B(x) ( Mask8(x >> 16) )
-
 NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
+    constexpr size_t maximumPixels = 256u * 1024u * 1024u / 4u;
+    if (outBinaryImage == nullptr || inBmp == nullptr || CGImageGetWidth(inBmp) < 2 || CGImageGetHeight(inBmp) < 2 ||
+        CGImageGetWidth(inBmp) > maximumPixels / CGImageGetHeight(inBmp)) {
+        return nil;
+    }
     CGImageRef imageRef = inBmp;
     uint32_t width = (uint32_t)CGImageGetWidth(imageRef);
     uint32_t height = (uint32_t)CGImageGetHeight(imageRef);
     
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    if (!colorSpace) return nil;
     uint8_t *bitmapPixels = (uint8_t *)calloc(height * width * 4, sizeof(unsigned char));
+    if (!bitmapPixels) {
+        CGColorSpaceRelease(colorSpace);
+        return nil;
+    }
     NSUInteger bytesPerPixel = 4;
     NSUInteger bytesPerRow = bytesPerPixel * width;
     NSUInteger bitsPerComponent = 8;
     CGContextRef context = CGBitmapContextCreate(bitmapPixels, width, height, bitsPerComponent, bytesPerRow, colorSpace, kCGImageAlphaNoneSkipFirst);
     CGColorSpaceRelease(colorSpace);
+    if (!context) {
+        free(bitmapPixels);
+        return nil;
+    }
     CGContextDrawImage(context, CGRectMake(0, 0, width, height), imageRef);
     CGContextRelease(context);
     
     uint8_t *outPixels = (uint8_t *)malloc(width * height * 1);
+    if (!outPixels) {
+        free(bitmapPixels);
+        return nil;
+    }
     
 	uint32_t histogram[256]={0};
-	uint32_t intensitySum=0;
+	uint64_t intensitySum=0;
 	for(unsigned int y=0;y<height;y++){
 		for(unsigned int x=0;x<width;x++){
             uint8_t *px = bitmapPixels + (bytesPerRow * y) + x * 4;
@@ -348,12 +68,13 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 	uint32_t threshold=0;
 	double best_sigma = 0.0;
 
-	int first_class_pixel_count = 0;
-	int first_class_intensity_sum = 0;
+	uint32_t first_class_pixel_count = 0;
+	uint64_t first_class_intensity_sum = 0;
 
 	for (int thresh = 0; thresh < 255; ++thresh) {
 		first_class_pixel_count += histogram[thresh];
-		first_class_intensity_sum += thresh * histogram[thresh];
+		first_class_intensity_sum += static_cast<uint64_t>(thresh) * histogram[thresh];
+        if (first_class_pixel_count == 0 || first_class_pixel_count == width * height) continue;
 
 		double first_class_prob = first_class_pixel_count / (double) (width*height);
 		double second_class_prob = 1.0 - first_class_prob;
@@ -381,6 +102,8 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 		}
 	}
 
+    free(bitmapPixels);
+
 	// remove any single pixels without adjacent ones - these are usually noise
 	for(unsigned int y=height/2;y<height-1;y++){
 		for(unsigned int x=1;x<width-1;x++){
@@ -394,17 +117,6 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 		}
 	}
     
-    if (outBinaryImage != nil)
-    {
-        CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceGray();
-        CGContextRef context = CGBitmapContextCreate(outPixels, width, height, 8, width, colorSpace, kCGImageAlphaNone);
-        CGColorSpaceRelease(colorSpace);
-        
-        CGImageRef imgRef = CGBitmapContextCreateImage(context);
-        CGContextRelease(context);
-        
-        *outBinaryImage = imgRef;
-    }
 	// search from the bottom up for continuous areas of mostly empty pixels
 	unsigned int consecutiveEmptyRows=0;
 	std::vector<std::pair<unsigned int, unsigned int>> emptyAreaYs;
@@ -428,7 +140,7 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 		}
 	}
 
-    NSMutableArray *result = [[NSMutableArray alloc] init];
+    NSMutableArray *result = [NSMutableArray array];
 	// using the areas found above, do the same thing but horizontally and between them in an attempt to ultimately find the bounds of the MRZ characters
 	for(std::vector<std::pair<unsigned int, unsigned int>>::iterator p=emptyAreaYs.begin();p!=emptyAreaYs.end();++p){
 		std::vector<std::pair<unsigned int, unsigned int>>::iterator next=std::next(p);
@@ -466,7 +178,7 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 			}
 			if(emptyAreaXs.size()>30){
 				bool foundLeftPadding=false;
-                NSMutableArray *rects = [[NSMutableArray alloc] init];
+                NSMutableArray *rects = [NSMutableArray array];
 				for(std::vector<std::pair<unsigned int, unsigned int>>::iterator h=emptyAreaXs.begin();h!=emptyAreaXs.end();++h){
 					std::vector<std::pair<unsigned int, unsigned int>>::iterator nextH=std::next(h);
 					if(!foundLeftPadding && h->second-h->first>width/35){
@@ -523,37 +235,65 @@ NSArray *binarizeAndFindCharacters(CGImage *inBmp, CGImage **outBinaryImage) {
 		}
 	}
     
+    if (result.count == 0 || [result.firstObject count] == 0) {
+        free(outPixels);
+        return nil;
+    }
+    colorSpace = CGColorSpaceCreateDeviceGray();
+    if (!colorSpace) {
+        free(outPixels);
+        return nil;
+    }
+    context = CGBitmapContextCreate(outPixels, width, height, 8, width, colorSpace, kCGImageAlphaNone);
+    CGColorSpaceRelease(colorSpace);
+    if (!context) {
+        free(outPixels);
+        return nil;
+    }
+    *outBinaryImage = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
     free(outPixels);
-    
-	if(result.count == 0)
-		return NULL;
-    
+    if (!*outBinaryImage) return nil;
     return result;
 }
 
 NSString *performRecognition(CGImage *bitmap, int numRows, int numCols, NSData *nnData)
 {
 	struct genann* ann=genann_init(150, 1, 90, 37);
+    if (!ann) return nil;
     if (nnData.length < sizeof(double)*ann->total_weights) {
         genann_free(ann);
         return nil;
     }
     memcpy(ann->weight, nnData.bytes, sizeof(double)*ann->total_weights);
 	
-    NSMutableString *res = [[NSMutableString alloc] init];
+    NSMutableString *res = [NSMutableString string];
 	const char* alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890<";
     
     CGImageRef imageRef = bitmap;
     uint32_t width = (uint32_t)CGImageGetWidth(imageRef);
     uint32_t height = (uint32_t)CGImageGetHeight(imageRef);
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceGray();
+    if (!colorSpace) {
+        genann_free(ann);
+        return nil;
+    }
     uint8_t *bitmapPixels = (uint8_t *)calloc(height * width * 1, sizeof(unsigned char));
+    if (!bitmapPixels) {
+        CGColorSpaceRelease(colorSpace);
+        genann_free(ann);
+        return nil;
+    }
     NSUInteger bytesPerPixel = 1;
     NSUInteger bytesPerRow = bytesPerPixel * width;
     NSUInteger bitsPerComponent = 8;
     CGContextRef context = CGBitmapContextCreate(bitmapPixels, width, height, bitsPerComponent, bytesPerRow, colorSpace, kCGImageAlphaNone);
     CGColorSpaceRelease(colorSpace);
-    
+    if (!context) {
+        free(bitmapPixels);
+        genann_free(ann);
+        return nil;
+    }
     CGContextDrawImage(context, CGRectMake(0, 0, width, height), imageRef);
     CGContextRelease(context);
     
@@ -579,6 +319,7 @@ NSString *performRecognition(CGImage *bitmap, int numRows, int numCols, NSData *
 		if(row!=numRows-1)
 			[res appendString:@"\n"];
 	}
+    free(bitmapPixels);
 	genann_free(ann);
     return res;
 }
@@ -587,17 +328,25 @@ NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect, NSData *model)
 {
     if (model == nil)
         return nil;
-    CGImageRef binaryImage;
+    CGImageRef binaryImage = nullptr;
     NSArray *charRects = binarizeAndFindCharacters(input, &binaryImage);
-    if (charRects.count == 0)
-        return nil;
+    if (!binaryImage) return nil;
     
     uint32_t width = 10 * (int)[charRects.firstObject count];
     uint32_t height = 15 * (int)charRects.count;
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceGray();
+    if (!colorSpace) {
+        CGImageRelease(binaryImage);
+        return nil;
+    }
     CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, width, colorSpace, kCGImageAlphaNone);
     CGColorSpaceRelease(colorSpace);
-    
+    if (!context) {
+        CGImageRelease(binaryImage);
+        return nil;
+    }
+
+    CGRect bounds = CGRectNull;
     int x, y = 0;
     for (NSArray *line in charRects)
     {
@@ -605,8 +354,18 @@ NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect, NSData *model)
         for (NSValue *v in line)
         {
             CGRect rect = v.rectValue;
+            if (outBoundingRect) {
+                CGRect sourceRect = rect;
+                sourceRect.origin.y = CGImageGetHeight(input) - CGRectGetMaxY(rect);
+                bounds = CGRectUnion(bounds, sourceRect);
+            }
             CGRect dest = CGRectMake(x * 10, y * 15, 10, 15);
             CGImageRef charImage = CGImageCreateWithImageInRect(binaryImage, rect);
+            if (!charImage) {
+                CGContextRelease(context);
+                CGImageRelease(binaryImage);
+                return nil;
+            }
             CGContextDrawImage(context, dest, charImage);
             CGImageRelease(charImage);
             
@@ -617,17 +376,13 @@ NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect, NSData *model)
     CGImageRelease(binaryImage);
     CGImageRef charsImageRef = CGBitmapContextCreateImage(context);
     CGContextRelease(context);
-    
-    
+    if (!charsImageRef) return nil;
+
     NSString *result = performRecognition(charsImageRef, (int)charRects.count, (int)[charRects.firstObject count], model);
     if (result != nil && outBoundingRect != NULL)
     {
-        CGRect firstRect = [[charRects.firstObject firstObject] CGRectValue];
-        firstRect.origin.y = CGImageGetHeight(charsImageRef) - firstRect.origin.y;
-        CGRect lastRect = [[charRects.lastObject lastObject] rectValue];
-        lastRect.origin.y = CGImageGetHeight(charsImageRef) - lastRect.origin.y;
-        CGRect boundingRect = CGRectMake(CGRectGetMinX(firstRect), CGRectGetMinY(firstRect), CGRectGetMaxX(lastRect) - CGRectGetMinX(firstRect), CGRectGetMaxY(lastRect) - CGRectGetMinY(firstRect));
-        *outBoundingRect = boundingRect;
+        *outBoundingRect = bounds;
     }
+    CGImageRelease(charsImageRef);
     return result;
 }

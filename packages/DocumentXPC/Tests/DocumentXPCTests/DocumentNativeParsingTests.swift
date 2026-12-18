@@ -79,6 +79,31 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertEqual(calendar.dateComponents([.year, .month, .day], from: passport.expiryDate), DateComponents(year: 2029, month: 2, day: 2), file: file, line: line)
     }
 
+    func testMRZRejectsEmptyRowsAndTinyImages() throws {
+        let fixture = try passportFixture()
+        for (width, height) in [(1, 1), (64, 1), (80, 80)] {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let blank = try XCTUnwrap(context.makeImage())
+            XCTAssertNil(recognizeMRZ(blank, nil, fixture.1))
+        }
+    }
+
+    func testMRZRecognizesTheFixtureAfterRepeatedInvalidModels() throws {
+        let fixture = try passportFixture()
+        for _ in 0 ..< 3 {
+            try autoreleasepool {
+                XCTAssertNil(recognizeMRZ(fixture.0, nil, Data([0])))
+                var rect = CGRect.zero
+                let text = try XCTUnwrap(recognizeMRZ(fixture.0, &rect, fixture.1))
+                XCTAssertFalse(rect.isEmpty)
+                XCTAssertTrue(CGRect(x: 0, y: 0, width: fixture.0.width, height: fixture.0.height).contains(rect))
+                try checkPassport(DocumentNativeParser.parsePassportText(text))
+            }
+        }
+    }
+
     func testPassportImageProducesExpectedFieldsWithRealNativeOCR() throws {
         let fixture = try passportFixture()
         let text = try XCTUnwrap(recognizeMRZ(fixture.0, nil, fixture.1))
