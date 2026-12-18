@@ -18,6 +18,13 @@ final class MetricReportStoreTests: XCTestCase {
         return Data("{\"value\":\(value)}".utf8)
     }
 
+    @available(macOS 12.0, *)
+    func testMetricKitConvertsDurationsBeforeCalculatingHitchTime() {
+        XCTAssertNil(MetricReportCollector.hitchRate(lost: .init(value: 1, unit: .seconds), active: .init(value: 0, unit: .seconds)))
+        XCTAssertNil(MetricReportCollector.hitchRate(lost: .init(value: .nan, unit: .seconds), active: .init(value: 1, unit: .minutes)))
+        XCTAssertEqual(MetricReportCollector.hitchRate(lost: .init(value: 300, unit: .milliseconds), active: .init(value: 1, unit: .minutes)), 5)
+    }
+
     func testSameReportIsStoredOnce() throws {
         let store = MetricReportStore(directory: self.directory)
         XCTAssertTrue(try store.store(self.json(1), kind: .diagnostics, intervalEnd: Date(timeIntervalSince1970: 100)))
