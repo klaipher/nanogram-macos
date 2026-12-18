@@ -618,3 +618,8 @@ Upstream Telegram-Mac has no shared display link. Ours is one link per display (
 - `ChatScreenEdge` (2bd1ad2f) повторно використовує кольори країв чату незалежно від положення. `LiquidGlassShapesLayer`, `ChatRecordingBlobView` і `CallStatusBarWavesView` (22e5e2d0) зупиняють зайву роботу за перекриття або нульової площі. Масштаб береться з вікна. Для карти хвиль збережено горизонтальний масштаб 1×.
 - `MetricReportCollector` (2a867503) публікує в системну консоль лише числовий підсумок нового звіту. На macOS 26 потрібний MX, бо MetricManager доступний з 27.
 - Зміни специфічні для Nanogram. Після синхронізації перевірити DisplayLinkPlanTests, ChatRecordingBlobSubmoduleCompatibilityTests, ChatScreenLoomTests і MetricReportStoreTests та відтворити сценарії з [профілювання](docs/profiling.md).
+
+### Сучасне малювання зображень AppKit
+
+- У ChatListFolderDragPresentation (1bf74f52) знімок для перетягування обчислюється синхронно зі збереженням масштабу й графічного стану. Порожні замінники PresentationTheme і EmojiTextAttachment не захоплюють контекст. Ранній UIClock пропускає зведення до встановлення логера (6627f688).
+- Після оновлення з upstream перевірити ChatListFolderDragMotionTests і тінь перетягування на 1× та 2×. Спільне ядро GraphCore та SwiftMath надходить з iOS main 25851cc4c6 через ae539593. Міграція NSImage придатна і для upstream, діагностика стосується Nanogram.
