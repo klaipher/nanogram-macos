@@ -4,6 +4,13 @@ Nanogram for macOS releases, newest first.
 
 ## Unreleased
 
+- Session storage (ecfdc971, paired with iOS sec/ios-session-protection). Stop exporting MTProto
+  keys, notification secrets and proxy credentials to accounts-shared-data and unlink the obsolete
+  file on app launch. Use a profile-scoped Keychain secret for the database envelope and a derived
+  AES-GCM key for account snapshots, login tokens and Postbox credential rows. Share opens the
+  enrolled profile read-only. Direct and App Store installations may prompt for Keychain access
+  when switching between them. The shared core bump must follow integration of the companion branch.
+
 - Final core pin (adb69b54, iOS fba499801). HTTP cancellation and delivery now compete for a
   single recipient. If a request has already been disposed, its late result is not staged.
 - Video and animation lifetime (98ea6096). Transfer each export and callback to a single owner.
